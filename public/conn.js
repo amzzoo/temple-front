@@ -1,0 +1,76 @@
+// 静山寺 · 连线的生命周期（纯逻辑）：开连线、等快照、断线重连、服务器说 bye 时怎么等。
+// 服务器把同一个连接的消息合并成一条二进制消息发出（#72，格式在 shared/wire.js），按顺序处理；bye 是文字。
+// WebSocket、计时器、随机数、画面都从外面传进来，测试可以换成模拟的（#46、#47）。
+//
+// 规则：
+// - 每条连线有自己的"15 秒内没收到快照就关掉重来"计时器；旧连线关掉时只清自己的，不会动到新连线的（#46）。
+//   在山门外排队时（queue{pos}，#116）每收到一次就重新计时：服务器至少每 5 秒说一次位置。
+// - 旧连线的消息和关闭一律不理（已经换成新连线了）。
+// - 服务器送了 bye，就由 onBye 决定怎么办（等 30 秒、60 秒、请刷新…）；随后的关闭不再另外安排重连，
+//   不会把满员 / 繁忙的等待时间和横幅盖掉（#47）。
+import { decode } from './shared/wire.js';
+
+// 入寺的快照来了，静坐要不要改服务器的（#212 ChatGPT）：服务器照 token 留着你的 sitting（断线宽限期内回来，shared/room.js），
+// 本地却可能不一样：断线时出定（state:false 送不出去）、刷新丢了计时。本地说了算：不一样就回传要送的 sitting，一样回 null。
+// 只看入寺的快照（观礼没有自己的小人）；之后的 ev:state 不用来结束本地静坐（可能是更早请求的回音，#54）
+export const sitResync = (localOn, serverSitting) => (!!localOn === !!serverSitting ? null : !!localOn);
+
+export function createConn({
+  open,              // () => WebSocket（可能丢出例外）
+  onOpen,            // (sock) => void：连上了，送 hello
+  onMessage,         // (msg) => void：这条连线是现在的连线时才会叫
+  onBye,             // (reason) => void：决定怎么办（可以叫 retry / 什么都不做）
+  ui,                // { connecting(again: boolean), offline() }
+  isLive,            // () => boolean：已经收到快照
+  isStopped,         // () => boolean：已经决定不再重连（例如版本不对）
+  timers = { set: (f, ms) => setTimeout(f, ms), clear: (id) => clearTimeout(id) },
+  random = Math.random,
+  snapMs = 15000,
+}) {
+  let ws = null, reconnects = 0, retryTimer = 0;
+
+  function retry(ms) {
+    timers.clear(retryTimer);
+    retryTimer = timers.set(connect, ms ?? Math.min(20000, 1000 * 2 ** reconnects) * (0.5 + random()));
+    reconnects++;
+  }
+  function stop() { timers.clear(retryTimer); }
+
+  function connect() {
+    timers.clear(retryTimer);
+    ui.connecting(reconnects > 0);
+    let sock;
+    try { sock = open(); } catch { return retry(); }
+    ws = sock;
+    try { sock.binaryType = 'arraybuffer'; } catch { /* 模拟的 WebSocket */ }
+    let byeSeen = false;
+    const arm = () => timers.set(() => { if (ws === sock && !isLive()) { try { sock.close(); } catch { /* ignore */ } } }, snapMs);
+    let snap = arm();
+    sock.onopen = () => { if (ws === sock) onOpen(sock); };
+    sock.onmessage = (e) => {
+      if (ws !== sock) return;
+      for (const m of decode(e.data)) {
+        if (ws !== sock) return;         // 处理到一半换了连线（例如版本不对、已经关掉）
+        if (m.t === 'bye') { byeSeen = true; onBye(m.reason); return; }
+        if (m.t === 'queue') { timers.clear(snap); snap = arm(); } // 在山门外排队（#116）：服务器还在，重新计时，不重连（重连就排到最后了）
+        onMessage(m);
+      }
+    };
+    sock.onclose = () => {
+      timers.clear(snap);              // 只清自己的计时器
+      if (ws !== sock) return;         // 旧连线：不理
+      ws = null;
+      if (byeSeen || isStopped()) return; // bye 已经决定过了
+      ui.offline();
+      retry();
+    };
+  }
+
+  return {
+    connect, retry, stop,
+    live() { reconnects = 0; },        // 收到快照：下次断线从头算退避时间
+    send(text) { if (ws && ws.readyState === 1) { ws.send(text); return true; } return false; },
+    get socket() { return ws; },
+    get reconnects() { return reconnects; },
+  };
+}

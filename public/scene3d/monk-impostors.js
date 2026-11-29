@@ -2,7 +2,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import {VAT} from './monk-vat.js';
 import {MONK_ATLAS, MONK_FRAMES, patchMonkFade, sampleMonkAnimation} from './monk-lod.js';
 
-export const ATLAS_URL=new URL('../models/monk-impostor-atlas.png',import.meta.url).href;
+export const ATLAS_URL=new URL('../models/monk-impostor-atlas.png',import.meta.url).href; // 相对这个模块（#301）
 
 export function impostorCell(clip, yaw, dx, dy, dz) {
   const action=MONK_FRAMES.vat.clips.find(row=>row.start===clip[0]);

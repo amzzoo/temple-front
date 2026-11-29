@@ -98,7 +98,7 @@ export function buildWorld({ courts = COURTS } = {}) {
     walk: rect(-xSite, H.z0, xSite, zS),
     spawn: { x: 0, z: zS - 4, r: 1.5 },
     objects, blocks, regions,
-    // 场景常用位置
+    // 给画面和压测用的几个位置
     zones: { hall: { x0: H.x0 + 1, x1: H.x1 - 1, z0: H.z0 + 8, z1: H.z1 - 1 }, assembly: { x0: -A.hw, x1: A.hw, z0: zA + 5, z1: zA + A.d }, avenue: { x0: -AVENUE, x1: AVENUE, z0: H.z1 + 2, z1: zRail - 1 } },
     courts,
   };

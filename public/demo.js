@@ -1,5 +1,5 @@
-// 静山寺 · 演示模式：在浏览器里运行共享 Room 规则，再加几位模拟访客。
-// 进入模拟后持续显示演示横幅。
+// 静山寺 · 演示模式：在浏览器里运行和服务器同一份 Room 规则，再加几位模拟访客。
+// 只在网址带 ?demo，或页面被嵌入预览（例如 Claude 里的预览）时使用。界面上会一直显示"演示"横幅。
 // 模拟访客也守同样的规则：要走到香炉、钟楼、灯台旁边才能做，走路也一段一段发 move。
 import { Room, findPath, approachPoint, approachPerson, walkable } from './shared/room.js';
 import { WALK_SPEED, WORLD } from './shared/rules.js';

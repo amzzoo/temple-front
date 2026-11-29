@@ -1,0 +1,133 @@
+// 连线的生命周期（public/conn.js）：用模拟的 WebSocket 和可控的时钟（#46、#47）
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import './_browser-paths.js'; // conn.js 用 './shared/wire.js'（浏览器的网址），这里对应到 shared/
+const { createConn } = await import('../public/conn.js');
+
+function harness({ bye } = {}) {
+  let now = 0, nextId = 1;
+  const timers = new Map(); // id -> { at, f }
+  const t = {
+    set: (f, ms) => { const id = nextId++; timers.set(id, { at: now + ms, f }); return id; },
+    clear: (id) => { timers.delete(id); },
+  };
+  const advance = (ms) => {
+    const end = now + ms;
+    for (;;) {
+      let best = null;
+      for (const [id, x] of timers) if (x.at <= end && (!best || x.at < best[1].at)) best = [id, x];
+      if (!best) break;
+      timers.delete(best[0]); now = best[1].at; best[1].f();
+    }
+    now = end;
+  };
+  const socks = [], log = [];
+  let live = false, stopped = false;
+  const conn = createConn({
+    open: () => { const s = { readyState: 0, sent: [], closed: 0, send(x) { this.sent.push(x); }, close() { this.closed++; } }; socks.push(s); log.push(`open@${now}`); return s; },
+    onOpen: (s) => s.send('hello'),
+    onMessage: (m) => log.push(`msg:${m.t}`),
+    onBye: bye || ((reason) => {
+      log.push(`bye:${reason}`);
+      if (reason === 'restart') conn.retry(800);
+      else if (reason === 'full') conn.retry(30000);
+      else if (reason === 'busy') conn.retry(60000);
+      else if (reason === 'version') { stopped = true; conn.stop(); }
+    }),
+    ui: { connecting: (again) => log.push(again ? 'ui:reconnecting' : 'ui:connecting'), offline: () => log.push('ui:offline') },
+    isLive: () => live,
+    isStopped: () => stopped,
+    timers: t,
+    random: () => 0.5,
+  });
+  const msg = (s, m) => s.onmessage({ data: JSON.stringify(m) });
+  return { conn, socks, log, advance, msg, setLive: (v) => { live = v; }, opens: () => log.filter((x) => x.startsWith('open@')) };
+}
+
+test('#46：旧连线晚到的关闭，不会取消新连线的"15 秒没快照就重来"', () => {
+  const h = harness();
+  h.conn.connect();
+  const A = h.socks[0];
+  A.readyState = 1; A.onopen(); h.msg(A, { t: 'snapshot' }); h.setLive(true); h.conn.live();
+  h.msg(A, { t: 'bye', reason: 'restart' }); h.setLive(false);
+  h.advance(800); // 重连：B 建好了，A 的关闭还没到
+  const B = h.socks[1];
+  assert.ok(B, '重连了');
+  A.onclose(); // A 的关闭这时才到
+  h.advance(15000);
+  assert.equal(B.closed, 1, 'B 15 秒内没收到快照，照样被关掉重来');
+  assert.equal(A.closed, 0);
+});
+
+test('#47：满员 / 繁忙时，随后的关闭不会把等 30 / 60 秒换成普通重连，横幅也不会被盖成断线', () => {
+  for (const [reason, wait] of [['full', 30000], ['busy', 60000]]) {
+    const h = harness();
+    h.conn.connect();
+    const A = h.socks[0]; A.readyState = 1; A.onopen();
+    h.msg(A, { t: 'bye', reason });
+    A.onclose();
+    assert.equal(h.log.includes('ui:offline'), false, `${reason}：横幅保持服务器的原因`);
+    h.advance(wait - 1);
+    assert.equal(h.opens().length, 1, `${reason}：${wait} 毫秒内不重连`);
+    h.advance(1);
+    assert.equal(h.opens().length, 2, `${reason}：${wait} 毫秒后重连`);
+  }
+});
+
+test('不是 bye 的断线：显示断线，照退避时间重连；收到快照后退避从头算', () => {
+  const h = harness();
+  h.conn.connect();
+  h.socks[0].onclose();
+  assert.ok(h.log.includes('ui:offline'));
+  h.advance(999); assert.equal(h.opens().length, 1);
+  h.advance(1); assert.equal(h.opens().length, 2, '第一次退避 1000 × (0.5 + 0.5) = 1 秒');
+  h.socks[1].onclose();
+  h.advance(1999); assert.equal(h.opens().length, 2);
+  h.advance(1); assert.equal(h.opens().length, 3, '第二次 2 秒');
+  h.conn.live();
+  h.socks[2].onclose();
+  h.advance(1000); assert.equal(h.opens().length, 4, '收到快照后又从 1 秒算');
+});
+
+test('请刷新（版本不对）：停下，不再重连；旧连线的消息不理', () => {
+  const h = harness();
+  h.conn.connect();
+  const A = h.socks[0]; A.readyState = 1;
+  h.msg(A, { t: 'bye', reason: 'version' });
+  A.onclose();
+  h.advance(120000);
+  assert.equal(h.opens().length, 1, '不再重连');
+  // 换了新连线之后，旧连线送来的消息不理
+  const g = harness();
+  g.conn.connect(); const X = g.socks[0];
+  X.onclose(); g.advance(1000);
+  const Y = g.socks[1]; Y.readyState = 1;
+  g.msg(X, { t: 'snapshot' });
+  assert.equal(g.log.includes('msg:snapshot'), false, '旧连线的快照不理');
+  g.msg(Y, { t: 'snapshot' });
+  assert.ok(g.log.includes('msg:snapshot'));
+  assert.equal(g.conn.send('x'), true); assert.deepEqual(Y.sent, ['x']);
+});
+
+test('#116：在山门外排队时，每收到一次 queue 就重新计时，不会 15 秒就重连（重连就排到最后了）', () => {
+  const h = harness();
+  h.conn.connect();
+  const A = h.socks[0];
+  A.readyState = 1; A.onopen();
+  for (let i = 0; i < 5; i++) { h.advance(10000); h.msg(A, { t: 'queue', pos: 5 - i }); } // 排了 50 秒
+  assert.equal(A.closed, 0, '还在排队，没有关掉');
+  assert.equal(h.opens().length, 1);
+  assert.ok(h.log.includes('msg:queue'), '排队的位置照样交给画面');
+  h.advance(15000); // 服务器不再说话：照样 15 秒后关掉重来
+  assert.equal(A.closed, 1);
+});
+
+test('#212 入寺的快照：本地的静坐和服务器记的不一样，照本地改；一样就不送', async () => {
+  const { sitResync } = await import('../public/conn.js');
+  assert.equal(sitResync(false, true), false, '断线时出定、或刷新丢了计时：服务器还以为在静坐，送 sitting:false');
+  assert.equal(sitResync(true, false), true, '本地还在静坐（计时没结束就重连上）、服务器以为没有：送 sitting:true');
+  assert.equal(sitResync(true, true), null, '一样：不送');
+  assert.equal(sitResync(false, false), null);
+  assert.equal(sitResync(false, undefined), null, '快照里找不到自己（不该发生）：当成没在静坐');
+  assert.equal(sitResync(true, undefined), true);
+});

@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
+import './_browser-paths.js';
 import {createMonkLOD,MONK_ATLAS,MONK_FRAMES} from '../public/scene3d/monk-lod.js';
 
 const THREE=await import('../public/vendor/three.module.min.js');

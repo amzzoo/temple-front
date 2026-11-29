@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {WORLD,PROTOCOL} from '../public/shared/rules.js';
-import {clearPath,walkable} from '../public/shared/room.js';
+import './_browser-paths.js';
+import {WORLD,PROTOCOL} from '../shared/rules.js';
+import {clearPath,walkable} from '../shared/room.js';
 
 const {createTestActors,createRenderTest,TEST_COUNTS,sampleTestActor}=await import('../public/scene3d/render-test.js');
 const {startDemo}=await import('../public/demo.js');

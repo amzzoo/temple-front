@@ -1,12 +1,18 @@
-// 静山寺前端研发展示 · 浏览器内模拟访客和动作。
-import { PROTOCOL, ACTIONS, WORLD } from './shared/rules.js';
+// 静山寺 · 入口：连线、界面、动作。
+// 诚实原则：① 生产环境里，画面上的每个人都对应一个真实连线；演示模式只能显式打开，并一直显示横幅。
+//           ② 连不上时不画别人、不显示人数。③ 所有"成功"提示都等服务器确认后才出现。
+import { PROTOCOL, ACTIONS, SEATS, WORLD, setWorld } from './shared/rules.js';
 import { I18N, LANGS, CJK, detectLang, translator, personName } from './i18n.js';
 import { Sound } from './audio.js';
 import { createLecturePlayer } from './lecture.js';
 import { createScene3D, createInert, webglOK } from './scene3d/index.js';
 import { createWalker, afterReject } from './walk.js';
 import { STEER_KEYS, steerDir, farthest } from './steer.js';
-import { setCool as markCool, coolLeft } from './cooldown.js';
+import { createConn, sitResync } from './conn.js';
+import { setCool as markCool, coolLeft, recool } from './cooldown.js';
+import { reloadedFor, markReload, clearReload } from './reload-mark.js';
+import { watchState, watchOn, helloOf, enterOf } from './watch.js';
+import { nextDelay, isStale, toSnapshot, fetchTimeout, snapshotAge, leaseDelay } from './httpwatch.js';
 import { applyCrowd } from './shared/crowd.js';
 import { mountEffectsPanel } from './scene3d/effects-panel.js';
 import { createEnvironment, formatHour } from './scene3d/environment.js';
@@ -20,6 +26,11 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 隐私模式等 */ } },
 };
+function sessionToken() {
+  const make = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  try { let t = sessionStorage.getItem('js_token'); if (!t) { t = make(); sessionStorage.setItem('js_token', t); } return t; } catch { return make(); }
+}
+
 // ---------- 语言 ----------
 let LANG = detectLang(store.get('js_lang', null));
 let t = translator(LANG);
@@ -60,8 +71,12 @@ $('#enter').textContent=t('enter');
 renderLoading();
 
 // ---------- 状态 ----------
+// status: idle（未入寺） connecting live offline demo stopped
+const W = watchState(); // 观礼（#116）：还没真的入寺、连上时要观礼
 const S = { crowd: { s: 2, cells: new Map() }, me: null, people: new Map(), offerings: { incense: [], lamp: [] }, offset: 0, status: 'idle' };
+let framed = false; try { framed = window.top !== window.self; } catch { framed = true; }
 const RENDER_TEST=qp.has('render-test');
+const DEMO = RENDER_TEST || qp.has('demo') || framed;
 const lowPower = (navigator.hardwareConcurrency || 8) <= 4;
 const environment = createEnvironment({ initialHour: qp.get('hour'), initialWeather: qp.get('weather') });
 const hourNow = () => environment.hour();
@@ -96,6 +111,10 @@ const sceneOpts = {
   // 点到香炉、钟、灯台（拖动镜头不算）：和按动作栏一样，走过去再做
   tapObject: (a) => { hidePop(); Act[a]?.(); },
 };
+// 院落数（#73，后台设定 courts）：先跟服务器拿画面要用的设定，照它换地图，再建 3D 画面。
+// 拿不到（例如没有服务器的演示页、3 秒没回音）就用默认的地图；之后快照的 cfg 不一样，会重新载入一次（见 handle 的 snapshot）
+const BOOT_CFG = await fetch('/cfg.json', { cache: 'no-store', signal: AbortSignal.timeout?.(3000) }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+if (Number.isInteger(BOOT_CFG.courts) && BOOT_CFG.courts !== WORLD.courts) setWorld({ courts: BOOT_CFG.courts });
 let renderTestCounts=[];
 if(RENDER_TEST){
   try{
@@ -116,7 +135,7 @@ renderLoading();
 const scene = scene3d || createInert();
 const demoBanner=RENDER_TEST?(scene.renderTest?'test_banner':'test_unavailable'):'demo_banner';
 const effectsPanel = scene.effects ? mountEffectsPanel($('#effectsPanel'),scene.effects,(key)=>t(key)) : null;
-const canAct = () => S.status === 'demo';
+const canAct = () => S.status === 'live' || S.status === 'demo';
 
 // ---------- 提示与横幅 ----------
 let toastTimer = 0;
@@ -126,32 +145,43 @@ function toast(text, ms = 3200, btn) {
   if (btn) { b.hidden = false; b.textContent = btn.label; b.onclick = () => { btn.fn(); $('#toast').classList.remove('on'); }; } else b.hidden = true;
   $('#toast').classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').classList.remove('on'), ms);
 }
-let bannerKey = null;
+let bannerKey = null, bannerBtn = null, bannerVars = null;
+// 后台设定（#20）：服务器在快照里给的 cfg（座位数、冷却、鞠躬距离）。没有就用规则表的默认值（例如演示模式）
+const WATCH_VOLUME = 0.6; // 观礼时讲堂录播的音量（没有自己的位置，不照距离算）
+let CFG = BOOT_CFG && typeof BOOT_CFG === 'object' ? BOOT_CFG : {}; // 先用 /cfg.json 的（收到快照前的横幅，例如"寺中已满（N 人）"，也照后台的座位数），快照的 cfg 再覆盖
 const lecture = createLecturePlayer({
   root: $('#lecturePanel'), media: $('#lectureMedia'), t: (key, values) => t(key, values),
-  now: () => Date.now() + S.offset, config: () => ({}), connected: canAct, entered: () => scene.FX.entered,
+  now: () => Date.now() + S.offset, config: () => CFG, connected: () => canAct() || S.status === 'watch', entered: () => scene.FX.entered,
   muted: () => !Sound.on,
-  volume: () => { const p = S.people.get(S.me); return scene.lectureVolume?.(p ? posAt(p, Date.now()) : null) || 0; },
+  volume: () => { if (S.status === 'watch') return WATCH_VOLUME; const p = S.people.get(S.me); return scene.lectureVolume?.(p ? posAt(p, Date.now()) : null) || 0; }, // 观礼的人没有自己的位置：固定音量（#148 Codex P2）
   onFrame: (frame) => scene.setLecture?.(frame),
 });
-function banner(key) {
-  bannerKey = key;
-  const el = $('#banner');
-  el.classList.toggle('on', !!key);
-  el.classList.toggle('demo', key === 'demo_banner' || key === 'test_banner');
-  if (key) $('#bannerTxt').textContent = t(key);
-}
+const cfgOf = (k, d) => (typeof CFG[k] === "number" ? CFG[k] : d);
+// 换上新的设定：快照是整份替换，cfg 是合并；两条路都照新的冷却重算本地倒计时（断线期间后台改了冷却，重连的快照也要算，#155 ChatGPT）
+function setCfg(next) { const old = CFG; CFG = next; recool(CD, old, CFG, Date.now(), (a) => ACTIONS[a]?.cooldown || 0); }
 
+// vars：词条里的数字（例如排队的位置），没有就是座位数（满员的提示）
+function banner(key, btn, vars) {
+  bannerKey = key; bannerBtn = btn || null; bannerVars = vars || null;
+  const el = $('#banner'); el.classList.toggle('on', !!key); el.classList.toggle('demo', key === 'demo_banner'||key==='test_banner');
+  if (!key) return;
+  $('#bannerTxt').textContent = t(key, vars || { n: cfgOf('seats', SEATS) });
+  const b = $('#bannerBtn');
+  if (btn) { b.hidden = false; b.textContent = t(btn.label); b.onclick = btn.fn; } else b.hidden = true;
+}
+// 人数用服务器给的全寺真实人数（画面上只画附近的人，人数照样是全寺的）
 function updOnline() {
-  $('#online').textContent = canAct() && !RENDER_TEST ? t('demo_count') : '';
+  let n = 0; for (const p of S.people.values()) if (!p.leaving && !p.away) n++;
+  if (typeof S.count === 'number') n = S.count;
+  $('#online').textContent = RENDER_TEST?'':S.status === 'demo' ? t('demo_count') : S.status === 'live' || S.status === 'watch' ? t('online', { n }) : ''; // 观礼（#116）：人数照样是全寺真的人数（不含观礼的人）
   document.body.classList.toggle('off', !canAct() && S.status !== 'idle');
 }
-function setStatus(s) { S.status = s; updOnline(); if (!canAct()) hidePop(); lecture.update(); }
+function setStatus(s) { S.status = s; updOnline(); if (s !== 'live' && s !== 'demo') hidePop(); lecture.update(); }
 
 // ---------- 冷却显示（以服务器为准，本地只是提示） ----------
 const CD = {};
 const cool = (a) => coolLeft(CD, a, Date.now());
-const cdOf = (a) => ACTIONS[a]?.cooldown || 0;
+const cdOf = (a) => cfgOf(`${a}.cooldown`, ACTIONS[a]?.cooldown || 0);
 // 自己送出：从现在开始算；服务器说还要等 wait：推回服务器认为的开始（public/cooldown.js，后台改了冷却会照开始的时间重算）
 function setCool(a, ms, fromServer = false) { const now = Date.now(), cd = cdOf(a); if (fromServer) markCool(CD, a, now + ms - cd, cd, now); else markCool(CD, a, now, ms, now); }
 setInterval(() => {
@@ -266,10 +296,10 @@ function bowTo(id, tries = 0) {
   if (!q || q.leaving) return toast(t('gone'));
   if (!canAct()) return toast(t('offline_act'));
   if (cool('bow')) return toast(t('slow_wait'));
-  if (distTo(q) <= ACTIONS.bow.reach) return doAct('bow', { to: id });
+  if (distTo(q) <= cfgOf('bow.reach', ACTIONS.bow.reach)) return doAct('bow', { to: id });
   if (q.away) return toast(t('away_target')); // 暂离（可能已断线）：不追过去，免得走到了才被拒绝
   if (tries >= 3) return toast(t('far'));
-  const spot = approachPerson(here(q), here(S.people.get(S.me)), ACTIONS.bow.reach);
+  const spot = approachPerson(here(q), here(S.people.get(S.me)), cfgOf('bow.reach', ACTIONS.bow.reach)); // 站在后台设定的鞠躬距离以内
   if (!spot) return toast(t('blocked'));
   walker.to(spot, () => bowTo(id, tries + 1), (r) => { if (r !== 'rate') toast(t(r === 'offline' ? 'offline_act' : 'blocked')); }, 'bow:' + id);
 }
@@ -442,7 +472,7 @@ function applyLang() {
   document.title = t('name');
   $('#langMenu').innerHTML = LANGS.map((l) => `<button data-l="${l}" lang="${I18N[l]._html}" class="${l === LANG ? 'cur' : ''}">${I18N[l]._n}</button>`).join('');
   updEnvironment(); lecture.update(); effectsPanel?.update();
-  if (bannerKey) banner(bannerKey);
+  if (bannerKey) banner(bannerKey, bannerBtn, bannerVars);
   if (Sel.p) $('#popName').textContent = nameOf(Sel.p);
   updSoundBtn(); updOnline(); scene.invalidate();
 }
@@ -473,44 +503,66 @@ function animFor(a, p, q, t0) {
   if (!dur) return null;
   return { type: a, t0, dur, to: q ? q.id : null };
 }
-// 显示此页面内的模拟访客在殿、讲堂的分布。
+// 走近殿、讲堂的门口（还没进去）："可以进去，里面有 N 人"（#75）。人数是真的：服务器的 rc；演示模式照模拟访客算。
+// 看不到大家时（连线中、断线）不显示（诚实原则 2）
 setInterval(() => {
-  const el = $('#door');
-  const me = S.people.get(S.me);
-  const c = me && canAct() ? posAt(me, Date.now()) : null;
-  const near = c ? doorNear(c.x, c.z, 4) : null;
+  const el = $('#door'); if (!el) return;
+  const me = S.people.get(S.me), live = S.status === 'live' || S.status === 'demo';
+  const c = me && live ? posAt(me, Date.now()) : null, near = c ? doorNear(c.x, c.z, 4) : null;
   if (!near || regionAt(c.x, c.z) === near.id) { el.classList.remove('on'); return; }
-  let n = 0;
-  for (const p of S.people.values()) {
-    const q = posAt(p, Date.now());
-    if (regionAt(q.x, q.z) === near.id) n++;
-  }
-  el.textContent = t('door_in', { n });
-  el.classList.add('on');
+  let n = S.rc?.[near.id];
+  if (S.status === 'demo') { n = 0; for (const p of S.people.values()) { const q = posAt(p, Date.now()); if (regionAt(q.x, q.z) === near.id) n++; } }
+  if (!Number.isInteger(n)) { el.classList.remove('on'); return; }
+  el.textContent = t('door_in', { n }); el.classList.add('on');
 }, 500);
 const ofType = (a) => Object.prototype.hasOwnProperty.call(S.offerings, a);
 function handle(m) {
   switch (m.t) {
+    case 'rc': S.rc = m.n && typeof m.n === 'object' ? m.n : {}; break; // 区域人数变了（#75）
+    // 山门外人多，在排队（#116）：还没入寺，跟连接中一样不画别人、不显示人数、按钮变暗；收到快照才入寺
+    case 'queue': if (S.status !== 'live') { setStatus('connecting'); banner('queue', null, { n: Math.max(1, m.pos | 0).toLocaleString() }); } break;
     case 'snapshot': {
+      setCfg(m.cfg && typeof m.cfg === 'object' ? m.cfg : {});
+      S.rc = m.rc && typeof m.rc === 'object' ? m.rc : {}; // 每个区域（殿、讲堂）里有几个人（#75）
+      S.crowd = { s: m.crowd?.s || 2, cells: applyCrowd(new Map(), Array.isArray(m.crowd?.c) ? m.crowd.c : []) }; // 远处人群（#116）：完整的一份，之后只收变化
+      // 服务器的院落数和画面用的地图不一样（例如后台改了、服务重启）：重新载入一次，换成新的地图。同一个值只重载一次，不会一直重载
+      const store = (() => { try { return sessionStorage; } catch { return null; } })() || { getItem() { throw 0; }, setItem() { throw 0; }, removeItem() { throw 0; } };
+      if (Number.isInteger(CFG.courts) && CFG.courts !== WORLD.courts) {
+        // 记下"这个值已经重载过"（public/reload-mark.js）：同一个值只自动重载一次，不会一直重载（#97）
+        if (!reloadedFor(store, location, CFG.courts)) { markReload(store, location, CFG.courts); location.reload(); return; }
+        // 重载过了还是对不上（例如 /cfg.json 又超时，画面用了默认的地图）：不进入在线，请访客刷新（#157）。
+        // 清掉记号：刷新以后对不上还能再自动重载一次
+        clearReload(store, location); return onBye('version');
+      }
+      if (Number.isInteger(CFG.courts)) clearReload(store, location); // 地图对上了：清掉记号
       const known = new Set(S.people.keys());
       walker.cancel();
-      S.me = m.you; S.offset = m.now - Date.now();
+      S.me = m.watch ? null : m.you; S.offset = m.now - Date.now(); // 观礼（#116）：没有自己的小人
       const next = new Map(); for (const p of m.people) next.set(p.id, p);
       for (const id of known) if (!next.has(id)) S.people.delete(id);
       for (const p of m.people) addPerson(p, !known.has(p.id));
       for (const p of m.people) restoreAct(p); // 只恢复画面，不重播声音、不再提示"有人向你鞠躬"
       S.offerings = { incense: [], lamp: [], ...m.offerings };
       S.count = typeof m.count === 'number' ? m.count : undefined;
-      setStatus('demo');
-      banner(demoBanner);
+      if (!m.http) { HW.entering = false; HW.lease = null; S.http = false; } // 连上了（入寺或实时观礼）：租约交给这条连线了
+      if (m.watch) { S.free = m.free | 0; if (!m.http) setTurn(m); setStatus('watch'); watchBanner(); } // 普通观礼的候补位置看租约（renewLease）
+      else { watchOn(W, 'snapshot', m); setStatus(DEMO ? 'demo' : 'live'); banner(DEMO ? demoBanner : null); }
+      if (!DEMO && !m.http) conn.live();
+      if (!m.http || !HW.got) lecture.refresh(); // 普通观礼每几秒一份快照：节目单只在第一次拿
+      if (m.http) HW.got = true;
       scene.FX.meLabelUntil = performance.now() + 15000;
-      if (document.hidden) send({ t: 'state', away: true });
+      if (!m.watch) { const s = sitResync(Med.on, m.people.find((p) => p.id === m.you)?.sitting); if (s !== null) send({ t: 'state', sitting: s }); } // 本地和服务器的静坐不一样就照本地改（#212）
+      if (!m.watch && document.hidden) send({ t: 'state', away: true });
       break;
     }
     case 'ev': ev(m); break;
     case 'count': S.count = m.n | 0; updOnline(); break;
     case 'crowd': if (m.full) S.crowd.cells.clear(); S.crowd.s = m.s || S.crowd.s; applyCrowd(S.crowd.cells, Array.isArray(m.c) ? m.c : []); S.crowd.v = (S.crowd.v | 0) + 1; break; // 远处人群：有变化的格子（#116）
+    case 'cfg': if (m.cfg && typeof m.cfg === 'object') setCfg({ ...CFG, ...m.cfg }); break; // 后台改了马上生效的设定（#139，例如冷却、鞠躬距离）：在寺里的人马上换上
+    case 'watch': S.free = m.free | 0; break; // 观礼中：寺里有几个空位（#116）；能不能入寺看 wq
+    case 'wq': setTurn(m); if (S.status === 'watch') watchBanner(); break; // 观礼中：候补第几位、轮到了没有（先来先得，#116）
     case 'no': {
+      if (m.a === 'hello') { if (S.status === 'watch') { S.turn = 0; watchBanner(); toast(t('watch_full')); } break; } // 观礼中想入寺，还是满的、或还没轮到（#116）
       if (m.a === 'move') { // 服务器不接受这一步：改回服务器认为的位置
         afterReject(S.people.get(S.me), m, Date.now()); // 只改此刻的位置，服务器那边原来的目的地还在走（#70 评审）
         if (Steer.stopping) Steer.retryAt = performance.now() + (m.wait || 300); // 停下被限流：照 wait 再送
@@ -521,7 +573,7 @@ function handle(m) {
       toast(t((REASON[m.reason] || (() => 'slow_wait'))(m.a)));
       break;
     }
-    case 'bye': setStatus('offline'); banner('offline'); break;
+    case 'bye': onBye(m.reason); break;
   }
 }
 function ev(m) {
@@ -593,36 +645,139 @@ function ev(m) {
   updOnline();
 }
 
-// ---------- 本地模拟 ----------
+// ---------- 连线 ----------
 let demo = null;
+const token = RENDER_TEST?'temple-render-test-self':sessionToken();
+// 连线的生命周期在 conn.js（每条连线有自己的计时器；bye 之后的关闭不另外重连，#46、#47）
+const conn = createConn({
+  open: () => new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'),
+  onOpen: (sock) => { // 选了观礼（#116）：还没真的入寺，断线重连也照样观礼（public/watch.js）
+    const h = HW.entering ? enterOf(PROTOCOL, token) : helloOf(W, PROTOCOL, token);
+    if (HW.lease) h.lease = HW.lease; // 看共享画面的人入寺、改看实时：照原来的候补位置（#200）
+    sock.send(JSON.stringify(h));
+  },
+  onMessage: (m) => { try { handle(m); } catch (err) { console.error(err); } },
+  onBye: (reason) => onBye(reason),
+  ui: {
+    connecting: (again) => { if (S.status !== 'live') setStatus(again ? 'offline' : 'connecting'); banner(again ? 'offline' : 'connecting'); },
+    offline: () => { setStatus('offline'); banner('offline'); },
+  },
+  isLive: () => S.status === 'live' || S.status === 'watch',
+  isStopped: () => S.status === 'stopped',
+});
 function send(m) {
-  if (!demo) return false;
-  demo.send(m);
+  let ok;
+  if (demo) { demo.send(m); ok = true; } else ok = conn.send(JSON.stringify(m));
   // 静坐中送出移动 = 要起身（服务器的规则，见 CLAUDE.md 协议）。先记下这一步，等服务器接受了（自己的 ev:move，目的地对得上）
   // 才结束本地静坐（#44）；被拒绝（no:move：太快、走不过去）或根本没送出去，就照样在静坐（#58）。
   // 不看 ev:state 的 sitting：那可能是更早请求的回音，会误结束新的静坐（#54 评审）
-  if (m.t === 'move' && Med.on) Med.standMove = { x: m.x, z: m.z };
+  if (m.t === 'move' && Med.on && ok) Med.standMove = { x: m.x, z: m.z };
+  return ok;
+}
+function connect() {
+  if (DEMO) {
+    if (!demo) import('./demo.js').then(({ startDemo }) => {
+      demo=startDemo(handle,{solo:RENDER_TEST});setStatus('demo');
+      banner(demoBanner);
+      send({t:'hello',v:PROTOCOL,token});
+    });
+    return;
+  }
+  conn.connect();
+}
+function onBye(reason) {
+  if (DEMO) return; // 演示模式没有真的连线，不要因为 bye 去开 WebSocket（#52 评审）
+  const stop = (key, btn) => { setStatus('stopped'); banner(key, btn); conn.stop(); };
+  const refresh = { label: 'refresh', fn: () => location.reload() };
+  if (reason === 'restart') { setStatus('offline'); banner('connecting'); return conn.retry(800 + Math.random() * 3000); }
+  if (reason === 'watchfull') { conn.stop(); return startHttpWatch(); } // 实时观礼满了：改看共享画面（#200 第 4 部分），不重连 WebSocket
+  if (reason === 'full' && HW.entering) { HW.entering = false; conn.stop(); return startHttpWatch(); } // 带租约入寺时已经不是他的轮次：回去看共享画面，租约（位置）照旧
+  if (reason === 'full') { setStatus('offline'); banner('full', { label: 'watch_btn', fn: startWatch }); return conn.retry(30000); } // 可以选观礼（#116），不选就 30 秒后再试
+  if (reason === 'busy') { setStatus('offline'); banner('busy'); return conn.retry(60000); }
+  if (reason === 'version' || reason === 'flood' || reason === 'replaced') return stop(reason, refresh);
+  if (reason === 'origin') return stop('origin');
+  setStatus('offline'); banner('offline'); conn.retry();
+}
+// 观礼（#116）：寺里满了，可以先观礼：没有自己的小人、不算人数，看得到山门附近真的人、听得到钟声。有空位时可以直接入寺（同一条连线送 hello）
+function startWatch() { stopHttpWatch(); watchOn(W, 'choose'); banner('connecting'); conn.connect(); }
+// 普通观礼（#200 第 4 部分第 2 步，public/httpwatch.js）：实时观礼满了，看大家同一份、每几秒更新一次的 /watch.json。
+// 画面上都是真的人（服务器那一刻的位置、目的地、状态），不画动作；太旧就如实说"更新暂停"、不画别人。分页在背景时不拿，回来马上拿。
+// 实时观礼有空位（live）时给"改看实时"按钮，访客自己按才连 WebSocket，不会大家一起自动改回去（#116 维护者决定 B）
+const HW = { on: false, timer: 0, fails: 0, t: -1, fresh: 0, every: 5000, live: 0, got: false, lease: null, q: '', leaseTimer: 0, entering: false };
+function startHttpWatch() { Object.assign(HW, { on: true, fails: 0, t: -1, fresh: Date.now(), got: false, q: '' }); S.http = true; S.wpos = 0; S.turn = 0; setStatus('connecting'); banner('connecting'); pollWatch(); renewLease(); }
+function stopHttpWatch() { HW.on = false; S.http = false; clearTimeout(HW.timer); clearTimeout(HW.leaseTimer); } // 租约（HW.lease）留着：入寺、改看实时时交给连线
+// 入寺候补的租约（#200 第 4 部分第 3 步）：和实时观礼的人排同一列，照服务器说的 next 续（分页在背景也续，不然会失去位置）。
+// 位置、轮到了没有都以服务器回的为准；不认得了（过期、服务重启）就重新排，排到最后（照实）。排不进去（候补满了、同一个网络太多）如实说，只看画面。
+async function renewLease() {
+  clearTimeout(HW.leaseTimer);
+  if (!HW.on) return;
+  let next = 30_000;
+  try {
+    const r = await fetch('/watch/lease', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(HW.lease ? { id: HW.lease } : {}), signal: AbortSignal.timeout?.(10_000) });
+    const j = await r.json().catch(() => ({}));
+    if (!HW.on) return;
+    if (r.status === 404 && HW.lease) { HW.lease = null; return renewLease(); } // 服务器说不认得了，才重新排
+    if (r.ok && typeof j.id === 'string') { HW.lease = j.id; HW.q = ''; setTurn(j); next = j.next; }
+    else if (HW.lease) next = 10_000; // 带着租约还失败（代理的 429 / 502 等）：租约和位置留着，过一会再续（Codex 在 #239）
+    else { S.wpos = 0; S.turn = 0; HW.q = r.status === 429 ? 'busy' : 'full'; next = 60_000; } // 新拿被拒（候补满了、同一个网络太多）
+  } catch { next = 10_000; }
+  if (!HW.on) return;
+  if (S.status === 'watch') watchBanner();
+  HW.leaseTimer = setTimeout(renewLease, leaseDelay(next));
+}
+// 关掉页面：马上让出候补的位置（不用等三个周期）。入寺、改看实时的时候租约已经交给连线，不送
+addEventListener('pagehide', () => { if (HW.lease && !HW.entering && S.http) try { navigator.sendBeacon('/watch/lease', JSON.stringify({ id: HW.lease, leave: true })); } catch {} });
+function enterWithLease() { HW.entering = true; stopHttpWatch(); banner('connecting'); conn.connect(); } // 轮到了：开连线、带租约入寺
+async function pollWatch() {
+  clearTimeout(HW.timer);
+  if (!HW.on || document.hidden || HW.busy) return; // 同一时间只拿一份（回到前台时可能还有一份在路上）
+  HW.busy = true;
+  const ac = new AbortController(), kill = setTimeout(() => ac.abort(), fetchTimeout(HW.every)); // 连回应内容一起限时：卡住也会结束、照退避再试
+  try {
+    const sent = Date.now();
+    const r = await fetch('/watch.json', { cache: 'no-cache', signal: ac.signal }); // 浏览器自己带 If-None-Match，没变就是 304
+    if (!r.ok) throw new Error(String(r.status));
+    const j = await r.json();
+    if (!HW.on) return;
+    if (j.v !== PROTOCOL) { stopHttpWatch(); return onBye('version'); }
+    const date = Date.parse(r.headers.get('date') || ''), m = toSnapshot(j, Number.isFinite(date) ? date : undefined);
+    if (!m) throw new Error('format');
+    HW.fails = 0; HW.every = j.every; HW.live = j.live | 0;
+    const age = snapshotAge(j.t, date, Date.now() - sent); // 这份生成了多久（服务器的钟 + 路上和等着处理的时间）：一到就太旧的不画
+    if (j.t !== HW.t && !isStale(age, j.every)) { HW.t = j.t; HW.fresh = Date.now() - age; handle(m); } // 新的一份才重画
+  } catch { HW.fails++; } finally { clearTimeout(kill); HW.busy = false; }
+  if (!HW.on) return;
+  staleCheck();
+  HW.timer = setTimeout(pollWatch, nextDelay(HW.every, HW.fails));
+}
+function staleCheck() {
+  if (!isStale(Date.now() - HW.fresh, HW.every) || S.status === 'stopped') return false;
+  if (S.status !== 'offline') { setStatus('offline'); banner('watch_stale'); }
   return true;
 }
-async function startSimulation() {
-  try {
-    const { startDemo } = await import('./demo.js');
-    demo = startDemo(handle, { solo: RENDER_TEST });
-    send({ t: 'hello', v: PROTOCOL, token: 'temple-front-visitor' });
-  } catch (error) {
-    console.error('[temple simulation]', error);
-    setStatus('offline');
-    banner('offline');
+// 候补（#116 先来先得）：pos 是第几位（1 = 下一个），hold 是轮到了、座位还替你留几毫秒（服务器说了才算）
+function setTurn(m) { S.wpos = m.pos | 0; S.turn = m.hold > 0 ? Date.now() + m.hold : 0; }
+// 轮到了：每秒更新"座位替你留 N 秒"；时间到了拿掉入寺按钮（服务器另外排到最后、发新的 wq，Codex 在 #235 指出）
+let turnTimer = 0;
+function watchBanner() {
+  clearTimeout(turnTimer);
+  if (S.http) { // 普通观礼：每秒更新"几秒前的画面"
+    if (staleCheck()) return;
+    turnTimer = setTimeout(() => { if (S.status === 'watch') watchBanner(); }, 1000);
+    const age = Math.max(0, Math.round((Date.now() + S.offset - HW.t) / 1000));
+    const left = S.turn - Date.now();
+    if (left > 0) return banner('watch_turn', { label: 'watch_enter', fn: enterWithLease }, { s: Math.max(1, Math.round(left / 1000)) });
+    const key = HW.lease && S.wpos ? 'watch_http_pos' : HW.q ? 'watch_q_no' : 'watch_http';
+    return banner(key, HW.live > 0 ? { label: 'watch_live', fn: startWatch } : null, { n: cfgOf('seats', SEATS), s: Math.round(HW.every / 1000), age, pos: S.wpos });
   }
+  const left = S.turn - Date.now();
+  if (left > 0) turnTimer = setTimeout(() => { if (S.status === 'watch') watchBanner(); }, Math.min(1000, left % 1000 || 1000));
+  if (left > 0) banner('watch_turn', { label: 'watch_enter', fn: () => send(enterOf(PROTOCOL, token)) }, { s: Math.max(1, Math.round(left / 1000)) }); // 只是请求：真的入寺快照来了才不再观礼
+  else banner('watching', null, { n: cfgOf('seats', SEATS), pos: S.wpos || '…' });
 }
 document.addEventListener('visibilitychange', () => {
-  if (canAct()) send({ t: 'state', away: document.hidden });
-  if (document.hidden) {
-    if (!Med.on) Sound.suspend();
-  } else {
-    Sound.resume();
-    if (Med.on) wake();
-  }
+  if (S.status === 'live' || S.status === 'demo') send({ t: 'state', away: document.hidden });
+  if (document.hidden) { if (!Med.on) Sound.suspend(); } else { Sound.resume(); if (Med.on) wake(); if (HW.on) pollWatch(); }
 });
 
 // ---------- 入寺 ----------
@@ -634,7 +789,7 @@ function enterTemple(automatic=false) {
   scene.FX.entered=true;sceneEntered=true;
   if(scene.renderTest)$('#renderTestPanel').hidden=false;
   renderLoading();
-  startSimulation();
+  connect();
   if(!automatic){
     setTimeout(() => { Sound.bell(0.55); scene.ring(); }, 1800);
     setTimeout(() => { $('#hint').style.opacity = '0'; }, 14000);

@@ -62,14 +62,15 @@ export const UI_ONLY = {
 //   排进前 k 名就加入，掉出前 exit 名才移除（迟滞）；每 everyMs 毫秒重算一次；网格每格 cell 米；
 //   有人向你鞠躬时，pinMs 毫秒内让你看得到他。k / exit 是排名的迟滞，不是人数上限：
 //   名单的硬上限是 max（含鞠躬固定的人）；满了就不再固定，鞠躬照样送到你，只是名单上没有对方。
-// core / stayX / stayM：粘性迟滞。最近 core 人一定看得到；已经看得到的人，
+//   服务器可以用环境变量 NEAR_K / NEAR_K_EXIT / NEAR_MAX / INTEREST_MS 调整。
+// core / stayX / stayM：粘性迟滞（#72，server/interest.js 开头）：最近 core 人一定看得到；已经看得到的人，
 // 离你不超过 max(stayX × 第 k 名的距离, 第 k 名 + stayM 米) 就留着
 // doorM：殿、讲堂的门里门外几米内的人互相看得到（区域化，#75）
 // 名单外两层（#137）：far 远处排到第几名（0 = 关掉），每 farMs 重算、发一次位置；更远的人按距离稳定抽样（dist1M 米内 dist1Pct%、
 //   dist2M 米内 dist2Pct%、再远 dist3Pct%，最多 distMax 人），每 distMs 重算、发一次位置。都只发位置和状态，不发动作；都是后台设定 near.*
-// 按重算周期及人数上限更新视野，远处人群由格子层汇总。
+// 默认值照 #72 参数实验（docs/loadtest.md 第十三次）：重算 1 秒（单独对照：单核 CPU 82 → 65%）、更远最多 40 人（远处人群已经数到所有人）
 export const NEAR = { k: 60, exit: 70, max: 80, everyMs: 1000, cell: 2, pinMs: 10_000, core: 12, stayX: 2, stayM: 3, doorM: 3,
-  far: 120, farMs: 3000, distMs: 10_000, dist1M: 50, dist1Pct: 30, dist2M: 100, dist2Pct: 10, dist3Pct: 0, distMax: 40 };
+  far: 120, farMs: 3000, distMs: 10_000, dist1M: 50, dist1Pct: 30, dist2M: 100, dist2Pct: 10, dist3Pct: 0, distMax: 40 }; // 3,000 人时三层多用约 22 MB × 2（主线程、worker 各一份），200 / 150 要多约 100 MB，会超过 300 MB 的限制；最后照 #72 调参数定
 
 // 每个连接的消息总量上限（令牌桶）：超出就断开，防止广播风暴
 export const MSG_RATE = 5;          // 每秒补充

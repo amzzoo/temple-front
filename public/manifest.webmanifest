@@ -1,9 +1,8 @@
 {
   "name": "静山寺",
   "short_name": "静山寺",
-  "description": "静山寺前端研发演示，访客和动作在浏览器内模拟。",
-  "start_url": "./",
-  "scope": "./",
+  "description": "山中一座安静的线上小寺，与大家静静同在。",
+  "start_url": "/",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#0b0f13",

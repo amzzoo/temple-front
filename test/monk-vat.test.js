@@ -3,12 +3,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import './_browser-paths.js';
 import * as THREE from '../public/vendor/three.module.min.js';
 import { VAT, CLIPS, FILES, BYTES, vatClip, vatOwnsPose, phaseOf, patchVertex, patchFragment, createMonkVat } from '../public/scene3d/monk-vat.js';
-import { ACTIONS } from '../public/shared/rules.js';
+import { ACTIONS } from '../shared/rules.js';
 const { createPeople, vatMatrix } = await import('../public/scene3d/people.js');
 
-const file = (u) => fs.readFileSync(new URL(u));
+const file = (u) => fs.readFileSync(new URL(u)); // 资料的网址相对模块（#301），在 Node 里就是 file:// 网址
 const SHA = {
   vat: '644847a4535e5dc88e3b82fd14a8088cd80b1b48534495acf964974352eafb9b', uv: '68df7517d641db15df1fed693259aef9f216864c15e548814583279fa72b462d',
   index: '350eafc57f39718931189f5843c30576f143adb4527378f48b278f8ae193293d', color: '14606e6632cfe8e5476a82472cc4d8edbc91124122b3bc636a48328aea00eaa8',

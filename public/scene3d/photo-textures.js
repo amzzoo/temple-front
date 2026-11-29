@@ -6,7 +6,8 @@ export const PHOTO_MAPS = {
   wood: ['color', 'normal', 'rough'],
 };
 
-export const photoPath = (kind, map) => new URL(`../textures/${kind}-${map}.webp`, import.meta.url).href;
+export const photoFile = (kind, map) => `textures/${kind}-${map}.webp`; // 相对网站根目录（服务器的路由用）
+export const photoPath = (kind, map) => new URL('../' + photoFile(kind, map), import.meta.url).href; // 相对这个模块（#301）：网站根目录和 GitHub Pages 的子路径都对
 export const PHOTO_COUNT=Object.values(PHOTO_MAPS).reduce((sum,channels)=>sum+channels.length,0);
 
 // Each image is shared by every mesh using this material. A late download

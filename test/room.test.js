@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Room, walkable, clearPath, findPath, approachPoint, approachPerson, nearObject } from '../public/shared/room.js';
-import { SEATS, GRACE_MS, ACTIONS, WORLD, WALK_SPEED, MOVE_PER_SEC, NAME_ADJ, NAME_NOUN } from '../public/shared/rules.js';
+import { Room, walkable, clearPath, findPath, approachPoint, approachPerson, nearObject } from '../shared/room.js';
+import { SEATS, GRACE_MS, ACTIONS, WORLD, WALK_SPEED, MOVE_PER_SEC, NAME_ADJ, NAME_NOUN } from '../shared/rules.js';
 
 function setup(start = Date.UTC(2026, 10, 24, 10, 0, 0)) {
   const clock = { t: start };
