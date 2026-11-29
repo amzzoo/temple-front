@@ -19,7 +19,9 @@ npm start
 
 ## GitHub Pages
 
-维护者确认公开后，在新仓库 **Settings → Pages → Source** 选择 **GitHub Actions**，再在 `main` 手动运行 **Temple Front Pages**。工作流只在公开后的 `amzzoo/temple-front` 生效，验证后仅发布 `public/`。页面入口为 `https://amzzoo.github.io/temple-front/`。
+前端 CI 在 PR 和 main push 时运行审计与测试。维护者审核后才可合并；启用 GitHub 原生自动合并时，必须将 **Frontend checks** 设为必需检查，并确保只有可信维护者能批准，不能用 CI 通过代替授权。
+
+许可证及素材授权确认后，在 **Settings → Pages → Source** 选择 **GitHub Actions**，并设置仓库 Actions 变量 `PAGES_ENABLED=true`。随后每次 main push 自动验证并发布，也保留手动运行 **Temple Front Pages** 的入口。PR 不发布，只上传 `public/`。页面入口为 `https://amzzoo.github.io/temple-front/`。未启用变量时保持关闭。
 
 ## 来源与公开审核
 

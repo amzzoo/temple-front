@@ -1,6 +1,31 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { readFile, readdir, writeFile, lstat } from 'node:fs/promises';
+
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+// Verify the entire tracked tree, not just the directory uploaded to Pages.
+// Changes to this allowlist require explicit review; unknown files fail closed.
+const repository = fileURLToPath(new URL('../', import.meta.url));
+const tracked = new Map();
+const outside = new Set([
+  '.github/workflows/ci.yml', '.github/workflows/pages.yml',
+  '.gitignore', 'README.md', 'LICENSE', 'package.json',
+  'docs/AUDIT.md', 'docs/PUBLIC-FILES.tsv', 'docs/SOURCE.md',
+  'scripts/audit.mjs', 'scripts/serve.mjs',
+]);
+const index = execFileSync('git', ['ls-files', '--stage', '-z'], { cwd: repository, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
+for (const entry of index.split('\0').filter(Boolean)) {
+  const match = /^(100644|100755) [0-9a-f]+ 0\t([^\r\n\t]+)$/.exec(entry);
+  assert.ok(match, 'Unexpected Git index entry (non-regular file or unresolved merge)');
+  const [, mode, path] = match;
+  assert.ok(mode === '100644', `Unexpected executable file: ${path}`);
+  assert.ok(path.startsWith('public/') || outside.has(path) || /^test\/[a-z0-9-]+\.test\.js$/.test(path), `Unexpected tracked path: ${path}`);
+  assert.ok(!tracked.has(path), `Duplicate tracked path: ${path}`);
+  tracked.set(path, mode);
+  assert.ok((await lstat(new URL(path, new URL('../', import.meta.url)))).isFile(), `Expected regular tracked file: ${path}`);
+}
 
 const site = new URL('../public/', import.meta.url);
 const inventory = new URL('../docs/PUBLIC-FILES.tsv', import.meta.url);
@@ -37,6 +62,7 @@ for (const entry of await readdir(site, { withFileTypes: true })) {
 }
 assert.equal(expectedRoot.size, 0, `Missing publication entries: ${[...expectedRoot].join(', ')}`);
 files.sort();
+assert.deepEqual([...tracked.keys()].filter(p => p.startsWith('public/')).sort(), files.map(p => `public/${p}`), 'Publication directory and tracked files differ');
 const local = new Set(files.map(name => new URL(name, site).href));
 const hashes = new Map();
 const rows = ['path\tbytes\tsha256'];

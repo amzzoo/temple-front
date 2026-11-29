@@ -1,6 +1,8 @@
 name: Temple Front Pages
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -12,8 +14,10 @@ concurrency:
 
 jobs:
   validate:
-    if: github.repository == 'amzzoo/temple-front' && !github.event.repository.private && github.ref == 'refs/heads/main'
+    # Explicit opt-in after licence and asset clearance; no PR publishes.
+    if: vars.PAGES_ENABLED == 'true' && github.repository == 'amzzoo/temple-front' && !github.event.repository.private && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       pages: read
