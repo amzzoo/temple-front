@@ -1,7 +1,7 @@
 import {buildGeometryJob} from './temple.js';
 import {geometryKey,packGeometry,unpackGeometry} from './geometry-data.js';
 
-const archiveRoot=new URL('../scene-data/',import.meta.url);
+const archiveRoot=new URL('../scene-data/',import.meta.url); // 相对这个模块（#301）
 const archive=fetch(new URL('manifest.json',archiveRoot),{cache:'no-cache'})
   .then(response=>response.ok?response.json():null).catch(()=>null);
 let cache;
@@ -65,7 +65,7 @@ async function staticGeometry(hash){
 
 async function load(world,job,options){
   const manifest=await archive;
-  // The archive version covers the geometry recipe. The other hash covers
+  // The server fingerprint covers the geometry recipe. The other hash covers
   // the exact map variant and the visitor's geometry-affecting settings.
   const signature=manifest&&await geometryKey(world,options);
   const key=signature&&[manifest.version,signature,job.id].join(':');

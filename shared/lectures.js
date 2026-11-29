@@ -18,10 +18,10 @@ export function normalizeProgram(raw) {
     if (typeof e.file === 'string') {
       if (e.file.startsWith('/') || /[\\\0]/.test(e.file) || e.file.split('/').some(p => !p || p === '.' || p === '..')) fail('素材路径不对');
       ext = e.file.split('.').pop().toLowerCase();
-      src = `./lecture-media/${e.id}.${ext}`;
+      src = `/lecture-media/${e.id}.${ext}`;
     } else if (typeof e.src === 'string') {
       ext = e.src.split('.').pop(); src = e.src;
-      if (src !== `./lecture-media/${e.id}.${ext}`) fail('播放地址不对');
+      if (src !== `/lecture-media/${e.id}.${ext}`) fail('播放地址不对');
     } else fail('缺少素材文件');
     if (!TYPES[e.kind].includes(ext)) fail('素材类型不支持');
     if (e.cues !== undefined && !Array.isArray(e.cues)) fail('字幕格式不对');

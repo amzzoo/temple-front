@@ -182,7 +182,7 @@ function randomId(rand) {
 export class Room {
   constructor({ now = Date.now, rand = Math.random, seats = SEATS, actions = ACTIONS } = {}) {
     this.now = now;
-    this.seats = seats;      // 座位数 = 同时在寺最多人数，默认使用 SEATS。
+    this.seats = seats;      // 座位数 = 同时在寺最多人数（默认是规则的 SEATS；后台设定和本机压测可以改）
     this.actions = actions;  // 动作表（冷却、寿命、位置数、鞠躬距离）：默认是规则表 ACTIONS；后台设定（#20）可以改
     this.rand = rand;
     this.people = new Map();   // id -> person（含断线但还在宽限期内的人）
@@ -218,7 +218,7 @@ export class Room {
     const used = new Set([...this.people.values()].map((p) => p.n));
     const free = [];
     for (let i = 0; i < NAME_ADJ * NAME_NOUN; i++) if (!used.has(i)) free.push(i);
-    if (!free.length) return (this.rand() * NAME_ADJ * NAME_NOUN) | 0; // 名字用完后允许重复。
+    if (!free.length) return (this.rand() * NAME_ADJ * NAME_NOUN) | 0; // 名字用完了（超过 NAME_ADJ × NAME_NOUN = 1,024 人才会，例如压测）：允许重复
     return free[(this.rand() * free.length) | 0];
   }
   spawnPoint() {

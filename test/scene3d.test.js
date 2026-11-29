@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import { WORLD } from '../public/shared/rules.js';
+import './_browser-paths.js';
+import { WORLD } from '../shared/rules.js';
 
 const G = await import('../public/scene3d/geom.js');
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
@@ -11,7 +12,7 @@ test('3D 取代 2D：没有人再用 2D 的 scene.js；3D 只依赖 shared/ 和 
   assert.ok(!fs.existsSync(new URL('../public/scene.js', import.meta.url)), '2D 画面的代码已经删掉');
   assert.match(read('public/app.js'), /^import \{[^}]*createScene3D[^}]*\} from '\.\/scene3d\/index\.js';$/m);
   for (const f of ['public/app.js', 'public/index.html']) assert.doesNotMatch(read(f), /['"\/]scene\.js/, `${f} 还在用 scene.js`);
-  for (const f of ['public/walk.js', 'public/demo.js', 'public/audio.js', 'public/i18n.js', 'public/commands.js', 'public/shared/room.js', 'public/shared/rules.js']) {
+  for (const f of ['public/walk.js', 'public/demo.js', 'public/audio.js', 'public/i18n.js', 'public/commands.js', 'shared/room.js', 'shared/rules.js']) {
     assert.doesNotMatch(read(f), /(from|import\()\s*['"][^'"]*(scene3d|vendor\/)/, `${f} 不能依赖画面`);
   }
   for (const f of fs.readdirSync(new URL('../public/scene3d/', import.meta.url))) {
@@ -113,7 +114,7 @@ test('人物 smooth 使用三档共享几何，切换时同步更新可选的访
 
 test('寺院（#30）：每个障碍都有样子、物件都对得到动作；程序生成的低多边形 + 顶点颜色，不用贴图', async () => {
   const T = await import('../public/scene3d/temple.js');
-  const { ACTIONS } = await import('../public/shared/rules.js');
+  const { ACTIONS } = await import('../shared/rules.js');
   for (const k of Object.keys(WORLD.blocks)) {
     assert.ok(T.MODELS[k], `${k} 没有样子（会画成方块）`);
     const g = T.MODELS[k]();
@@ -126,7 +127,7 @@ test('寺院（#30）：每个障碍都有样子、物件都对得到动作；�
 
 test('大殿（#73）：墙围住大殿的区域，南墙中间留门；门前有香炉', async () => {
   const H = WORLD.regions.hall, xs = H.poly.map((p) => p[0]), zs = H.poly.map((p) => p[1]);
-  const { walkable, clearPath } = await import('../public/shared/room.js');
+  const { walkable, clearPath } = await import('../shared/room.js');
   const inside = { x: 0, z: Math.max(...zs) - 3 }, out = { x: 0, z: Math.max(...zs) + 3 };
   assert.ok(walkable(inside.x, inside.z) && walkable(out.x, out.z));
   assert.ok(clearPath(out, inside), '从门走得进去');
@@ -159,7 +160,7 @@ test('时辰（#30）：天色和光线跟着钟点渐变，过了午夜接得�
 
 test('动作的姿势（#30）：有动画长度的动作都有姿势；一开始和结束都站直；三拜真的拜三次；鞠躬比合掌深', async () => {
   const { poseAt } = await import('../public/scene3d/anim.js');
-  const { ACTIONS } = await import('../public/shared/rules.js');
+  const { ACTIONS } = await import('../shared/rules.js');
   for (const [a, r] of Object.entries(ACTIONS)) {
     if (!r.dur) continue;
     const anim = { type: a, t0: 1000, dur: r.dur };

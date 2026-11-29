@@ -1,5 +1,15 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
+import * as nodeModule from 'node:module';
+
+// 浏览器里 public/*.js 用 './shared/…' 取共享规则；测试里照样对应到 shared/
+const toShared = (s, parentURL) => (s.startsWith('./shared/') && parentURL?.includes('/public/') ? new URL('../shared/' + s.slice(9), parentURL).href : s);
+if (nodeModule.registerHooks) nodeModule.registerHooks({ resolve: (s, c, next) => next(toShared(s, c.parentURL), c) });
+else nodeModule.register('data:text/javascript,' + encodeURIComponent(`export async function resolve(s, c, next) {
+  if (s.startsWith('./shared/') && c.parentURL && c.parentURL.includes('/public/')) return next(new URL('../shared/' + s.slice(9), c.parentURL).href, c);
+  return next(s, c);
+}`));
+
 // 假的"自己"和服务器：服务器确认每一段移动（ev:move），自己的位置照常更新
 function setup() {
   const me = { x: 0, z: 14, dx: 0, dz: 14, mt: Date.now() };
@@ -39,7 +49,7 @@ test('追人走到一半取消（Esc / 点地面）：停下，到了也不会�
 
 test('服务器拒绝某一步（no:move）：只改此刻的位置，目的地不动，接着走向原来的目的地（#70 评审）', async () => {
   const { afterReject } = await import('../public/walk.js');
-  const { posAt } = await import('../public/shared/room.js');
+  const { posAt } = await import('../shared/room.js');
   const p = { x: 0, z: 10, dx: 0, dz: 0, mt: 1000 };
   afterReject(p, { t: 'no', a: 'move', reason: 'rate', x: 0, z: 8 }, 2000);
   assert.deepEqual([p.x, p.z, p.dx, p.dz, p.mt], [0, 8, 0, 0, 2000], '位置改成服务器认为的，目的地照旧');

@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import './_browser-paths.js';
 const {createLecturePlayer}=await import('../public/lecture.js');
 class Element extends EventTarget{ textContent='';disabled=false;attrs={};setAttribute(k,v){this.attrs[k]=v;} }
 class Media extends EventTarget{
@@ -13,7 +14,7 @@ const wait=()=>new Promise(r=>setTimeout(r,0));
 async function setup(){
  const nodes=new Map(),root={hidden:true,querySelector(s){if(!nodes.has(s))nodes.set(s,new Element());return nodes.get(s);}},media=new Media();
  let clock=Date.UTC(2026,10,26,12,0,8),online=true,fetchFails=false;const frames=[];
- const player=createLecturePlayer({root,media,t:k=>k,now:()=>clock,config:()=>({'lecture.mode':1}),connected:()=>online,entered:()=>true,muted:()=>false,volume:()=>0.5,onFrame:f=>frames.push(f),fetchProgram:async()=>{if(fetchFails)throw new Error('offline');return {ok:true,json:async()=>({version:1,firstDay:'2026-11-26',episodes:[{id:'a',title:'测试',kind:'audio',src:'./lecture-media/a.wav',duration:30,cues:[{start:0,end:20,text:'字幕'}]}]})};}});
+ const player=createLecturePlayer({root,media,t:k=>k,now:()=>clock,config:()=>({'lecture.mode':1}),connected:()=>online,entered:()=>true,muted:()=>false,volume:()=>0.5,onFrame:f=>frames.push(f),fetchProgram:async()=>{if(fetchFails)throw new Error('offline');return {ok:true,json:async()=>({version:1,firstDay:'2026-11-26',episodes:[{id:'a',title:'测试',kind:'audio',src:'/lecture-media/a.wav',duration:30,cues:[{start:0,end:20,text:'字幕'}]}]})};}});
  await wait();
  return{player,media,root,button:root.querySelector('button'),nodes,advance:ms=>clock+=ms,online:v=>online=v,fetchFails:v=>fetchFails=v,frames};
 }
