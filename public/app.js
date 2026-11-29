@@ -1,0 +1,696 @@
+// 静山寺前端研发展示 · 浏览器内模拟访客和动作。
+import { PROTOCOL, ACTIONS, WORLD } from './shared/rules.js';
+import { I18N, LANGS, CJK, detectLang, translator, personName } from './i18n.js';
+import { Sound } from './audio.js';
+import { createLecturePlayer } from './lecture.js';
+import { createScene3D, createInert, webglOK } from './scene3d/index.js';
+import { createWalker, afterReject } from './walk.js';
+import { STEER_KEYS, steerDir, farthest } from './steer.js';
+import { setCool as markCool, coolLeft } from './cooldown.js';
+import { applyCrowd } from './shared/crowd.js';
+import { mountEffectsPanel } from './scene3d/effects-panel.js';
+import { createEnvironment, formatHour } from './scene3d/environment.js';
+import { parseCommand, keyMap, setKey, singlePress, actionForKey, aliases, COMMANDS } from './commands.js';
+import { posAt, approachPerson, regionAt, doorNear } from './shared/room.js';
+
+const $ = (s) => document.querySelector(s);
+const qp = new URLSearchParams(location.search);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 隐私模式等 */ } },
+};
+// ---------- 语言 ----------
+let LANG = detectLang(store.get('js_lang', null));
+let t = translator(LANG);
+let loadStage=0, sceneEntered=false, firstFrameMs=0;
+let detailLoad={done:0,total:1,paused:false,failed:0,pausable:false};
+let warmState='';
+function renderLoading() {
+  const ready=loadStage===3,pending=detailLoad.done<detailLoad.total;
+  $('#introLoad').hidden=loadStage<0;
+  $('#introLoadBar').max=3;
+  $('#introLoadBar').value=Math.max(0,loadStage);
+  $('#introLoadLabel').textContent=t(['load_map','load_geometry','load_frame','load_ready'][loadStage]||'load_map');
+  $('#enter').disabled=!ready;
+  const key=pending
+    ? detailLoad.paused ? 'load_paused' : detailLoad.waiting ? 'load_'+detailLoad.waiting : 'load_details'
+    : detailLoad.failed ? 'load_partial' : 'load_complete';
+  const detailText=t(key,{n:detailLoad.done,m:detailLoad.total});
+  $('#detailNotice').hidden=!ready||!sceneEntered||!pending;
+  $('#detailNotice').textContent=detailText;
+  $('#sceneLoadLabel').textContent=detailText;
+  $('#sceneLoadBar').max=detailLoad.total;
+  $('#sceneLoadBar').value=detailLoad.done;
+  const geometry=detailLoad.geometry,geometryLabel=$('#sceneGeometryLabel');
+  geometryLabel.hidden=!geometry?.total;
+  if(geometry?.total)geometryLabel.textContent=t('load_geometry_jobs',{
+    n:geometry.done,m:geometry.total,a:geometry.sources.archive,b:geometry.sources.cache,w:geometry.sources.worker,h:geometry.sources.main,
+  });
+  const missing=$('#sceneMissingMaps');
+  missing.hidden=!detailLoad.missing?.length;
+  if(!missing.hidden)missing.textContent=t('load_missingMaps',{names:detailLoad.missing.join(', ')});
+  const button=$('#sceneLoadPause');
+  button.hidden=!pending||!detailLoad.pausable;
+  button.textContent=t(detailLoad.paused?'load_resume':'load_pause');
+  $('#scenePrewarm').disabled=!ready||pending||warmState==='warming'||!scene.prewarm;
+  $('#scenePrewarmStatus').textContent=warmState?t('load_'+warmState):'';
+}
+$('#enter').textContent=t('enter');
+renderLoading();
+
+// ---------- 状态 ----------
+const S = { crowd: { s: 2, cells: new Map() }, me: null, people: new Map(), offerings: { incense: [], lamp: [] }, offset: 0, status: 'idle' };
+const RENDER_TEST=qp.has('render-test');
+const lowPower = (navigator.hardwareConcurrency || 8) <= 4;
+const environment = createEnvironment({ initialHour: qp.get('hour'), initialWeather: qp.get('weather') });
+const hourNow = () => environment.hour();
+const ZHI = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
+function shichen(h) {
+  const i = h < 4 ? 0 : h < 5 ? 1 : h < 7 ? 2 : h < 11 ? 3 : h < 13 ? 4 : h < 17 ? 5 : h < 19 ? 6 : h < 23 ? 7 : 8;
+  return t('sc', { z: ZHI[Math.floor(((h + 1) % 24) / 2)], d: I18N[LANG].parts[i] });
+}
+
+const Sel = { p: null };
+const Med = { on: false, end: 0, mins: 0, timer: 0, lock: null, bows: 0, standMove: null }; // standMove：静坐中送出、还没被服务器接受的那一步（#58）
+// 3D 画面（#30）。浏览器不支持 WebGL 就不画，入寺画面如实请访客换浏览器（不进寺、不连线）
+// 建画面失败（例如显卡驱动拒绝建立 WebGL 2）也一样：如实提示，不让整个页面停住
+const sceneOpts = {
+  S, hour: hourNow, weather: () => environment.weather, label: (k) => t(k), selected: () => Sel.p, lowPower,
+  onLoad(load){detailLoad=load;renderLoading();},
+  onFirstFrame(){
+    firstFrameMs=performance.mark('temple-first-frame').startTime;
+    loadStage=3;
+    renderLoading();
+    if(qp.has('enter'))enterTemple(true);
+  },
+  fps: () => (Med.on ? 10 : 30),
+  // 点地面（拖动镜头不算，#45）：收起名牌，走过去；正在追人鞠躬的话，新的走路取代它
+  walkTo: (p) => {
+    hidePop();
+    if (isWorshiping(S.people.get(S.me))) return;
+    walker.to(p, null, (r) => { if (r !== 'rate' && r !== 'worship') toast(t(r === 'offline' ? 'offline_act' : 'blocked')); });
+  },
+  // 点到一个人（拖动镜头不算）：打开他的名牌（可以鞠躬）；点到自己就说明这是自己
+  tapPerson: (p) => { if (p.id === S.me) { hidePop(); return toast(t('my_cushion')); } select(p, false); },
+  // 点到香炉、钟、灯台（拖动镜头不算）：和按动作栏一样，走过去再做
+  tapObject: (a) => { hidePop(); Act[a]?.(); },
+};
+let renderTestCounts=[];
+if(RENDER_TEST){
+  try{
+    const {createRenderTest,TEST_COUNTS}=await import('./scene3d/render-test.js');
+    sceneOpts.renderTest=createRenderTest(WORLD);
+    renderTestCounts=TEST_COUNTS;
+  }catch(error){console.error('[render test]',error);}
+}
+loadStage=1;
+renderLoading();
+// Let the loading status paint before the synchronous base scene is built.
+if(!document.hidden)await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+let scene3d = null;
+try { if (webglOK()) scene3d = createScene3D($('#scene'), sceneOpts); } catch (e) { console.error('[3d]', e); }
+const NO3D = !scene3d;
+loadStage=NO3D?-1:2;
+renderLoading();
+const scene = scene3d || createInert();
+const demoBanner=RENDER_TEST?(scene.renderTest?'test_banner':'test_unavailable'):'demo_banner';
+const effectsPanel = scene.effects ? mountEffectsPanel($('#effectsPanel'),scene.effects,(key)=>t(key)) : null;
+const canAct = () => S.status === 'demo';
+
+// ---------- 提示与横幅 ----------
+let toastTimer = 0;
+function toast(text, ms = 3200, btn) {
+  $('#toastTxt').textContent = text;
+  const b = $('#toastBtn');
+  if (btn) { b.hidden = false; b.textContent = btn.label; b.onclick = () => { btn.fn(); $('#toast').classList.remove('on'); }; } else b.hidden = true;
+  $('#toast').classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').classList.remove('on'), ms);
+}
+let bannerKey = null;
+const lecture = createLecturePlayer({
+  root: $('#lecturePanel'), media: $('#lectureMedia'), t: (key, values) => t(key, values),
+  now: () => Date.now() + S.offset, config: () => ({}), connected: canAct, entered: () => scene.FX.entered,
+  muted: () => !Sound.on,
+  volume: () => { const p = S.people.get(S.me); return scene.lectureVolume?.(p ? posAt(p, Date.now()) : null) || 0; },
+  onFrame: (frame) => scene.setLecture?.(frame),
+});
+function banner(key) {
+  bannerKey = key;
+  const el = $('#banner');
+  el.classList.toggle('on', !!key);
+  el.classList.toggle('demo', key === 'demo_banner' || key === 'test_banner');
+  if (key) $('#bannerTxt').textContent = t(key);
+}
+
+function updOnline() {
+  $('#online').textContent = canAct() && !RENDER_TEST ? t('demo_count') : '';
+  document.body.classList.toggle('off', !canAct() && S.status !== 'idle');
+}
+function setStatus(s) { S.status = s; updOnline(); if (!canAct()) hidePop(); lecture.update(); }
+
+// ---------- 冷却显示（以服务器为准，本地只是提示） ----------
+const CD = {};
+const cool = (a) => coolLeft(CD, a, Date.now());
+const cdOf = (a) => ACTIONS[a]?.cooldown || 0;
+// 自己送出：从现在开始算；服务器说还要等 wait：推回服务器认为的开始（public/cooldown.js，后台改了冷却会照开始的时间重算）
+function setCool(a, ms, fromServer = false) { const now = Date.now(), cd = cdOf(a); if (fromServer) markCool(CD, a, now + ms - cd, cd, now); else markCool(CD, a, now, ms, now); }
+setInterval(() => {
+  document.querySelectorAll('#bar button').forEach((b) => {
+    const a = b.dataset.act, left = cool(a);
+    b.style.setProperty('--p', left ? (left / CD[a].dur).toFixed(3) : '0'); // 魔兽式的扇形遮罩：剩下的比例（ARCHITECTURE §4）
+    b.classList.toggle('wait', !!left);
+  });
+}, 200);
+const SLOW = { incense: 'slow_incense', bell: 'slow_bell', worship: 'slow_worship', lamp: 'slow_lamp' };
+const REASON = {
+  cooldown: (a) => SLOW[a] || 'slow_wait', room: () => 'slow_bell', target: () => 'gone', pair: () => 'pair_bow',
+  mine: (a) => 'mine_' + a, full: (a) => 'full_' + a, far: () => 'far',
+};
+
+// ---------- 动作：发出请求，等服务器确认 ----------
+// 上香、敲钟、点灯：先走到物件旁边（服务器检查距离），到了再请求
+const walker = createWalker({ send: (m) => send(m), me: () => S.people.get(S.me) });
+function walkThen(key, a) {
+  if (!canAct()) return toast(t('offline_act'));
+  if (cool(a)) return toast(t(SLOW[a] || 'slow_wait'));
+  walker.toObject(key, () => doAct(a), (r) => { if (r !== 'rate') toast(t(r === 'offline' ? 'offline_act' : 'blocked')); });
+}
+function doAct(a, extra = {}) {
+  if (!canAct()) return toast(t('offline_act'));
+  if (cool(a)) return toast(t(SLOW[a] || 'slow_wait'));
+  if (ACTIONS[a]?.cooldown) setCool(a, cdOf(a));
+  send({ t: 'do', a, ...extra });
+}
+const Act = {
+  incense: () => walkThen('burner', 'incense'),
+  bell: () => walkThen('bell', 'bell'),
+  worship: () => doAct('worship'),
+  lamp: () => { if (!canAct()) return toast(t('offline_act')); if (cool('lamp')) return toast(t('slow_lamp')); openOv('#ovLamp'); setTimeout(() => $('#wish').focus(), 50); },
+  sit: () => { if (!canAct()) return toast(t('offline_act')); if (!Med.on) openOv('#ovSit'); }, // 观礼、排队、断线时不开始新的静坐（#212）
+  gassho: () => doAct('gassho'),
+  muyu: () => doAct('muyu'),
+  bow: () => (Sel.p ? bowTo(Sel.p.id) : toast(t('pick_first'))),
+};
+document.querySelectorAll('#bar button').forEach((b) => b.addEventListener('click', () => { Sound.init(); hidePop(); Act[b.dataset.act](); }));
+const openOv = (s) => $(s).classList.add('on');
+const closeOv = (s) => $(s).classList.remove('on');
+document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('.ov').classList.remove('on')));
+document.querySelectorAll('.ov').forEach((o) => o.addEventListener('click', (e) => { if (e.target === o) o.classList.remove('on'); }));
+$('#lampGo').addEventListener('click', () => { $('#wish').value = ''; closeOv('#ovLamp'); walkThen('lampstand', 'lamp'); }); // 心愿只清空，从不读取、不发送
+
+// ---------- 静坐 ----------
+document.querySelectorAll('#ovSit .chips button').forEach((b) => b.addEventListener('click', () => {
+  closeOv('#ovSit'); if (!canAct()) return toast(t('offline_act')); // 选时长的面板开着时断线了（#212）
+  walker.cancel(); Med.mins = +b.dataset.min; Med.on = true; Med.bows = 0; Med.standMove = null; Med.end = Date.now() + Med.mins * 60000;
+  document.body.classList.add('med'); $('#sitRun').style.display = 'block';
+  Sound.bell(0.75); scene.ring(); send({ t: 'state', sitting: true });
+  wake(); updMed(); Med.timer = setInterval(updMed, 250);
+}));
+function wake() { try { navigator.wakeLock?.request('screen').then((l) => { Med.lock = l; }).catch(() => {}); } catch { /* 不支持 */ } }
+function updMed() {
+  const left = Math.max(0, Med.end - Date.now());
+  $('#sitTime').textContent = String(Math.floor(left / 60000)).padStart(2, '0') + ':' + String(Math.floor(left / 1000) % 60).padStart(2, '0');
+  if (!left) endMed(true);
+}
+// fromServer：服务器自己会让我起身（静坐中送出移动 = 起身，#44），本地跟着结束，不用再送 state
+function endMed(full, fromServer) {
+  if (!Med.on) return; Med.on = false; clearInterval(Med.timer);
+  document.body.classList.remove('med'); $('#sitRun').style.display = 'none';
+  if (!fromServer) send({ t: 'state', sitting: false });
+  try { Med.lock?.release(); } catch { /* ignore */ } Med.lock = null;
+  if (full) { [0, 3.2, 6.4].forEach((s) => setTimeout(() => Sound.qing(1), s * 1000)); toast(t('sit_done', { m: Med.mins }), 5000); }
+  else { Sound.qing(0.7); toast(t('sit_out')); }
+  if (Med.bows) { const n = Med.bows; Med.bows = 0; setTimeout(() => toast(t('med_bows', { n }), 5000), full ? 5200 : 2200); }
+}
+$('#sitStop').addEventListener('click', () => endMed(false));
+
+addEventListener('keydown', (e) => {
+  if (e.code === 'Escape') { document.querySelectorAll('.ov.on').forEach((o) => o.classList.remove('on')); hidePop(); cancelChase(); $('#langMenu').classList.remove('on'); }
+});
+
+// ---------- 选中再鞠躬、点场景里的物件 ----------
+// 点人物 = 选中（脚下光环、名字、「鞠躬」按钮）；点地面或 Esc 取消。键盘：Tab / Shift+Tab 按远近依次选人，Enter 鞠躬。
+const here = (p) => posAt(p, Date.now());
+const distTo = (p) => { const me = S.people.get(S.me); if (!me) return Infinity; const a = here(me), b = here(p); return Math.hypot(a.x - b.x, a.z - b.z); };
+const nameOf = (p) => personName(LANG, p.n);
+function hidePop() { Sel.p = null; $('#pop').style.display = 'none'; }
+function placePop() {
+  const p = Sel.p; if (!p) return;
+  const s = scene.seat(p), pop = $('#pop');
+  pop.style.left = clamp(s.x, 70, scene.width - 70) + 'px'; pop.style.top = s.y - s.r * 2.8 + 'px'; pop.style.display = 'block';
+}
+function select(p, announce) {
+  Sel.p = p;
+  $('#popName').textContent = nameOf(p);
+  placePop();
+  if (announce) $('#sr').textContent = t('sel_who', { name: nameOf(p), m: Math.max(1, Math.round(distTo(p))) });
+}
+// 附近的人，由近到远（不含自己、正在离开的人、暂离的人：暂离可能已经断线，服务器会拒绝向他鞠躬）
+const nearby = () => [...S.people.values()].filter((p) => p.id !== S.me && !p.leaving && !p.away).sort((a, b) => distTo(a) - distTo(b));
+// 返回 false = 已经过了最后一个人（或没有人），让 Tab 照常把焦点移到界面按钮上
+function tabSelect(back) {
+  if (!canAct()) return false;
+  const list = nearby();
+  if (!list.length) { if (!Sel.p) { $('#sr').textContent = t('nobody_near'); toast(t('nobody_near')); } hidePop(); return false; }
+  // 按 id 比对：人物资料可能已被新的快照换掉
+  const i = Sel.p ? list.findIndex((p) => p.id === Sel.p.id) : -1, j = i < 0 ? (back ? list.length - 1 : 0) : i + (back ? -1 : 1);
+  if (j < 0 || j >= list.length) { hidePop(); return false; }
+  select(list[j], true);
+  return true;
+}
+
+// 鞠躬：对方在 reach 米内就直接鞠躬；太远就先走到旁边。对方可能还在走，最多追 3 次。
+// 追人的走路带记号 'bow:<对方 id>'：Esc、点地面会取消它（cancelChase），不会到了之后自己鞠躬；去上香等别的走路不受影响。
+function bowTo(id, tries = 0) {
+  const q = S.people.get(id);
+  if (!q || q.leaving) return toast(t('gone'));
+  if (!canAct()) return toast(t('offline_act'));
+  if (cool('bow')) return toast(t('slow_wait'));
+  if (distTo(q) <= ACTIONS.bow.reach) return doAct('bow', { to: id });
+  if (q.away) return toast(t('away_target')); // 暂离（可能已断线）：不追过去，免得走到了才被拒绝
+  if (tries >= 3) return toast(t('far'));
+  const spot = approachPerson(here(q), here(S.people.get(S.me)), ACTIONS.bow.reach);
+  if (!spot) return toast(t('blocked'));
+  walker.to(spot, () => bowTo(id, tries + 1), (r) => { if (r !== 'rate') toast(t(r === 'offline' ? 'offline_act' : 'blocked')); }, 'bow:' + id);
+}
+const cancelChase = () => { for (const id of S.people.keys()) if (walker.drop('bow:' + id)) return id; return null; };
+// 追的人离开了或暂离了：停下，说明原因
+function chaseLost(id, key) { if (walker.drop('bow:' + id)) toast(t(key)); }
+
+// 按下时还不知道是点一下还是拖动镜头，所以这里只开声音，什么都不做（#45）。
+// 真的"点一下"时，3D 画面会叫 sceneOpts 的 walkTo（地面）、tapPerson（人）、tapObject（香炉、钟、灯台）。
+$('#scene').addEventListener('pointerdown', () => { if (scene.FX.entered) Sound.init(); });
+$('#scene').addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && scene.FX.entered) $('#scene').style.cursor = scene.hit(e.clientX, e.clientY) ? 'pointer' : 'default'; });
+$('#popBow').addEventListener('click', () => { const p = Sel.p; hidePop(); if (p) bowTo(p.id); });
+addEventListener('keydown', (e) => {
+  // 只有焦点在页面本身或画布上时才用 Tab 选人；焦点在按钮、输入框、菜单里时 Tab 照常移动焦点
+  const onScene = e.target === document.body || e.target === document.documentElement || e.target.id === 'scene';
+  if (!scene.FX.entered || document.querySelector('.ov.on') || !onScene) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  // 长按、输入法组合中的按键不触发鞠躬、命令框和动作（Tab 长按照常一个个往下选）
+  if (e.code !== 'Tab' && !singlePress(e)) { if (e.code === 'Enter' || actionForKey(Cmd.keys, e.key)) e.preventDefault(); return; }
+  if (e.code === 'Tab') { if (tabSelect(e.shiftKey)) e.preventDefault(); }
+  else if (e.code === 'Enter' && Sel.p) { e.preventDefault(); const p = Sel.p; hidePop(); bowTo(p.id); }
+  else if (e.code === 'Enter' || e.key === '/') { e.preventDefault(); Cmd.open(e.key === '/' ? '/' : ''); }
+  else { const a = actionForKey(Cmd.keys, e.key); if (a) { e.preventDefault(); Sound.init(); Act[a](); } }
+});
+
+// ---------- WASD / 方向键走路（#10、#27） ----------
+// 按着就往镜头的前后左右走；转镜头、快走到头时重新瞄准；放开就停。每次只是一个普通的 move（到这个方向上走得到的最远点），
+// 服务器照规则检查、确认了才动（诚实原则：画面只画服务器确认过的位置）。每秒最多约 3.5 次，服务器允许 4 次。
+const Steer = { held: new Set(), dir: null, last: 0, stopping: false, retryAt: 0 };
+const steerOn = (e) => (e.target === document.body || e.target === document.documentElement || e.target.id === 'scene') && scene.FX.entered && !document.querySelector('.ov.on') && !e.ctrlKey && !e.metaKey && !e.altKey;
+// 还在走吗：服务器确认过的目的地（dx, dz）离此刻的位置还有一段
+const moving = (me) => { const c = here(me); return Math.hypot(me.dx - c.x, me.dz - c.z) > 0.05; };
+// 停下：送 move 到原地。服务器确认前一直算"要停"（Steer.stopping），被限流拒绝就照 wait 再送（#70 评审）；
+// 服务器那边已经停了（目的地就是此刻的位置）就不用送
+function sendStop(now) {
+  const me = S.people.get(S.me);
+  if (!me || !moving(me)) { Steer.stopping = false; return; }
+  if (now - Steer.last < 280 || now < Steer.retryAt) return;
+  Steer.last = now; walker.stop();
+}
+function steer(force) {
+  const me = S.people.get(S.me);
+  if (!me || !canAct() || isWorshiping(me)) return;
+  const dir = steerDir(Steer.held, scene.camYaw()), now = performance.now();
+  if (!dir) { if (Steer.dir) { Steer.dir = null; Steer.stopping = true; } if (Steer.stopping) sendStop(now); return; } // 放开了：停在原地
+  const from = here(me);
+  const turned = !Steer.dir || Math.hypot(dir.x - Steer.dir.x, dir.z - Steer.dir.z) > 0.17; // 转了 10 度以上
+  const nearEnd = Math.hypot(me.dx - from.x, me.dz - from.z) < 1.5;                      // 快走到这一段的尽头
+  if (!force && !turned && !nearEnd && !Steer.stopping) return;
+  const to = farthest(from, dir);
+  if (!to || Math.hypot(to.x - from.x, to.z - from.z) < 0.3) { // 新的方向前面就是墙：停下，不要照原来的方向继续走（#70 评审）
+    Steer.dir = dir; Steer.stopping = true; sendStop(now); return;
+  }
+  if (now - Steer.last < 280) return;
+  Steer.last = now; Steer.dir = dir; Steer.stopping = false;
+  hidePop();
+  walker.to(to, null, () => {}); // 被拒绝（太快、走不过去）就停下，键还按着下一次会再试
+}
+setInterval(() => { if (Steer.held.size || Steer.dir || Steer.stopping) steer(false); }, 150);
+addEventListener('keydown', (e) => {
+  if (!STEER_KEYS[e.code] || !steerOn(e)) return;
+  e.preventDefault();
+  if (!Steer.held.has(e.code)) { Steer.held.add(e.code); steer(true); }
+});
+addEventListener('keyup', (e) => { if (Steer.held.delete(e.code)) steer(true); });
+addEventListener('blur', () => { if (Steer.held.size) { Steer.held.clear(); steer(true); } }); // 切走视窗：当成放开
+
+// ---------- 命令输入框：只接受 / 开头的动作命令。这里没有聊天：输入的文字从不发送给任何人 ----------
+const Cmd = {
+  keys: keyMap(store.get('js_keys', {})),
+  open(prefix) { const f = $('#cmdBox'), i = $('#cmd'); f.classList.add('on'); i.value = prefix; i.focus(); },
+  close() { $('#cmdBox').classList.remove('on'); $('#cmd').value = ''; $('#cmd').blur(); },
+  run(text) {
+    const r = parseCommand(text, LANG);
+    if (r.error === 'chat') return toast(t('no_chat'));
+    if (r.error === 'unknown') return toast(t('cmd_unknown', { c: r.c }));
+    if (r.error === 'badkey') return toast(t('key_bad'));
+    if (r.a === 'help') return toast(t('cmd_help', { list: Object.keys(COMMANDS).map((a) => '/' + aliases(LANG, a)[0] + (this.keys[a] ? ` (${this.keys[a]})` : '')).join('  ') }), 9000);
+    if (r.a === 'key') {
+      const custom = setKey(store.get('js_keys', {}), r.target, r.key);
+      store.set('js_keys', custom); this.keys = keyMap(custom); applyLang();
+      return toast(t('key_set', { a: t('a_' + r.target), k: r.key.toUpperCase() }));
+    }
+    Sound.init(); Act[r.a]();
+  },
+};
+$('#cmdBox').addEventListener('submit', (e) => { e.preventDefault(); const v = $('#cmd').value; Cmd.close(); Cmd.run(v); });
+$('#cmd').addEventListener('keydown', (e) => { if (e.code === 'Escape') { e.stopPropagation(); Cmd.close(); } });
+$('#cmd').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('#cmd')) $('#cmdBox').classList.remove('on'); }, 150));
+
+// ---------- 顶部按钮 ----------
+function updSoundBtn() {
+  const b = $('#btnSound');
+  b.innerHTML = Sound.on ? '<svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
+  b.title = t(Sound.on ? 'sound_on' : 'sound_off'); b.setAttribute('aria-label', b.title); b.setAttribute('aria-pressed', String(Sound.on));
+}
+Sound.on = store.get('js_sound', true);
+$('#btnSound').addEventListener('click', () => { Sound.init(); Sound.setOn(!Sound.on); store.set('js_sound', Sound.on); updSoundBtn(); lecture.update(); });
+function showTimePanel(open) {
+  $('#timePanel').classList.toggle('on', open);
+  $('#btnTime').setAttribute('aria-expanded', String(open));
+}
+function updEnvironment() {
+  const h = hourNow(), clock = formatHour(h), weather = t('weather_' + environment.weather);
+  $('#shichen').textContent = environment.previewing ? t('env_active', { t: clock, w: weather }) : shichen(h);
+  const label = environment.manualTime
+    ? t('t_prev', { t: clock, sc: shichen(h) }) : t('t_now_label', { sc: shichen(h) });
+  if ($('#tLabel').textContent !== label) $('#tLabel').textContent = label;
+  $('#tSlider').value = h;
+  $('#tSlider').setAttribute('aria-valuetext', clock);
+  $('#envWeather').value = environment.weather;
+  $('#btnTime').setAttribute('aria-pressed', String(environment.previewing));
+  document.querySelectorAll('[data-preview-hour]').forEach((b) => {
+    b.setAttribute('aria-pressed', String(environment.manualTime && Math.abs(h - Number(b.dataset.previewHour)) < 0.01));
+  });
+}
+$('#btnTime').addEventListener('click', (e) => {
+  e.stopPropagation(); $('#langMenu').classList.remove('on');
+  showTimePanel(!$('#timePanel').classList.contains('on')); updEnvironment();
+});
+$('#tSlider').addEventListener('input', (e) => { environment.setHour(e.target.value); updEnvironment(); });
+$('#envPresets').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-preview-hour]'); if (!b) return;
+  environment.setHour(b.dataset.previewHour); updEnvironment();
+});
+$('#envWeather').addEventListener('change', (e) => { environment.setWeather(e.target.value); updEnvironment(); });
+$('#tNow').addEventListener('click', () => { environment.reset(); updEnvironment(); });
+$('#btnLang').addEventListener('click', (e) => { e.stopPropagation(); showTimePanel(false); $('#langMenu').classList.toggle('on'); });
+$('#langMenu').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; LANG = b.dataset.l; store.set('js_lang', LANG); applyLang(); $('#langMenu').classList.remove('on'); });
+document.addEventListener('pointerdown', (e) => {
+  if (!e.target.closest('#langMenu,#btnLang')) $('#langMenu').classList.remove('on');
+  if (!e.target.closest('#timePanel,#btnTime')) showTimePanel(false);
+});
+addEventListener('keydown', (e) => { if (e.code === 'Escape') showTimePanel(false); });
+
+// 晨暮钟始终读取真实时钟，不使用预览时钟。
+let lastHourInt = new Date().getHours();
+setInterval(() => {
+  updEnvironment();
+  const hi = new Date().getHours();
+  if (hi !== lastHourInt) {
+    if (!environment.manualTime && (hi === 6 || hi === 18) && scene.FX.entered) {
+      Sound.bell(0.8); scene.ring(); toast(t(hi === 6 ? 'bell_morning' : 'bell_evening'));
+    }
+    lastHourInt = hi;
+  }
+}, 500);
+
+function applyLang() {
+  t = translator(LANG);
+  renderLoading();
+  if (NO3D) $('#introMsg').textContent = t('no_webgl');
+  const html = document.documentElement;
+  html.lang = I18N[LANG]._html; html.classList.toggle('ls', !CJK.has(LANG));
+  document.querySelectorAll('[data-i18n]').forEach((e) => { e.textContent = t(e.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-html]').forEach((e) => { e.innerHTML = t(e.dataset.i18nHtml); }); // 只含 <br>，测试会检查
+  document.querySelectorAll('[data-i18n-ph]').forEach((e) => { e.placeholder = t(e.dataset.i18nPh); });
+  document.querySelectorAll('[data-i18n-title]').forEach((e) => { e.title = t(e.dataset.i18nTitle); e.setAttribute('aria-label', e.title); });
+  document.querySelectorAll('[data-i18n-label]').forEach((e) => e.setAttribute('aria-label', t(e.dataset.i18nLabel)));
+  // 动作栏：角落显示快捷键；悬停显示名称、快捷键、斜杠命令（这种语言自己的别名优先，ARCHITECTURE §4）
+  document.querySelectorAll('#bar button').forEach((b) => {
+    const a = b.dataset.act, k = Cmd.keys[a], name = t('a_' + a), sl = aliases(LANG, a)[0];
+    let kb = b.querySelector('.key'); if (!kb) { kb = document.createElement('b'); kb.className = 'key'; kb.setAttribute('aria-hidden', 'true'); b.prepend(kb); }
+    kb.textContent = k ? k.toUpperCase() : '';
+    b.setAttribute('aria-label', name);
+    b.title = name + (k ? ` (${k.toUpperCase()})` : '') + (sl ? ` · /${sl}` : '');
+    if (k) b.setAttribute('aria-keyshortcuts', k); else b.removeAttribute('aria-keyshortcuts');
+  });
+  document.querySelectorAll('#ovSit .chips button').forEach((b) => { b.textContent = t('min', { n: b.dataset.min }); });
+  document.title = t('name');
+  $('#langMenu').innerHTML = LANGS.map((l) => `<button data-l="${l}" lang="${I18N[l]._html}" class="${l === LANG ? 'cur' : ''}">${I18N[l]._n}</button>`).join('');
+  updEnvironment(); lecture.update(); effectsPanel?.update();
+  if (bannerKey) banner(bannerKey);
+  if (Sel.p) $('#popName').textContent = nameOf(Sel.p);
+  updSoundBtn(); updOnline(); scene.invalidate();
+}
+
+// ---------- 收到消息 ----------
+// 快照和 ev:join 是权威的：人物的动画只看服务器给的 act，不沿用本地旧的（重连期间动作可能已经结束或换了）。
+// 先放人，动作等整份名单都放好了再恢复（restoreAct），免得鞠躬的对象还没加进来。
+function addPerson(p, fresh) {
+  const old = S.people.get(p.id);
+  S.people.set(p.id, { ...p, mt: Date.now(), born: old && !fresh ? old.born : performance.now(), anim: null, leaving: 0 });
+}
+function restoreAct(p) { const q = S.people.get(p.id); if (q && p.act) startAct(q, p.act.a, p.act.t0, p.act.to); }
+// 服务器时间 t0 → 本地 performance 时间。快照恢复和实时事件用同一个基准，新老观察者看到的进度一致。
+const localT0 = (t0) => performance.now() - (typeof t0 === 'number' ? Math.max(0, Date.now() + S.offset - t0) : 0);
+function isWorshiping(p) {
+  const a = p?.anim;
+  return a?.type === 'worship' && performance.now() - a.t0 < a.dur;
+}
+// 每人同一时间只有一个进行中的动作（和服务器的 p.act 一致）：新的动作取代旧的。
+function startAct(p, a, t0, to) {
+  p.anim = animFor(a, p, S.people.get(to), localT0(t0));
+  p.riseAt = undefined;
+}
+// 有动画长度（ACTIONS[a].dur）的动作都有动画：三拜、鞠躬、合掌、敲木鱼、上香、点灯、敲钟（姿势在 scene3d/anim.js）。
+// t0 是本地 performance 时间：后进来的人从正确的进度开始。鞠躬朝向对象（to）；对象不在画面上时照样鞠躬，只是不转身。
+function animFor(a, p, q, t0) {
+  const dur = ACTIONS[a]?.dur;
+  if (!dur) return null;
+  return { type: a, t0, dur, to: q ? q.id : null };
+}
+// 显示此页面内的模拟访客在殿、讲堂的分布。
+setInterval(() => {
+  const el = $('#door');
+  const me = S.people.get(S.me);
+  const c = me && canAct() ? posAt(me, Date.now()) : null;
+  const near = c ? doorNear(c.x, c.z, 4) : null;
+  if (!near || regionAt(c.x, c.z) === near.id) { el.classList.remove('on'); return; }
+  let n = 0;
+  for (const p of S.people.values()) {
+    const q = posAt(p, Date.now());
+    if (regionAt(q.x, q.z) === near.id) n++;
+  }
+  el.textContent = t('door_in', { n });
+  el.classList.add('on');
+}, 500);
+const ofType = (a) => Object.prototype.hasOwnProperty.call(S.offerings, a);
+function handle(m) {
+  switch (m.t) {
+    case 'snapshot': {
+      const known = new Set(S.people.keys());
+      walker.cancel();
+      S.me = m.you; S.offset = m.now - Date.now();
+      const next = new Map(); for (const p of m.people) next.set(p.id, p);
+      for (const id of known) if (!next.has(id)) S.people.delete(id);
+      for (const p of m.people) addPerson(p, !known.has(p.id));
+      for (const p of m.people) restoreAct(p); // 只恢复画面，不重播声音、不再提示"有人向你鞠躬"
+      S.offerings = { incense: [], lamp: [], ...m.offerings };
+      S.count = typeof m.count === 'number' ? m.count : undefined;
+      setStatus('demo');
+      banner(demoBanner);
+      scene.FX.meLabelUntil = performance.now() + 15000;
+      if (document.hidden) send({ t: 'state', away: true });
+      break;
+    }
+    case 'ev': ev(m); break;
+    case 'count': S.count = m.n | 0; updOnline(); break;
+    case 'crowd': if (m.full) S.crowd.cells.clear(); S.crowd.s = m.s || S.crowd.s; applyCrowd(S.crowd.cells, Array.isArray(m.c) ? m.c : []); S.crowd.v = (S.crowd.v | 0) + 1; break; // 远处人群：有变化的格子（#116）
+    case 'no': {
+      if (m.a === 'move') { // 服务器不接受这一步：改回服务器认为的位置
+        afterReject(S.people.get(S.me), m, Date.now()); // 只改此刻的位置，服务器那边原来的目的地还在走（#70 评审）
+        if (Steer.stopping) Steer.retryAt = performance.now() + (m.wait || 300); // 停下被限流：照 wait 再送
+        Med.standMove = null; // 静坐中那一步被拒绝：服务器上还在静坐，本地也照样静坐（#58）
+        walker.onReject(m); break;
+      }
+      if (m.reason === 'cooldown' && m.wait) setCool(m.a, m.wait, true); else if (CD[m.a]) CD[m.a].until = 0;
+      toast(t((REASON[m.reason] || (() => 'slow_wait'))(m.a)));
+      break;
+    }
+    case 'bye': setStatus('offline'); banner('offline'); break;
+  }
+}
+function ev(m) {
+  const me = S.me, now = performance.now();
+  // 有动画时长的动作：这个人的当前动作换成它
+  if (ACTIONS[m.a]?.dur) { const p = S.people.get(m.by ?? m.item?.by); if (p) startAct(p, m.a, m.t0, m.to); }
+  switch (m.a) {
+    case 'join': addPerson(m.l ? { ...m.p, l: m.l } : m.p, true); restoreAct(m.p); break; // l：名单外的哪一层（#137：1 远处、2 更远，只收到位置和状态，看不到他的动作）
+    case 'tier': { const p = S.people.get(m.id); if (p) p.l = m.l | 0; break; }               // 看得到的人换了层（#137）
+    case 'leave': { chaseLost(m.id, 'gone'); const p = S.people.get(m.id); if (p) { p.leaving = now; setTimeout(() => { if (S.people.get(m.id) === p) S.people.delete(m.id); if (Sel.p === p) hidePop(); }, 1500); } break; }
+    case 'move': {
+      const p = S.people.get(m.id); if (!p) break;
+      const c = posAt(p, Date.now()); // 从画面上此刻的位置出发
+      p.x = c.x; p.z = c.z; p.dx = m.x; p.dz = m.z; p.mt = Date.now();
+      p.anim = null; // 和服务器一致：一走动，进行中的动作就结束了
+      p.riseAt = undefined;
+      if (m.id === me) {
+        // 服务器接受了静坐中送出的那一步：服务器已经让我起身，本地静坐也结束（#44、#58）
+        const s = Med.standMove;
+        if (Med.on && s && Math.abs(s.x - m.x) < 0.011 && Math.abs(s.z - m.z) < 0.011) { Med.standMove = null; endMed(false, true); }
+        walker.onMove(m);
+      }
+      break;
+    }
+    case 'state': {
+      const p = S.people.get(m.id);
+      if (p) {
+        if (m.sitting) p.riseAt = undefined;
+        else if (p.sitting) p.riseAt = now;
+        p.sitting = m.sitting; p.away = m.away;
+      }
+      if (m.away) chaseLost(m.id, 'away_target');
+      break;
+    }
+    case 'expire': if (ofType(m.kind)) S.offerings[m.kind] = S.offerings[m.kind].filter((o) => o.id !== m.id); break;
+    case 'bell': scene.ring(); Sound.bell(m.by === me ? 1 : 0.65); break;
+    case 'gassho': case 'muyu': if (m.by === me) toast(t('did_' + m.a)); break; // 还没有这两个动画，服务器确认后给自己一个提示
+    case 'worship': {
+      const p = S.people.get(m.by);
+      // 同批 move 已确认停下的位置，礼拜时无需走完画面上余下的插值。
+      if (p) { p.x = p.dx; p.z = p.dz; p.mt = Date.now(); }
+      if (m.by === me) {
+        walker.cancel(); Steer.dir = null; Steer.stopping = false;
+        [0, 2, 4].forEach((s) => setTimeout(() => Sound.qing(0.8), s * 1000 + 600));
+      }
+      break;
+    }
+    case 'bow': {
+      // 对方或自己不在名单上也不能漏掉"有人向你鞠躬"的提示；弧线只在两人都在时画
+      if (S.people.has(m.by) && S.people.has(m.to)) scene.arc(m.by, m.to);
+      if (m.by === me) Sound.soft();
+      if (m.to === me) {
+        if (m.back) { Sound.soft(); toast(t('bowed_back')); }
+        else if (Med.on) Med.bows++; // 静坐时不打扰，出定后一起告诉
+        else { Sound.soft(); toast(t('bowed_you'), 7000, { label: t('bow_back_btn'), fn: () => bowTo(m.by) }); }
+      }
+      break;
+    }
+    default:
+      if (ofType(m.a) && m.item) {
+        S.offerings[m.a] = S.offerings[m.a].filter((o) => o.slot !== m.item.slot).concat(m.item);
+        scene.flare(m.a);
+        if (m.item.by === me) {
+          if (m.a === 'incense') Sound.strike();
+          if (m.a === 'lamp') { Sound.chime(); setTimeout(() => toast(t('lamp_done')), 300); }
+        }
+      }
+  }
+  updOnline();
+}
+
+// ---------- 本地模拟 ----------
+let demo = null;
+function send(m) {
+  if (!demo) return false;
+  demo.send(m);
+  // 静坐中送出移动 = 要起身（服务器的规则，见 CLAUDE.md 协议）。先记下这一步，等服务器接受了（自己的 ev:move，目的地对得上）
+  // 才结束本地静坐（#44）；被拒绝（no:move：太快、走不过去）或根本没送出去，就照样在静坐（#58）。
+  // 不看 ev:state 的 sitting：那可能是更早请求的回音，会误结束新的静坐（#54 评审）
+  if (m.t === 'move' && Med.on) Med.standMove = { x: m.x, z: m.z };
+  return true;
+}
+async function startSimulation() {
+  try {
+    const { startDemo } = await import('./demo.js');
+    demo = startDemo(handle, { solo: RENDER_TEST });
+    send({ t: 'hello', v: PROTOCOL, token: 'temple-front-visitor' });
+  } catch (error) {
+    console.error('[temple simulation]', error);
+    setStatus('offline');
+    banner('offline');
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (canAct()) send({ t: 'state', away: document.hidden });
+  if (document.hidden) {
+    if (!Med.on) Sound.suspend();
+  } else {
+    Sound.resume();
+    if (Med.on) wake();
+  }
+});
+
+// ---------- 入寺 ----------
+function enterTemple(automatic=false) {
+  if(loadStage!==3||sceneEntered)return;
+  if(automatic){$('#intro').style.transition='none';scene.FX.veil=0;}
+  else Sound.init();
+  $('#intro').classList.add('gone');
+  scene.FX.entered=true;sceneEntered=true;
+  if(scene.renderTest)$('#renderTestPanel').hidden=false;
+  renderLoading();
+  startSimulation();
+  if(!automatic){
+    setTimeout(() => { Sound.bell(0.55); scene.ring(); }, 1800);
+    setTimeout(() => { $('#hint').style.opacity = '0'; }, 14000);
+  }
+}
+$('#enter').addEventListener('click',()=>enterTemple());
+if(scene.renderTest){
+  const count=$('#renderTestCount');
+  for(const n of renderTestCounts)count.add(new Option(n.toLocaleString(),String(n)));
+  count.addEventListener('change',()=>{scene.renderTest.setCount(Number(count.value));updateRenderTestPanel();});
+  $('#renderTestLOD').addEventListener('change',e=>{scene.renderTest.setLOD(e.target.checked);updateRenderTestPanel();});
+  for(const button of document.querySelectorAll('[data-test-view]')){
+    button.addEventListener('click',()=>{scene.renderTest.setView(button.dataset.testView);updateRenderTestPanel();});
+  }
+  $('#renderTestExit').addEventListener('click',()=>{
+    demo?.stop();
+    scene.renderTest.clear();
+    const url=new URL(location.href);
+    for(const key of ['render-test','demo','enter','debug'])url.searchParams.delete(key);
+    location.assign(url);
+  });
+}
+function updateRenderTestPanel(){
+  if(!scene.renderTest||!sceneEntered)return;
+  const stats=scene.renderTest.stats(),p=scene.performance();
+  for(const button of document.querySelectorAll('[data-test-view]')){
+    button.setAttribute('aria-pressed',String(stats.view===button.dataset.testView));
+  }
+  let status='';
+  if(stats.vatState==='off')status=t('test_model_off');
+  else if(stats.vatState==='failed'||stats.lod&&stats.atlasState==='failed')status=t('test_assets_failed');
+  else if(stats.vatState!=='ready'||stats.lod&&stats.atlasState==='loading'||detailLoad.done<detailLoad.total)status=t('test_loading');
+  $('#renderTestStatus').textContent=status;
+  $('#renderTestPopulation').textContent=t(p&&stats.vatState==='ready'?'test_population':'test_wait_population',stats);
+  $('#renderTestSceneStats').textContent=p?t('test_scene',{
+    fps:p.fps.toFixed(1),ms:(1000/p.fps).toFixed(1),p95:p.p95.toFixed(1),frames:p.frames,dpr:stats.dpr,
+    calls:p.calls,triangles:p.triangles,geometries:p.geometries,textures:p.textures,
+  }):'';
+  $('#renderTestActorsStats').textContent=p?t('test_actors',stats):'';
+}
+$('#sceneLoadPause').addEventListener('click',()=>scene.effects?.setLoadPaused(!detailLoad.paused));
+$('#scenePrewarm').addEventListener('click',async()=>{
+  warmState='warming';renderLoading();
+  try{await scene.prewarm();warmState='warmed';}
+  catch{warmState='warmFailed';}
+  renderLoading();
+});
+setInterval(()=>{
+  updateRenderTestPanel();
+  if(!$('#sceneDiagnostics').open||!$('#timePanel').classList.contains('on'))return;
+  const p=scene.performance?.();
+  if(!p)return;
+  const frame=t('load_perf',{f:p.fps.toFixed(1),p:p.p95.toFixed(1),x:p.max.toFixed(1),c:p.calls,s:(firstFrameMs/1000).toFixed(2)});
+  const render=t('load_perfRender',{r:p.raf.toFixed(1),u:p.cpu.toFixed(1),g:p.triangles});
+  const resources=t('load_perfResources',{g:p.geometries,t:p.textures,l:p.longTasks??'—'});
+  $('#scenePerformance').textContent=[frame,render,resources].join(' · ');
+},750);
+applyLang();
+if (qp.has('debug')) window.__js = { S, scene, Med, send, walker, handle, lecture }; // 只给测试用

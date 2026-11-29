@@ -1,0 +1,134 @@
+import {TextureLoader} from '../vendor/three.module.min.js';
+import {normalizeEffects} from './effects-config.js';
+import {buildTemple} from './temple.js';
+import {createSurfaces,worldUV} from './materials.js';
+import {createWalls} from './walls.js';
+import {createPaving} from './paving.js';
+import {createGrass} from './grass.js';
+import {createGravel} from './gravel.js';
+import {createLeaves} from './leaves.js';
+import {createContact} from './contact.js';
+import {createHorizon} from './horizon.js';
+import {createFoliageAtlases} from './foliage.js';
+import {PHOTO_COUNT} from './photo-textures.js';
+import {createGeometryStream} from './geometry-stream.js';
+import {createRelief} from './height.js';
+import {reliefGround} from './relief.js';
+const STORAGE='js_effects_v1';
+export function createEffects(scene,world,mobile,ground,maxAnisotropy=1,outsideColor=0x4a5640,onLoad=()=>{},prepareTexture=()=>{},{persist=true}={}){
+ let saved=null;
+ if(persist)try{saved=JSON.parse(localStorage.getItem(STORAGE));}catch{}
+ const limits=Object.freeze({anisotropy:Math.max(1,maxAnisotropy)});
+ const loader=new TextureLoader();
+ let options=normalizeEffects(saved,mobile);
+ let atlases=null,foliageReady=false,foliageFailed=false,photosStarted=false,paused=false,stream=null;
+ let photoProgress={done:0,failed:0},lastWork=-Infinity,waiting='';
+ const uploads=[];
+ let photoEpoch=0,preferUpload=true;
+ const status=()=>{
+  const geometry=stream?.status();
+  return {
+   done:Number(foliageReady)+(options.photo.on?photoProgress.done:0)+(geometry?.done??0),
+   total:1+(options.photo.on?PHOTO_COUNT:0)+(geometry?.total??0),
+   failed:Number(foliageFailed&&options.treeCards.on)+(options.photo.on?photoProgress.failed:0)+(geometry?.failed??0),
+   paused,waiting,pausable:!foliageReady||(options.photo.on&&photoProgress.done<PHOTO_COUNT)||geometry?.done<geometry?.total,geometry,
+   missing:options.photo.on?photoProgress.missing:undefined,
+  };
+ };
+ const report=()=>onLoad(status());
+ function cancelUploads(){
+  photoEpoch++;
+  for(const {texture,reject} of uploads.splice(0)){
+   texture.dispose();reject(new Error('Texture request superseded'));
+  }
+ }
+ function uploadOne(){
+  const {texture,resolve,reject}=uploads.shift();
+  try{prepareTexture(texture);resolve(texture);}
+  catch(error){texture.dispose();reject(error);}
+ }
+ function loadTexture(url){
+  const epoch=photoEpoch;
+  return new Promise((resolve,reject)=>{
+   let expired=false;
+   const timer=setTimeout(()=>{expired=true;reject(new Error('Texture load timed out'));},10000);
+   loader.loadAsync(url).then(texture=>{
+    clearTimeout(timer);
+    if(expired||epoch!==photoEpoch){texture.dispose();reject(new Error('Texture request superseded'));}
+    else resolve(texture);
+   },error=>{clearTimeout(timer);reject(error);});
+  });
+ }
+ const surfaces=createSurfaces(limits.anisotropy,loadTexture,progress=>{photoProgress=progress;report();},
+  texture=>new Promise((resolve,reject)=>{uploads.push({texture,resolve,reject});}));
+ ground.material.dispose();ground.material=surfaces.material('ground');worldUV(ground.geometry,10);
+ // 地势起伏（#73）：地面、石板路、草 / 碎石 / 落叶、接触阴影、人物都用同一个 heightAt；改了设定就重建这些
+ let relief=createRelief(world,options.relief);const heightAt=(x,z)=>relief.at(x,z),flatGround=ground.geometry;
+ function applyGround(){const old=ground.geometry,g=reliefGround(flatGround,relief);if(g!==flatGround)worldUV(g,10);ground.geometry=g;if(old!==flatGround&&old!==g)old.dispose();}
+ applyGround();
+ let temple;
+ function build(glow){
+  temple=buildTemple(scene,options,surfaces,options.geometryStream.on);
+  if(glow)temple.glow.color.copy(glow);
+  stream=createGeometryStream(world,options,temple,report);
+ }
+ build();
+ const walls=createWalls(scene,world,surfaces.material('brickDetail'));
+ const paving=createPaving(scene,world,surfaces.material('paving'),options.paving,heightAt);
+ const scatter={grass:createGrass(scene,world,options.grass,heightAt),gravel:createGravel(scene,world,options.gravel,heightAt),leaves:createLeaves(scene,world,options.leaves,heightAt)};
+ const contact=createContact(scene,world,heightAt);surfaces.configure(options,false);
+ const horizon=createHorizon(scene,world,outsideColor);
+ function applyFoliage(){
+  if(!foliageReady)return;
+  if(options.treeCards.on&&!atlases&&!foliageFailed){
+   try{atlases=createFoliageAtlases();}
+   catch{foliageFailed=true;}
+  }
+  const filter=options.anisotropy;
+  atlases?.setFilter(filter.on?Math.min(limits.anisotropy,Math.round(filter.samples)):1);
+  temple.setFoliage(options.treeCards.on?atlases?.leaf??null:null);
+  horizon.configure(options.horizon.on,options.treeCards.on?atlases?.tree??null:null);
+  if(!options.treeCards.on&&atlases){atlases.dispose();atlases=null;}
+ }
+ const api={
+  get temple(){return temple;},get options(){return structuredClone(options);}, limits,
+  get lampOptions(){return options.lamps;},get lampShadows(){return options.lampShadows.on;},
+  get sunShadows(){return options.sunShadows.on;},get shadowResolution(){return options.sunShadows.resolution;},get clouds(){return options.clouds.on;},
+  get pixelRatio(){return options.dpr.on?options.dpr.pixelRatio:null;},
+  get loadingPending(){return !paused&&(!photosStarted||stream.busy||uploads.length>0);},
+  get monkAppearance(){return options.monkSmooth;},get relief(){return relief;},get mist(){return options.mist;},heightAt,get crowdOn(){return options.crowd.on;},get monkModelOn(){return options.monkModel.on;},
+  get monkLod(){return options.monkLod;},
+  get contactShadows(){return options.contact.on;},
+  setLoadPaused(on){paused=on;report();},
+  tickLoading(now,frameGap,lastInput,view){
+   const reason=now-lastInput<650?'activity':frameGap>40?'slow':'';
+   if(waiting!==reason){waiting=reason;report();}
+   if(reason||now-lastWork<75)return;
+   lastWork=now;
+   if(!foliageReady){foliageReady=true;applyFoliage();}
+   else if(!photosStarted){photosStarted=true;surfaces.configure(options);}
+   else if(uploads.length&&(!stream.busy||preferUpload)){uploadOne();preferUpload=false;}
+   else{stream.tick(view);preferUpload=true;}
+   report();
+  },
+  configure(patch){const before=options,next=normalizeEffects(Object.fromEntries(Object.keys(options).map(k=>[k,{...options[k],...patch?.[k]}])),mobile);
+   options=next;
+   if(before.geometryStream.on!==next.geometryStream.on||JSON.stringify(before.smooth)!==JSON.stringify(next.smooth)||JSON.stringify(before.bevel)!==JSON.stringify(next.bevel)){
+    const glow=temple.glow.color.clone();
+    stream.dispose();temple.dispose();build(glow);
+   }
+   temple.configure(options);surfaces.configure(options,photosStarted);
+   if(before.photo.on&&!next.photo.on)cancelUploads();
+   applyFoliage();report();
+   const reliefChanged=JSON.stringify(before.relief)!==JSON.stringify(next.relief);
+   if(reliefChanged){relief=createRelief(world,next.relief);applyGround();}
+   if(reliefChanged||JSON.stringify(before.paving)!==JSON.stringify(next.paving))paving.configure(next.paving);
+   for(const [k,m]of Object.entries(scatter))if(reliefChanged||JSON.stringify(before[k])!==JSON.stringify(next[k]))m.configure(next[k]);
+   if(persist)try{localStorage.setItem(STORAGE,JSON.stringify(options));}catch{}
+  },
+  reset(){api.configure(normalizeEffects(null,mobile));},
+  update(eye,positions,viewer=eye,view=null){temple.update(viewer);walls.update(eye,options.bricks,options.variation.on?options.variation.strength:0,view);for(const m of Object.values(scatter))m.update(eye);contact.update(options.contact,positions);},
+  debug:()=>({options:structuredClone(options),geometry:stream.status(),uploads:uploads.length,walls:walls.debug(),scatter:Object.fromEntries(Object.entries(scatter).map(([k,m])=>[k,m.debug()])),contact:contact.debug()}),
+  dispose(){if(ground.geometry!==flatGround)ground.geometry.dispose();ground.geometry=flatGround;stream.dispose();temple.dispose();walls.dispose();paving.dispose();Object.values(scatter).forEach(m=>m.dispose());contact.dispose();horizon.dispose();atlases?.dispose();surfaces.dispose();cancelUploads();},
+ };report();return api;
+}

@@ -1,0 +1,92 @@
+// 讲经节目与排播：纯函数，不读本机时区、不改变 Room 或浏览器时钟。
+export const DAY_MS = 86400000;
+export const LECTURE_DEFAULTS = Object.freeze({ enabled: 1, hourUtc: 12, minuteUtc: 0, mode: 0 });
+const TYPES = { audio: ['mp3', 'm4a', 'ogg', 'opus', 'wav'], video: ['mp4', 'webm'] };
+const fail = (message) => { throw new Error('讲经节目单：' + message); };
+
+export function normalizeProgram(raw) {
+  if (!raw || raw.version !== 1 || !Array.isArray(raw.episodes)) fail('格式或版本不支持');
+  const firstDay = raw.firstDay || '2026-01-01';
+  const epoch = Date.parse(firstDay + 'T00:00:00Z');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(firstDay) || !Number.isFinite(epoch) || new Date(epoch).toISOString().slice(0, 10) !== firstDay) fail('起始日期不对');
+  const ids = new Set();
+  const episodes = raw.episodes.map((e) => {
+    if (!e || typeof e.id !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(e.id) || ids.has(e.id)) fail('节目编号不对或重复');
+    ids.add(e.id);
+    if (!Object.prototype.hasOwnProperty.call(TYPES, e.kind) || typeof e.title !== 'string' || !e.title.trim() || !Number.isFinite(e.duration) || e.duration <= 0) fail('标题、类型或时长不对');
+    let ext, src;
+    if (typeof e.file === 'string') {
+      if (e.file.startsWith('/') || /[\\\0]/.test(e.file) || e.file.split('/').some(p => !p || p === '.' || p === '..')) fail('素材路径不对');
+      ext = e.file.split('.').pop().toLowerCase();
+      src = `./lecture-media/${e.id}.${ext}`;
+    } else if (typeof e.src === 'string') {
+      ext = e.src.split('.').pop(); src = e.src;
+      if (src !== `./lecture-media/${e.id}.${ext}`) fail('播放地址不对');
+    } else fail('缺少素材文件');
+    if (!TYPES[e.kind].includes(ext)) fail('素材类型不支持');
+    if (e.cues !== undefined && !Array.isArray(e.cues)) fail('字幕格式不对');
+    const cues = (e.cues || []).map(c => {
+      if (!c || typeof c.text !== 'string' || !Number.isFinite(c.start) || !Number.isFinite(c.end) || c.start < 0 || c.end <= c.start || c.end > e.duration) fail('字幕时间不对');
+      return { start: c.start, end: c.end, text: c.text };
+    }).sort((a,b) => a.start-b.start);
+    for (let i=1;i<cues.length;i++) if (cues[i].start < cues[i-1].end) fail('字幕重叠');
+    return { id:e.id, kind:e.kind, title:e.title.trim(), speaker:typeof e.speaker === 'string' ? e.speaker : '', source:typeof e.source === 'string' ? e.source : '', duration:e.duration, src, ...(e.file ? {file:e.file} : {}), cues };
+  });
+  return { version:1, firstDay, episodes };
+}
+
+export function playingAt(serverNow, program, cfg = {}) {
+  if (!program?.episodes?.length) return { state:'empty' };
+  const enabled = cfg['lecture.enabled'] ?? LECTURE_DEFAULTS.enabled;
+  if (!enabled) return { state:'disabled' };
+  const h = cfg['lecture.hourUtc'] ?? LECTURE_DEFAULTS.hourUtc, m = cfg['lecture.minuteUtc'] ?? LECTURE_DEFAULTS.minuteUtc;
+  const mode = cfg['lecture.mode'] ?? LECTURE_DEFAULTS.mode;
+  if (!Number.isFinite(serverNow) || !Number.isInteger(h) || h<0 || h>23 || !Number.isInteger(m) || m<0 || m>59 || (mode!==0 && mode!==1)) return { state:'invalid' };
+  const offset = (h*60+m)*60000, first = Date.parse(program.firstDay+'T00:00:00Z')+offset;
+  if (!Number.isFinite(first)) return { state:'invalid' };
+  if (serverNow < first) return { state:'waiting', nextAt:first };
+  const day = Math.floor((serverNow-first)/DAY_MS), startAt=first+day*DAY_MS, nextAt=startAt+DAY_MS;
+  const episode=program.episodes[day%program.episodes.length], elapsed=(serverNow-startAt)/1000;
+  if (mode===0 && elapsed>=episode.duration) return { state:'waiting', nextAt };
+  const position=mode===1 ? elapsed%episode.duration : elapsed;
+  return { state:'playing', episode, position, startAt, nextAt, cycle:mode===1 ? Math.floor(elapsed/episode.duration) : 0 };
+}
+
+export function captionAt(episode, position) {
+  const cues=episode?.cues || []; let lo=0,hi=cues.length-1;
+  while(lo<=hi){const mid=(lo+hi)>>1,c=cues[mid];if(position<c.start)hi=mid-1;else if(position>=c.end)lo=mid+1;else return c.text;}
+  return '';
+}
+
+// 听感只消费地图描述；不会改变权威区域、身份或在场人数。
+export function lectureGain(position, places) {
+  if(!position||!Number.isFinite(position.x)||!Number.isFinite(position.z))return 0;
+  let gain=0.08;
+  for(const p of places){
+    if(Array.isArray(p.poly)&&p.poly.length>=3){
+      let inside=false;
+      for(let i=0,j=p.poly.length-1;i<p.poly.length;j=i++){
+        const [x,z]=p.poly[i],[px,pz]=p.poly[j];
+        if((z>position.z)!==(pz>position.z)&&position.x<(px-x)*(position.z-z)/(pz-z)+x)inside=!inside;
+      }
+      if(inside)gain=1;
+    }else{
+      const d=Math.hypot(position.x-p.x,position.z-p.z);
+      gain=Math.max(gain,d<12?1:Math.max(0.08,1-(d-12)/16));
+    }
+  }
+  return gain;
+}
+
+// 优先使用区域显式锚点；现地图由讲坛占地与门朝向定位，不在大殿佛座上放录播人物。
+export function lecturePlaces(world) {
+  if (world.regions) return Object.entries(world.regions).flatMap(([id,r])=>{
+    if(r.lecture&&Number.isFinite(r.lecture.x)&&Number.isFinite(r.lecture.z))return [{id,poly:r.poly,...r.lecture,builtInPlatform:!!world.blocks?.[`${id}Seat`]}];
+    const seat=world.blocks?.[`${id}Seat`],door=r.door;
+    if(!seat||!door)return [];
+    return [{id,poly:r.poly,x:seat.reduce((n,p)=>n+p[0],0)/seat.length,z:seat.reduce((n,p)=>n+p[1],0)/seat.length,
+      y:0.7,yaw:Math.atan2(door.nx,door.nz),builtInPlatform:true}];
+  });
+  const xs=world.walk.map(p=>p[0]),zs=world.walk.map(p=>p[1]);
+  return [{id:'hall',x:(Math.min(...xs)+Math.max(...xs))/2,z:Math.min(...zs)-0.7,y:0,yaw:0}];
+}

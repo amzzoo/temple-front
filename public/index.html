@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; media-src 'self' blob:">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e1318">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="静山寺">
+<meta name="description" content="静山寺前端研发演示 · Temple Front — 访客和动作在浏览器内模拟。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="静山寺 · Jingshan Temple">
+<meta property="og:description" content="静山寺前端研发演示。A local simulation of Jingshan Temple.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="modulepreload" href="app.js">
+<link rel="modulepreload" href="scene3d/index.js">
+<link rel="modulepreload" href="scene3d/people.js">
+<link rel="modulepreload" href="scene3d/build.js">
+<link rel="modulepreload" href="scene3d/temple.js">
+<link rel="modulepreload" href="scene3d/sky.js">
+<link rel="modulepreload" href="scene3d/environment.js">
+<link rel="modulepreload" href="scene3d/weather.js">
+<link rel="modulepreload" href="scene3d/anim.js">
+<link rel="modulepreload" href="vendor/three.module.min.js">
+<link rel="modulepreload" href="vendor/three.core.min.js">
+<link rel="modulepreload" href="audio.js">
+<link rel="modulepreload" href="lecture.js">
+<link rel="modulepreload" href="scene3d/lecture.js">
+<link rel="modulepreload" href="i18n.js">
+<link rel="modulepreload" href="shared/rules.js">
+<title>静山寺</title>
+<style>
+:root{--ink:#ece5d3;--ink2:rgba(236,229,211,.66);--ink3:rgba(236,229,211,.4);--gold:#e8b86a;--panel:rgba(12,16,20,.62);--line:rgba(236,229,211,.16);--safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#0b0f13;color:var(--ink);font-family:"Noto Serif SC","Source Han Serif SC","Source Han Serif CN","Songti SC","STSong","SimSun","Noto Serif CJK SC","Noto Serif TC","Noto Serif JP","Noto Serif KR","Noto Serif Thai","Noto Serif",serif;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+canvas#scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#top{position:fixed;left:0;right:0;top:0;padding:calc(12px + var(--safe-t)) 16px 10px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;pointer-events:none;transition:opacity 1.6s}
+#top>*{pointer-events:auto}
+.brand{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;text-shadow:0 1px 8px rgba(0,0,0,.45)}.brand .name{white-space:nowrap}.brand .sub{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.brand .name{font-size:20px;letter-spacing:.32em}
+#shichen{font-size:13px;color:var(--ink2);letter-spacing:.12em}
+.right{display:flex;align-items:center;gap:8px;flex:none}
+#online{font-size:12.5px;color:var(--ink2);letter-spacing:.08em;text-shadow:0 1px 6px rgba(0,0,0,.5)}
+.ic{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--panel);display:grid;place-items:center;font-size:13px;color:var(--ink2);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.ic:hover{color:var(--ink)}
+#banner{position:fixed;left:0;right:0;top:calc(74px + var(--safe-t));display:none;justify-content:center;pointer-events:none;z-index:2}#banner.on{display:flex}#banner>span{pointer-events:auto;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 24px);padding:8px 16px;border-radius:12px;background:rgba(12,16,20,.78);border:1px solid var(--line);font-size:13.5px;color:var(--ink);letter-spacing:.04em;text-align:center;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}#banner.demo>span{border-color:rgba(232,184,106,.55);color:var(--gold)}#banner button{color:var(--gold);border:1px solid rgba(232,184,106,.45);border-radius:10px;padding:3px 12px;font-size:13px}
+body.off #bar button{opacity:.45}
+#bar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + var(--safe-b));display:flex;gap:4px;padding:6px;border-radius:22px;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);transition:opacity 1.6s,transform 1.6s;max-width:calc(100vw - 16px)}
+#bar button{position:relative;min-width:62px;padding:0 8px;white-space:nowrap;height:58px;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--ink2);font-size:13px;letter-spacing:.1em;overflow:hidden}
+#bar button:hover{color:var(--ink);background:rgba(255,255,255,.04)}
+#bar button:active{transform:scale(.96)}
+#bar svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+#bar .cd{position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:conic-gradient(rgba(8,7,6,.6) calc(var(--p,0) * 1turn),transparent 0)}
+#bar .key{position:absolute;top:4px;right:7px;font-size:10px;font-weight:400;letter-spacing:0;color:var(--ink3);line-height:1}
+#bar button.wait{color:var(--ink3)}
+#hint{position:fixed;left:0;right:0;bottom:calc(84px + var(--safe-b));text-align:center;font-size:12px;color:var(--ink3);letter-spacing:.1em;pointer-events:none;transition:opacity 2s}
+#door{position:fixed;left:0;right:0;bottom:calc(108px + var(--safe-b));text-align:center;font-size:13px;color:var(--ink2);letter-spacing:.08em;pointer-events:none;opacity:0;transition:opacity .6s}
+#door.on{opacity:1}
+#toast{position:fixed;left:50%;bottom:calc(104px + var(--safe-b));transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:10px 16px;border-radius:14px;background:var(--panel);border:1px solid var(--line);font-size:14px;letter-spacing:.06em;opacity:0;pointer-events:none;transition:opacity .6s;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);white-space:normal;text-align:center;width:max-content;max-width:calc(100vw - 24px)}
+#toast.on{opacity:1;pointer-events:auto}
+#toast button{color:var(--gold);border:1px solid rgba(232,184,106,.45);border-radius:10px;padding:4px 12px;font-size:13px}
+#pop{position:fixed;transform:translate(-50%,-100%);padding:6px;border-radius:12px;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:none}
+#pop button{padding:7px 14px;font-size:13.5px;color:var(--gold);letter-spacing:.08em;white-space:nowrap}
+#popName{padding:2px 14px 0;font-size:12.5px;color:var(--ink2,#cfc8b8);text-align:center;white-space:nowrap}
+#scene:focus{outline:none}#scene:focus-visible{outline:2px solid rgba(255,236,190,.85);outline-offset:-4px}
+#cmdBox{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(150px + var(--safe-b));width:min(420px,calc(100% - 32px));display:none;z-index:4}
+#cmdBox.on{display:block}
+#cmd{width:100%;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-size:14px;outline:none;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#cmd:focus{border-color:rgba(232,184,106,.6)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ov{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(6,9,12,.55);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);z-index:5}
+.ov.on{display:flex}
+.card{width:min(360px,calc(100vw - 32px));padding:22px 20px 18px;border-radius:20px;background:rgba(16,20,25,.86);border:1px solid var(--line);text-align:center}
+.ct{font-size:19px;letter-spacing:.3em;margin-bottom:8px}
+.cdsc{font-size:13px;color:var(--ink2);line-height:1.8;margin-bottom:16px}
+.chips{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
+.chips button,.btn{border:1px solid var(--line);border-radius:12px;padding:10px 0;font-size:14px;color:var(--ink)}
+.chips button:hover,.btn:hover{border-color:rgba(232,184,106,.5);color:var(--gold)}
+.row{display:flex;gap:10px;justify-content:center}
+.row .btn{flex:1}
+.btn.primary{border-color:rgba(232,184,106,.55);color:var(--gold)}
+.lnk{font-size:13px;color:var(--ink3);padding:6px 10px}
+textarea{width:100%;height:88px;resize:none;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--ink);font:inherit;font-size:14px;padding:10px 12px;margin-bottom:14px;outline:none;user-select:text;-webkit-user-select:text}
+textarea:focus{border-color:rgba(232,184,106,.45)}
+#sitRun{position:fixed;left:50%;top:22%;transform:translateX(-50%);text-align:center;display:none;z-index:3}
+#sitTime{font-size:44px;letter-spacing:.12em;font-variant-numeric:tabular-nums;text-shadow:0 2px 18px rgba(0,0,0,.5)}
+#sitLbl{font-size:13px;color:var(--ink2);letter-spacing:.3em;margin-top:4px}
+#sitRun .lnk{margin-top:10px}
+body.med #top,body.med #bar,body.med #hint{opacity:.08}
+body.med #bar{pointer-events:none}
+#lecturePanel{position:fixed;left:16px;bottom:calc(92px + var(--safe-b));z-index:3;width:min(350px,calc(100vw - 32px));padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:rgba(12,16,20,.88);font-size:13px;line-height:1.65}
+#lecturePanel[hidden]{display:none}
+#lecturePanel h2{font-size:15px;color:var(--gold);margin:0 0 5px}
+#lecturePanel p{margin:3px 0;color:var(--ink2)}
+#lecturePanel [data-lecture="credit"]{font-size:11px;color:var(--ink3);overflow-wrap:anywhere}
+#lecturePanel button{border:1px solid var(--line);border-radius:10px;padding:6px 16px;margin-top:7px;color:var(--gold)}
+#lecturePanel button:disabled{opacity:.45;cursor:default}
+#lecturePanel [data-lecture="caption"]{color:var(--ink);margin:8px 0 0}
+#lecturePanel [data-lecture="caption"]:empty{display:none}
+#lecturePanel :focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+body.med #lecturePanel{opacity:.3}
+#timePanel{position:fixed;right:16px;top:calc(56px + var(--safe-t));width:min(300px,calc(100vw - 32px));padding:14px;border-radius:16px;background:rgba(16,20,25,.86);border:1px solid var(--line);display:none;z-index:4}
+#timePanel.on{display:block}
+#timePanel input{width:100%;accent-color:#e8b86a}
+#timePanel{max-height:calc(100dvh - 90px);overflow-y:auto}
+#timePanel h2{font-size:15px;color:var(--gold);margin:0 0 6px}
+#timePanel .envNote{font-size:12px;color:var(--ink2);line-height:1.6;margin:0 0 12px}
+#timePanel label{display:block;font-size:13px;margin:12px 0 8px}
+#timePanel select{width:100%;font:inherit;font-size:14px;padding:8px;color:var(--ink);background:#1e272e;border:1px solid var(--line);border-radius:9px}
+#envPresets{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:10px 0}
+#envPresets button{font-size:12px;border:1px solid var(--line);border-radius:8px;padding:8px 2px}
+#envPresets button[aria-pressed="true"],#btnTime[aria-pressed="true"]{border-color:var(--gold);color:var(--gold)}
+#timePanel :focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+#timePanel .tr{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;font-size:13px;color:var(--ink2);margin-top:8px}
+#timePanel .tr button{flex-shrink:0;min-height:32px;color:var(--gold);font-size:13px}
+#intro{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 45%,rgba(10,13,17,.55),rgba(5,7,9,.92));z-index:10;transition:opacity 2.6s}
+#intro.gone{opacity:0;pointer-events:none}
+#intro .in{text-align:center;padding:24px}
+#intro .t{font-size:44px;letter-spacing:.5em;margin-right:-.5em}
+#intro .s{font-size:14px;color:var(--ink2);letter-spacing:.24em;margin-top:16px;line-height:1.9}
+#enter{margin-top:38px;border:1px solid rgba(232,184,106,.5);color:var(--gold);border-radius:999px;padding:12px 40px;font-size:16px;letter-spacing:.6em;text-indent:.6em}
+#enter:hover{background:rgba(232,184,106,.08)}
+#intro .tip{margin-top:18px;font-size:12px;color:var(--ink3);letter-spacing:.16em}
+#introMsg{margin-top:14px;font-size:13px;color:var(--gold);min-height:18px}
+#introLoad{width:min(260px,80vw);margin:12px auto 0}
+#introLoad progress,#sceneDiagnostics progress{width:100%;accent-color:var(--gold)}
+#enter:disabled{opacity:.5;cursor:wait}
+#detailNotice,#introLoadLabel,#sceneDiagnostics{font-size:12px;color:var(--ink2)}
+#sceneDiagnostics{margin-top:10px}
+#sceneDiagnostics summary{cursor:pointer}
+@media (max-width:420px){#bar button{min-width:50px;padding:0 5px;height:56px;font-size:12px}#bar{gap:2px;padding:5px}.brand .name{font-size:18px;letter-spacing:.24em}#online{font-size:11.5px}#intro .t{font-size:36px}}
+@media (max-width:340px){#bar button{min-width:44px;padding:0 3px;font-size:11px}#bar{gap:0}}
+html.ls .brand .name,html.ls #shichen,html.ls #online,html.ls #bar button,html.ls .ct,html.ls #sitLbl,html.ls #intro .s,html.ls #toast,html.ls #hint{letter-spacing:.02em}
+html.ls #intro .t{font-size:36px;letter-spacing:.06em;margin-right:0}html.ls #enter{letter-spacing:.08em;text-indent:0}
+#bar svg{flex:none}.ic svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+#langMenu{position:fixed;right:16px;top:calc(56px + var(--safe-t));padding:6px;border-radius:16px;background:rgba(16,20,25,.9);border:1px solid var(--line);display:none;z-index:4;min-width:150px}#langMenu.on{display:block}#langMenu button{display:block;width:100%;text-align:left;padding:9px 12px;border-radius:10px;font-size:14px;color:var(--ink2)}#langMenu button:hover{background:rgba(255,255,255,.05);color:var(--ink)}#langMenu button.cur{color:var(--gold)}
+#effectsPanel{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+#effectsPanel .effectRow{margin:12px 0;padding-bottom:8px;border-bottom:1px solid var(--line)}
+#effectsPanel .effectRow label{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}
+#effectsPanel input[type=checkbox]{width:18px;height:18px;accent-color:var(--gold)}
+#effectsPanel output{font-size:12px;color:var(--ink2)}
+#effectsPanel input:disabled{opacity:.4}
+#effectsPanel>button{padding:8px 12px;color:var(--gold);border:1px solid var(--line);border-radius:9px}
+#renderTestPanel{position:fixed;z-index:2;left:12px;top:calc(112px + var(--safe-t));width:min(310px,calc(100vw - 24px));max-height:calc(100dvh - 210px);overflow:auto;padding:10px 12px;background:rgba(16,20,25,.9);border:1px solid var(--line);border-radius:12px;color:var(--ink);font-size:12px;line-height:1.45}
+#renderTestPanel summary{color:var(--gold);cursor:pointer;font-weight:600}
+#renderTestPanel>div>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:7px}
+#renderTestPanel button,#renderTestPanel select{border:1px solid var(--line);border-radius:6px;padding:4px 7px;background:#1e272e;color:var(--ink);font:inherit}
+#renderTestPanel button[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+#renderTestPanel output{display:block;margin-top:7px;color:var(--ink2)}
+#renderTestPanel output:empty{display:none}
+</style>
+</head>
+<body>
+<canvas id="scene" tabindex="0" role="application" data-i18n-label="scene_label"></canvas>
+
+<header id="top">
+  <div class="brand"><span class="name" data-i18n="name">静山寺</span><span class="sub"><span id="shichen"></span><span id="online"></span><span id="detailNotice" hidden></span></span></div>
+  <div class="right">
+    <button class="ic" id="btnLang" data-i18n-title="lang_btn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.3 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.3-3.8-8.5s1.2-6.1 3.8-8.5z"/></svg></button>
+    <button class="ic" id="btnTime" aria-controls="timePanel" aria-expanded="false" aria-pressed="false" data-i18n-title="time_btn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2"/></svg></button>
+    <button class="ic" id="btnSound" aria-pressed="true"></button>
+  </div>
+</header>
+<div id="banner"><span><span id="bannerTxt"></span><button id="bannerBtn" hidden></button></span></div>
+<details id="renderTestPanel" hidden open>
+  <summary data-i18n="test_title"></summary>
+  <div>
+    <div><label for="renderTestCount" data-i18n="test_count"></label><select id="renderTestCount"></select>
+      <label><input id="renderTestLOD" type="checkbox" checked> LOD</label></div>
+    <div><button type="button" data-test-view="entrance" data-i18n="test_entrance" aria-pressed="true"></button>
+      <button type="button" data-test-view="plaza" data-i18n="test_plaza" aria-pressed="false"></button>
+      <button type="button" id="renderTestExit" data-i18n="test_exit"></button></div>
+    <output id="renderTestStatus"></output>
+    <output id="renderTestPopulation"></output>
+    <output id="renderTestSceneStats"></output>
+    <output id="renderTestActorsStats"></output>
+  </div>
+</details>
+<div id="langMenu"></div>
+<section id="lecturePanel" aria-labelledby="lectureTitle" hidden>
+  <h2 id="lectureTitle" data-lecture="title" data-i18n="lecture_title"></h2>
+  <p data-lecture="status" role="status"></p>
+  <p data-lecture="credit"></p>
+  <button type="button" aria-pressed="false" data-i18n="lecture_start"></button>
+  <p data-lecture="caption"></p>
+</section>
+<video id="lectureMedia" preload="none" playsinline hidden></video>
+
+<section id="timePanel" aria-labelledby="envTitle">
+  <h2 id="envTitle" data-i18n="env_title"></h2>
+  <p class="envNote" data-i18n="env_note"></p>
+  <label for="tSlider" data-i18n="time_slider"></label>
+  <input type="range" id="tSlider" min="0" max="23.99" step="0.01" data-i18n-label="time_slider">
+  <div id="envPresets">
+    <button data-preview-hour="6.5" aria-pressed="false" data-i18n="env_dawn"></button>
+    <button data-preview-hour="12" aria-pressed="false" data-i18n="env_noon"></button>
+    <button data-preview-hour="18" aria-pressed="false" data-i18n="env_dusk"></button>
+    <button data-preview-hour="22" aria-pressed="false" data-i18n="env_night"></button>
+  </div>
+  <label for="envWeather" data-i18n="env_weather"></label>
+  <select id="envWeather">
+    <option value="clear" data-i18n="weather_clear"></option>
+    <option value="overcast" data-i18n="weather_overcast"></option>
+    <option value="rain" data-i18n="weather_rain"></option>
+    <option value="fog" data-i18n="weather_fog"></option>
+  </select>
+  <div class="tr"><span id="tLabel" role="status"></span><button id="tNow" data-i18n="env_reset"></button></div>
+  <details id="sceneDiagnostics">
+    <summary data-i18n="load_diagnostics"></summary>
+    <div id="sceneLoadLabel"></div>
+    <div id="sceneGeometryLabel" hidden></div>
+    <div id="sceneMissingMaps" hidden></div>
+    <progress id="sceneLoadBar" aria-describedby="sceneLoadLabel"></progress>
+    <button id="sceneLoadPause" type="button" hidden></button>
+    <button id="scenePrewarm" type="button" data-i18n="load_prewarm"></button>
+    <output id="scenePrewarmStatus" aria-live="polite"></output>
+    <output id="scenePerformance"></output>
+  </details>
+  <div id="effectsPanel"></div>
+</section>
+
+<nav id="bar">
+  <button data-act="incense"><svg viewBox="0 0 24 24"><path d="M9 3.5v9M12 2.5v10M15 3.5v9"/><path d="M5 13h14l-1.6 5.5H6.6z"/><path d="M8 21h8"/></svg><span data-i18n="a_incense"></span><i class="cd"></i></button>
+  <button data-act="bell"><svg viewBox="0 0 24 24"><path d="M12 2.5v2"/><path d="M7.5 17c0-7 1.2-11 4.5-11s4.5 4 4.5 11z"/><path d="M5 17h14"/><path d="M10.5 20h3"/></svg><span data-i18n="a_bell"></span><i class="cd"></i></button>
+  <button data-act="worship"><svg viewBox="0 0 24 24"><path d="M12 3c-1.6 2.6-3 6-3 10v6"/><path d="M12 3c1.6 2.6 3 6 3 10v6"/><path d="M6.5 19.5h11"/></svg><span data-i18n="a_worship"></span><i class="cd"></i></button>
+  <button data-act="lamp"><svg viewBox="0 0 24 24"><path d="M12 3.5c2.2 3 2.2 5.4 0 7.5c-2.2-2.1-2.2-4.5 0-7.5z"/><path d="M5.5 13.5h13l-2.2 4.5H7.7z"/><path d="M10 18v2.5h4V18"/></svg><span data-i18n="a_lamp"></span><i class="cd"></i></button>
+  <button data-act="sit"><svg viewBox="0 0 24 24"><circle cx="12" cy="5.5" r="2.2"/><path d="M12 8.5v5"/><path d="M5.5 18c2-3.4 4.2-4.6 6.5-4.6s4.5 1.2 6.5 4.6"/><path d="M4.5 19.5h15"/></svg><span data-i18n="a_sit"></span><i class="cd"></i></button>
+</nav>
+<div id="hint" data-i18n="hint"></div>
+<div id="door" role="status" aria-live="polite"></div>
+<div id="toast" role="status"><span id="toastTxt"></span><button id="toastBtn" hidden></button></div>
+<div id="pop"><div id="popName"></div><button id="popBow" data-i18n="bow_pop"></button></div>
+<div id="sr" class="sr" aria-live="polite"></div>
+<form id="cmdBox" autocomplete="off"><input id="cmd" maxlength="60" spellcheck="false" enterkeyhint="go" data-i18n-ph="cmd_ph" data-i18n-label="cmd_label"></form>
+
+<div class="ov" id="ovSit"><div class="card">
+  <div class="ct" data-i18n="sit_t"></div>
+  <div class="cdsc" data-i18n-html="sit_d"></div>
+  <div class="chips"><button data-min="5"></button><button data-min="10"></button><button data-min="20"></button><button data-min="30"></button></div>
+  <button class="lnk" data-close data-i18n="cancel"></button>
+</div></div>
+
+<div class="ov" id="ovLamp"><div class="card">
+  <div class="ct" data-i18n="lamp_t"></div>
+  <div class="cdsc" data-i18n="lamp_d"></div>
+  <textarea id="wish" maxlength="80" data-i18n-ph="lamp_ph"></textarea>
+  <div class="row"><button class="btn" data-close data-i18n="cancel"></button><button class="btn primary" id="lampGo" data-i18n="lamp_go"></button></div>
+</div></div>
+
+<div id="sitRun"><div id="sitTime">10:00</div><div id="sitLbl" data-i18n="sit_run"></div><button class="lnk" id="sitStop" data-i18n="sit_stop"></button></div>
+
+<div id="intro"><div class="in">
+  <div class="t" data-i18n="name">静山寺</div>
+  <div class="s" data-i18n-html="tagline"></div>
+  <button id="enter" data-i18n="enter" disabled></button>
+  <div id="introLoad">
+    <progress id="introLoadBar" aria-describedby="introLoadLabel"></progress>
+    <div id="introLoadLabel" role="status"></div>
+  </div>
+  <div id="introMsg"></div>
+  <div class="tip" data-i18n="tip"></div>
+</div></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

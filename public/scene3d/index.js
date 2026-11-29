@@ -1,0 +1,386 @@
+// 静山寺 · 3D 画面（#30）。
+// - 地面、可走范围、障碍都从 rules.WORLD 生成，和服务器检查的是同一份。
+// - 人（people.js）：Q 版僧人，大家同一种颜色；自己站在服务器确认过的位置（posAt），脚下有一圈淡淡的光；
+//   点地面用 walk.js 一段一段走过去，服务器确认了才动。点一个人（拖动镜头不算）：app.js 打开名牌，可以向他鞠躬。
+// - 寺院（temple.js）：佛陀时代的样子，每个障碍都画在它的占地上；香炉、钟、灯台点一下就过去做（拖动镜头不算）。
+// - 时辰（sky.js）：天色、光线、灯笼、星星跟着访客当地的钟点变（预览用 ?hour= 或时辰面板）。不做季节。
+// - 动作（anim.js）：鞠躬、三拜、合掌、敲木鱼、上香、点灯、敲钟都有姿势；鞠躬时转向对象。打开名牌的人脚下有一圈金色的目标框。
+// 给 app.js 的接口：FX、hit、seat、ring、flare、arc、invalidate、width。这个文件夹只依赖 shared/ 和 vendor/。
+import * as THREE from '../vendor/three.module.min.js';
+import { WORLD, ACTIONS } from '../shared/rules.js';
+import { posAt } from '../shared/room.js';
+import { CAM, clamp, orbit, facing, cameraFacing, groundHit, isTap, blockList } from './geom.js';
+import { createPeople, HEAD_Y, applyPose } from './people.js';
+import { createCrowd } from './crowd.js';
+import { MODELS } from './temple.js';
+import { createEffects } from './effects.js';
+import { sunDir, mix } from './sky.js';
+import { DISTANT_MIST, MIST_OFF, environmentAt, mistAt } from './environment.js';
+import { createRain } from './weather.js';
+import { createClouds } from './clouds.js';
+import { createLectureStage } from './lecture.js';
+import { createSunShadows, createTempleLights } from './lighting.js';
+
+// 浏览器能不能用 WebGL 2（three.js 0.185 只用 WebGL 2；不能就请访客换浏览器）
+export function webglOK() {
+  try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; }
+}
+
+// 不支持 WebGL 时用：同样的接口，什么都不画（app.js 会请访客换浏览器，不进寺）
+export function createInert() {
+  return { FX: { entered: false, veil: 0, meLabelUntil: 0 }, hit: () => null, palette: () => null, seat: () => ({ x: -999, y: -999, r: 16 }), invalidate() {}, ring() {}, flare() {}, arc() {}, width: 0, camYaw: () => 0 };
+}
+
+const COL = {
+  sky: 0xa9b8c6, outside: 0x4a5640, court: 0x8b8374, stone: 0x6f665b, object: 0x9a7a4c, water: 0x46606c,
+  meRing: 0xf3e3b5, marker: 0xf3e3b5, arc: 0xf6e7b8, target: 0xf2c14e,
+};
+
+export function createScene3D(cv, opts) {
+  const initAt = performance.now();
+  const timings = [], intervals=[], rafIntervals=[], submissions=[];
+  let longTasks=null;
+  if(globalThis.PerformanceObserver?.supportedEntryTypes?.includes('longtask')){
+    longTasks=0;
+    new PerformanceObserver(list=>{longTasks+=list.getEntries().length;}).observe({type:'longtask'});
+  }
+  const { S, fps, lowPower, walkTo, tapPerson, tapObject, hour, weather = () => 'clear', selected,
+    onFirstFrame, onLoad, renderTest } = opts;
+  const FX = { entered: false, veil: 0, meLabelUntil: 0 };
+  let W = 1, H = 1;
+
+  const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: !lowPower, powerPreference: 'low-power' });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, lowPower ? 1 : 1.5));
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(COL.sky);
+  scene.fog = new THREE.Fog(COL.sky, ...DISTANT_MIST);
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.1, DISTANT_MIST[1] + 20);
+  const viewProjection=new THREE.Matrix4();
+  const wallView={frustum:new THREE.Frustum(),fov:camera.fov,screenH:1};
+  const hemi = new THREE.HemisphereLight(0xeef2f6, 0x5b5346, 1.6); scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xfff1dc, 1.4); sun.position.set(-12, 20, 10); scene.add(sun);
+  const mobile = lowPower || matchMedia('(pointer: coarse)').matches;
+  const sunShadows = createSunShadows(scene, sun);
+  const templeLights = createTempleLights(scene, WORLD, mobile ? 1 : 2);
+  // 星星：天上一圈点，晚上才看得到（不受雾影响）
+  const starPos = new Float32Array(300 * 3);
+  for (let i = 0; i < 300; i++) {
+    const a = Math.random() * Math.PI * 2, e = 0.15 + Math.random() * 1.3, R = 85;
+    starPos[i * 3] = Math.cos(a) * Math.cos(e) * R; starPos[i * 3 + 1] = Math.sin(e) * R; starPos[i * 3 + 2] = Math.sin(a) * Math.cos(e) * R;
+  }
+  const starGeo = new THREE.BufferGeometry(); starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+  const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xf4f0e2, size: 2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
+  scene.add(stars);
+
+  // ---------- 地图：从 WORLD 生成 ----------
+  // 多边形 (x, z) → 平放在地上的形状。Shape 在 xy 平面，转 -90° 后 (x, -z) 落到 (x, 0, z)，挤出的厚度朝上
+  const shapeOf = (poly) => new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x, -z)));
+  const flat = (poly, y, color) => {
+    const g = new THREE.ShapeGeometry(shapeOf(poly)); g.rotateX(-Math.PI / 2);
+    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color })); m.position.y = y; return m;
+  };
+  // 外围地面延伸到雾的尽头。纯色平面随镜头移动，可覆盖不同院落数的地图。
+  const outsideSize = (MIST_OFF[1] + 20) * 2.5; // 雾的档位（#74）调远或关掉时镜头看得更远，平面也要够大
+  const outside = new THREE.Mesh(new THREE.PlaneGeometry(outsideSize, outsideSize), new THREE.MeshLambertMaterial({ color: COL.outside }));
+  outside.rotation.x = -Math.PI / 2; outside.position.y = -0.02; scene.add(outside);
+  // 最先画、不写深度：地势起伏（#73）的地面低于 0 的地方不会被它盖住（外围的地形都在它上面）
+  outside.material.depthWrite = false; outside.renderOrder = -1;
+  const ground = flat(WORLD.walk, 0, COL.court);ground.receiveShadow=true;scene.add(ground); // 可走的庭院
+  const lectureStage = createLectureStage(scene, WORLD);
+  const effects = createEffects(scene, WORLD, mobile,
+    ground, renderer.capabilities.getMaxAnisotropy(),COL.outside,onLoad,texture=>renderer.initTexture(texture),{persist:!renderTest}); // 每个障碍画在它的占地上
+  const clouds = createClouds(scene);
+  // 时辰：照访客当地的钟点换天色、光线、灯笼、星星
+  const rain = createRain(scene, lowPower);
+  let lastSkyH = -1, lastWeather = null, lastMist = null, palette;
+  function applySky(h) {
+    const w = weather();
+    const mist = effects.mist;
+    if (Math.abs(h - lastSkyH) < 0.002 && w === lastWeather && mist === lastMist) return;
+    lastSkyH = h; lastWeather = w; lastMist = mist; // 时间约 7 秒变一次，切换天气、雾的档位立即生效
+    const k = palette = environmentAt(h, w), d = sunDir(h);
+    scene.background.setHex(k.sky); scene.fog.color.setHex(k.fog);
+    [scene.fog.near, scene.fog.far] = mistAt(k, w, mist);
+    if (camera.far !== scene.fog.far + 20) { camera.far = scene.fog.far + 20; camera.updateProjectionMatrix(); } // 雾的尽头再远一点才裁掉，看不到切口
+    hemi.color.setHex(k.hemiSky); hemi.groundColor.setHex(k.hemiGround); hemi.intensity = k.hemi;
+    sun.color.setHex(k.sun); sun.intensity = k.sunI; sunShadows.setDirection(d.x,d.y,d.z);
+    effects.temple.glow.color.setHex(mix(0x8a6a3c, 0xffd884, k.glow)); // 白天是灯罩的颜色，晚上亮起来
+    stars.material.opacity = k.stars; stars.visible = k.stars > 0.01;
+  }
+  for (const b of blockList()) {
+    if (b.kind === 'water') { scene.add(flat(b.poly, 0.03, COL.water)); continue; }
+    if (MODELS[b.key]) continue; // 有样子的就不画方块（没有样子的新障碍照样画出来，不会看不见）
+    const g = new THREE.ExtrudeGeometry(shapeOf(b.poly), { depth: b.h, bevelEnabled: false }); g.rotateX(-Math.PI / 2);
+    scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: b.kind === 'object' ? COL.object : COL.stone })));
+  }
+
+  // ---------- 人 ----------
+  const gy = effects.heightAt; // 地势起伏（#73）：脚下地面的高度（关掉是 0）
+  const people = createPeople(scene,S,effects.monkAppearance,undefined,gy,renderTest); // 别人（人物低模用默认选项）
+  const crowd = createCrowd(scene, S, () => effects.relief); // 远处人群（#116）：名单外的真人，格子人数，大概位置
+  // 自己：和大家一样的僧人，脚下一圈淡淡的光（认得出哪一个是自己）
+  const me = new THREE.Group();
+  const meBody = new THREE.Mesh(people.geo.selfStand,new THREE.MeshLambertMaterial({vertexColors:true,flatShading:people.flatShading}));
+  meBody.castShadow=true;
+  meBody.userData.id = null; me.add(meBody);
+  const meRing = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 32), new THREE.MeshBasicMaterial({ color: COL.meRing, transparent: true, opacity: 0.45, depthWrite: false }));
+  meRing.rotation.x = -Math.PI / 2; meRing.position.y = 0.03; me.add(meRing);
+  // 目标框：打开名牌（选中）的那个人脚下一圈金色的光
+  const selRing = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.7, 32), new THREE.MeshBasicMaterial({ color: COL.target, transparent: true, opacity: 0.85, depthWrite: false }));
+  selRing.rotation.x = -Math.PI / 2; selRing.visible = false; scene.add(selRing);
+  me.visible = false; scene.add(me);
+  let faceYaw = Math.PI; // 一开始面向大殿（z 负方向）
+
+  // 点地面时的落点记号
+  const marker = new THREE.Mesh(new THREE.RingGeometry(0.25, 0.4, 24), new THREE.MeshBasicMaterial({ color: COL.marker, transparent: true, opacity: 0 }));
+  marker.rotation.x = -Math.PI / 2; marker.position.y = 0.05; scene.add(marker);
+  let markerT = 0;
+
+  // ---------- 视角 ----------
+  const cam = { yaw: 0, pitch: CAM.pitch, dist: CAM.dist };
+  const focus = new THREE.Vector3(WORLD.spawn.x, CAM.height, WORLD.spawn.z);
+  let testAnchor=null;
+  function setTestView(name){
+    const preset=renderTest.setView(name);
+    if(!preset)return;
+    testAnchor=preset;
+    const {x,z,yaw,pitch,dist}=testAnchor;
+    focus.set(x,CAM.height+gy(x,z),z);
+    Object.assign(cam,{yaw,pitch,dist});
+    resetTestSample();
+  }
+  function resetTestSample(){
+    intervals.length=0;rafIntervals.length=0;submissions.length=0;
+    people.resetLOD();
+    last=performance.now();lastRAF=0;
+  }
+  function placeCamera() {
+    const c = orbit(focus, cam.yaw, cam.pitch, cam.dist);
+    camera.position.set(c.x, c.y, c.z); camera.lookAt(focus);
+    outside.position.x = c.x;
+    outside.position.z = c.z;
+  }
+
+  // ---------- 操作：左键拖动转视角、点一下走过去；右键拖动转视角并转身；滚轮 / 双指缩放 ----------
+  const ptrs = new Map(); let pinch = null,lastInput=-Infinity,lastMove=-Infinity;
+  for(const type of ['pointerdown','pointermove','wheel']){
+    cv.addEventListener(type,event=>{
+      if(type!=='pointermove'||event.buttons||event.pointerType==='touch')lastInput=performance.now();
+    },{passive:true});
+  }
+  const spread = () => { const [a, b] = [...ptrs.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
+  cv.addEventListener('pointerdown', (e) => {
+    if (!FX.entered) return;
+    try { cv.setPointerCapture(e.pointerId); } catch { /* 合成事件 */ }
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, button: e.button, moved: 0, pinched: false });
+    if (ptrs.size === 2) { for (const p of ptrs.values()) p.pinched = true; pinch = { d0: spread(), dist0: cam.dist }; }
+  });
+  cv.addEventListener('pointermove', (e) => {
+    const p = ptrs.get(e.pointerId); if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY; p.moved = Math.max(p.moved, Math.hypot(p.x - p.x0, p.y - p.y0));
+    if (pinch && ptrs.size === 2) { cam.dist = clamp(pinch.dist0 * (pinch.d0 / spread()), CAM.min, CAM.max); return; }
+    if (!isTap(p) || p.button === 2) { // 拖动
+      cam.yaw -= dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, CAM.pitchMin, CAM.pitchMax);
+      if (p.button === 2) faceYaw = cameraFacing(cam.yaw);
+    }
+  });
+  const up = (e) => {
+    const p = ptrs.get(e.pointerId); if (!p) return;
+    ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null;
+    if (e.type === 'pointerup' && isTap(p)) tapAt(e.clientX, e.clientY);
+  };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('contextmenu', (e) => e.preventDefault());
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); cam.dist = clamp(cam.dist * Math.exp(e.deltaY * 0.0012), CAM.min, CAM.max); }, { passive: false });
+
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  function aim(x, y) {
+    const r = cv.getBoundingClientRect();
+    ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+  }
+  // 光线碰到的人（别人或自己），离镜头近的优先
+  function personAt(x, y) {
+    if (S.status !== 'live' && S.status !== 'demo') return null;
+    aim(x, y);
+    const h = ray.intersectObjects([...people.meshes(), ...(me.visible ? [meBody] : [])], false)[0];
+    if (!h) return null;
+    return h.object === meBody ? S.people.get(S.me) || null : S.people.get(h.object.userData.id) || null;
+  }
+  // 光线碰到的物件（香炉、钟、灯台）→ 对应的动作（规则表里 near 是这个物件的那个）
+  const actionOf = (key) => Object.entries(ACTIONS).find(([, r]) => r.near === key)?.[0] || null;
+  function objectAt(x, y) {
+    if (S.status !== 'live' && S.status !== 'demo') return null;
+    aim(x, y);
+    const h = ray.intersectObjects(Object.values(effects.temple.objects), false)[0];
+    return h ? actionOf(h.object.userData.object) : null;
+  }
+  // 点一下：点到人就交给 app.js（打开名牌）；点到物件就去做那个动作；不然算出地面上的点，交给 walk.js 走过去（走不到由 app.js 提示）
+  function tapAt(x, y) {
+    if (S.status !== 'live' && S.status !== 'demo') return;
+    const who = personAt(x, y);
+    if (who) { tapPerson?.(who); return; }
+    const act = objectAt(x, y);
+    if (act) { tapObject?.(act); return; }
+    aim(x, y);
+    const h = groundHit(ray.ray.origin, ray.ray.direction, effects.relief.on ? gy : null, effects.relief.max, effects.relief.box); if (!h) return;
+    const g = { x: Math.round(h.x * 100) / 100, z: Math.round(h.z * 100) / 100 }; // 和协议一样到公分
+    marker.position.set(g.x, gy(g.x, g.z) + 0.05, g.z); markerT = performance.now();
+    walkTo?.(g);
+  }
+
+  // ---------- 每一帧 ----------
+  function update(tms) {
+    const selectedDpr=effects.pixelRatio;
+    const nativeDpr=devicePixelRatio||1;
+    const dpr=selectedDpr===0?nativeDpr:selectedDpr??Math.min(nativeDpr,lowPower?1:1.5);
+    if(dpr!==renderer.getPixelRatio())renderer.setPixelRatio(dpr);
+    people.configure(effects.monkAppearance, effects.monkModelOn,effects.monkLod);
+    if(meBody.material.flatShading!==people.flatShading){
+      meBody.material.flatShading=people.flatShading;
+      meBody.material.needsUpdate=true;
+    }
+    const p = S.people.get(S.me);
+    const g=p?.sitting?people.geo.selfSit:people.geo.selfStand;
+    if(meBody.geometry!==g)meBody.geometry=g;
+    if (p) {
+      const c = posAt(p, Date.now()), ex = p.dx - c.x, ez = p.dz - c.z;
+      if(Math.hypot(ex,ez)>0.02){
+        lastInput=lastMove=tms;faceYaw=facing(ex,ez);
+        if(testAnchor){testAnchor=null;renderTest.manualView();}
+      }
+      const ground = gy(c.x, c.z); me.visible = true; me.position.set(c.x, ground, c.z);
+      const face = applyPose(meBody, p, tms, S, Date.now()); if (face !== null) faceYaw = face; // 动作的姿势；鞠躬时转向对象
+      let d = faceYaw - me.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); me.rotation.y += d * 0.25;
+      if(!testAnchor){
+        focus.x += (c.x - focus.x) * 0.2; focus.z += (c.z - focus.z) * 0.2;
+        focus.y += (CAM.height + ground - focus.y) * 0.2;
+      }
+    } else me.visible = false;
+    crowd.update(Date.now(), tms, effects.crowdOn);
+    lectureStage.update(tms);
+    // 目标框跟着选中的人（他离开、或看不到大家时就收起来）
+    const sp = selected?.(), live = S.status === 'live' || S.status === 'demo';
+    const sq = sp && live && !sp.leaving ? S.people.get(sp.id) : null;
+    if (sq) { const c2 = posAt(sq, Date.now()); selRing.position.set(c2.x, gy(c2.x, c2.z) + 0.035, c2.z); selRing.material.opacity = 0.6 + 0.25 * Math.sin(tms / 300); }
+    selRing.visible = !!sq;
+    if (hour) applySky(hour());
+    sunShadows.update(focus,effects.sunShadows,Boolean(palette && palette.glow<0.25),effects.shadowResolution);
+    templeLights.update(focus,palette?.glow??0,live ? S.offerings?.lamp?.length??0 : 0,effects.lampOptions,effects.lampShadows);
+    rain.update(tms, focus, palette?.rainOpacity || 0);
+    const age = (tms - markerT) / 900; marker.material.opacity = age < 1 ? 0.8 * (1 - age) : 0;
+    for (const a of [...arcs]) { // 鞠躬的弧线：慢慢淡掉
+      const k = (tms - a.t0) / ARC_MS;
+      if (k >= 1) { scene.remove(a.line); a.line.geometry.dispose(); a.line.material.dispose(); arcs.delete(a); continue; }
+      a.line.material.opacity = 0.9 * (1 - k);
+    }
+    if(testAnchor&&(cam.pitch!==testAnchor.pitch||cam.yaw!==testAnchor.yaw||cam.dist!==testAnchor.dist))renderTest.manualView();
+    placeCamera();
+    clouds.update(effects.clouds,palette,camera.position,lastWeather);
+    camera.updateMatrixWorld();
+    wallView.screenH=H*renderer.getPixelRatio();
+    wallView.sunShadows=sunShadows.active();
+    wallView.frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    people.update(Date.now(),tms,{p:S.people.get(S.me),group:me,body:meBody},{
+      camera,frustum:wallView.frustum,focal:wallView.screenH/(2*Math.tan(camera.fov*Math.PI/360)),
+      brightness:1-.45*(palette?.glow??0),
+    });
+    const shadowPositions=live?[...S.people.values()].filter(p=>!p.leaving&&!p.away).map(p=>posAt(p,Date.now())):[];
+    if(renderTest&&effects.contactShadows)shadowPositions.push(...people.testPositions());
+    effects.update(camera.position,shadowPositions,focus,wallView);
+  }
+  let last = 0, lastRAF=0,firstFrame=true;
+  function frame(tms) {
+    requestAnimationFrame(frame);
+    const frameGap=tms-lastRAF;
+    if(lastRAF&&!document.hidden&&frameGap<1000){rafIntervals.push(frameGap);if(rafIntervals.length>60)rafIntervals.shift();}
+    lastRAF=tms;
+    if (tms - last < 1000 / fps() - 2) return;
+    const interval=tms-last;
+    last = tms; const started = performance.now(); update(tms);
+    const submitStart=performance.now();renderer.render(scene, camera);
+    submissions.push(performance.now()-submitStart);if(submissions.length>60)submissions.shift();
+    timings.push(performance.now()-started);if(timings.length>240)timings.shift();
+    if(firstFrame){firstFrame=false;onFirstFrame?.();}
+    else if(!document.hidden){
+      if(renderTest||interval<1000){intervals.push(interval);if(intervals.length>60)intervals.shift();}
+      if(effects.loadingPending)effects.tickLoading(tms,frameGap,lastInput,{
+        player:me.visible?me.position:focus,
+        eye:camera.position,target:focus,
+        direction:{x:-Math.sin(cam.yaw),z:-Math.cos(cam.yaw)},moving:tms-lastMove<1500,
+      });
+    }
+  }
+  function resize() { W = innerWidth; H = innerHeight; renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix(); }
+  addEventListener('resize', resize);
+  if(renderTest){
+    setTestView('entrance');
+    document.addEventListener('visibilitychange',resetTestSample);
+  }
+  resize(); placeCamera();
+  const initMs = performance.now()-initAt;
+  requestAnimationFrame(frame);
+
+  // 人物在画面上的位置（选人的小框用）；在镜头后面就放到画面外
+  const v3 = new THREE.Vector3();
+  const headY = (p) => (p.sitting ? HEAD_Y.sit : HEAD_Y.stand);
+  function seat(p) {
+    const c = posAt(p, Date.now()); v3.set(c.x, gy(c.x, c.z) + headY(p) + 0.45, c.z).project(camera);
+    if (v3.z > 1) return { x: -999, y: -999, r: 16 };
+    return { x: ((v3.x + 1) / 2) * W, y: ((1 - v3.y) / 2) * H, r: 16 };
+  }
+
+  // 鞠躬：两个人的头之间画一道弧线，1.6 秒淡掉（两个人都要在画面上）
+  const ARC_MS = 1600, arcs = new Set();
+  function arc(byId, toId) {
+    const a = S.people.get(byId), b = S.people.get(toId); if (!a || !b) return;
+    const pa = posAt(a, Date.now()), pb = posAt(b, Date.now());
+    const A = new THREE.Vector3(pa.x, gy(pa.x, pa.z) + headY(a) + 0.2, pa.z), B = new THREE.Vector3(pb.x, gy(pb.x, pb.z) + headY(b) + 0.2, pb.z);
+    const mid = A.clone().add(B).multiplyScalar(0.5); mid.y += 0.4 + A.distanceTo(B) * 0.2;
+    const pts = new THREE.QuadraticBezierCurve3(A, mid, B).getPoints(24);
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: COL.arc, transparent: true, opacity: 0.9 }));
+    scene.add(line); arcs.add({ line, t0: performance.now() });
+  }
+
+  return {
+    FX, three: true, effects,
+    prewarm:()=>renderer.compileAsync(scene,camera),
+    performance(){
+      if(!intervals.length)return null;
+      const sorted=[...intervals].sort((a,b)=>a-b);
+      return {
+        frames:sorted.length,
+        fps:1000*sorted.length/sorted.reduce((a,b)=>a+b,0),
+        raf:rafIntervals.length?1000*rafIntervals.length/rafIntervals.reduce((a,b)=>a+b,0):0,
+        cpu:submissions.reduce((a,b)=>a+b,0)/submissions.length,
+        p95:sorted[Math.ceil(sorted.length*.95)-1],
+        max:sorted.at(-1),
+        calls:renderer.info.render.calls,
+        triangles:renderer.info.render.triangles,
+        geometries:renderer.info.memory.geometries,
+        textures:renderer.info.memory.textures,
+        longTasks,
+      };
+    },
+    renderTest:renderTest?{
+      setCount(count){renderTest.setCount(count);resetTestSample();},
+      setLOD(on){renderTest.setLOD(on);resetTestSample();},
+      setView:setTestView,
+      clear(){renderTest.clear();resetTestSample();},
+      stats:()=>({count:renderTest.count,lod:renderTest.lod,view:renderTest.view,dpr:renderer.getPixelRatio(),...people.testStats()}),
+    }:null,
+    setLecture: (frame) => lectureStage.setFrame(frame),
+    lectureVolume: (position) => lectureStage.volumeAt(position),
+    // 滑鼠移到人身上时变成手指（选人是在"点一下"时，见 tapAt；按下去时还不知道是不是拖动镜头）
+    hit: (x, y) => { const p = personAt(x, y); if (p) return { kind: 'person', p }; const a = objectAt(x, y); return a ? { kind: a } : null; },
+    palette: () => null,
+    seat,
+    invalidate() {}, ring() {}, flare() {}, arc,
+    get width() { return W; },
+    camYaw: () => cam.yaw, // WASD 走路用：前后左右照镜头的方向
+    debug: { stats: () => ({calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,dpr:renderer.getPixelRatio(),initMs,timings:[...timings],clouds:clouds.count(),sunShadow:sunShadows.active(),shadowResolution:sunShadows.resolution(),lampShadow:templeLights.shadowActive()}), lecture: () => lectureStage.debug(), cam, me: () => ({ x: me.position.x, z: me.position.z, ry: me.rotation.y, visible: me.visible }), tapAt, objectAt, target: () => selRing.visible, sky: () => ({ h: lastSkyH, weather: lastWeather, ...palette, rainVisible: rain.mesh.visible, rainCount: rain.count }), people: () => people.count(), crowd: () => crowd.count, monkLod: () => ({vat:people.vat.count,atlas:people.impostors.count,atlasState:people.impostors.state}), seatOf: (id) => { const p = S.people.get(id); return p ? seat(p) : null; }, screenOf: (key) => { const o = WORLD.objects[key]; if (!o) return null; v3.set(o.x, 1.0, o.z).project(camera); return { x: ((v3.x + 1) / 2) * W, y: ((1 - v3.y) / 2) * H }; } },
+  };
+}

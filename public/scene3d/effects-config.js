@@ -1,0 +1,53 @@
+// 只管本机画面，不写服务器 cfg。数字边界是前台效果的操作范围。
+export const EFFECTS = [
+  ['smooth','fx_smooth','detail',6,24,2,12],
+  ['monkSmooth','fx_monkSmooth','detail',1,3,1,2],
+  ['bevel','fx_bevel','amount',0,0.12,0.01,0.04],
+  ['bricks','fx_bricks','distance',4,32,1,16],
+  ['paving','fx_paving','size',0.5,2,0.1,1],
+  ['variation','fx_variation','strength',0,0.5,0.02,0.18],
+  ['terrain','fx_terrain','strength',0,1,0.05,0.5],
+  ['tiling','fx_tiling','strength',0,1,0.05,0.7],
+  ['tilingFar','fx_tilingFar','distance',6,40,1,16],
+  ['grass','fx_grass','density',0.1,2,0.1,0.7],
+  ['gravel','fx_gravel','density',0.1,2,0.1,0.5],
+  ['leaves','fx_leaves','density',0.1,2,0.1,0.4],
+  ['contact','fx_contact','strength',0,0.7,0.05,0.3],
+  ['normals','fx_normals','strength',0,1,0.05,0.35],
+  ['anisotropy','fx_anisotropy','samples',1,16,1,4],
+  ['photo','fx_photo'],
+  ['allMaps','fx_allMaps'],
+  ['pbr','fx_pbr','distance',4,80,1,24],
+  ['lamps','fx_lamps','strength',0,2,0.1,1],
+  ['sunShadows','fx_sunShadows','resolution',[512,1024,2048],null,null,1024],
+  ['horizon','fx_horizon'],
+  ['treeCards','fx_treeCards'],
+  ['geometryStream','fx_geometryStream'],
+  ['relief','fx_relief','height',0,2,0.05,0.6], // 地势轻微起伏（#73）：只改画法，服务器、寻路照旧是平面；height 是大范围起伏的幅度（米）
+  ['crowd','fx_crowd'], // 远处人群（#116）：名单外的真人画成简化的人群（格子人数是真的，位置是大概的）
+  ['mist','fx_mist','range',0.5,2,0.05,1], // 远处淡雾的档位（#74）：晴天、阴天的淡雾距离 × 倍数（range）；关掉几乎没有雾；雨、雾天气照旧
+  ['clouds','fx_clouds'],
+  ['dpr','fx_dpr','pixelRatio',[0.75,1,1.5,2,2.5,0],null,null,1],
+  ['mipmap','fx_mipmap','bias',[0,-1,-2,-3,-4,99],null,null,0],
+  ['lampShadows','fx_lampShadows'],
+  ['monkModel','fx_monkModel'], // 人物低模（#168）：Tripo 1000 Mesh + GPU 顶点动画；关掉就画原来的程序模型
+  ['monkLod','fx_monkLod','nearLimit',0,200,1,60],
+];
+export const defaults = (mobile=false) => Object.fromEntries(EFFECTS.map(([id,,param,,,,value]) => {
+  const on = !['sunShadows','lampShadows'].includes(id) && !(mobile && ['grass','leaves','normals','contact'].includes(id));
+  const initial=mobile&&id==='monkSmooth'?1:value;
+  return [id, param ? {on, [param]:initial} : {on}];
+}));
+export function normalizeEffects(raw,mobile=false){
+  const out=defaults(mobile);
+  for(const [id,,param,min,max] of EFFECTS){const v=raw?.[id];if(!v||typeof v!=='object')continue;
+    if(typeof v.on==='boolean')out[id].on=v.on;
+    if(param&&Number.isFinite(v[param])){
+      if(Array.isArray(min)){if(min.includes(v[param]))out[id][param]=v[param];}
+      else out[id][param]=Math.min(max,Math.max(min,v[param]));
+    }
+  }return out;
+}
+export function seeded(seed=73){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
+export const bounds = poly => ({x0:Math.min(...poly.map(p=>p[0])),x1:Math.max(...poly.map(p=>p[0])),z0:Math.min(...poly.map(p=>p[1])),z1:Math.max(...poly.map(p=>p[1]))});
+export function inPolygon(x,z,poly){let yes=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [a,b]=poly[i],[c,d]=poly[j];if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)yes=!yes;}return yes;}
