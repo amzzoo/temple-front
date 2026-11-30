@@ -203,11 +203,30 @@ export function buildGeometryJob(world,job,options) {
     append(part(new THREE.BoxGeometry(w,.02,d),STONE.flag,{y:.015}),'paving',c);
     if(id==='hall')append(part(box(w,4.4,.2),STONE.brick,{y:2.2,z:-d/2-.11}),'brick',c);
     for(const x of [c.x-w/2,c.x+w/2])for(const z of [z0+.6,z0+d-.6]){
-      columns.push(part(cyl(.26,.32,h,12),STONE.sand,{x,y:h/2,z}));
-      columns.push(part(box(.8,.22,.8),STONE.sandDark,{x,y:h,z}));
+      if(id==='hall'){
+        // 柱饰留在既有 .8m 柱头的水平包络内；不新增行走区障碍。
+        columns.push(part(box(.78,.24,.78),STONE.sandDark,{x,y:.12,z}));
+        columns.push(part(cyl(.31,.37,.24,12),STONE.sand,{x,y:.36,z}));
+        columns.push(part(cyl(.26,.32,h-.74,12),STONE.sand,{x,y:(h-.74)/2+.48,z}));
+        columns.push(part(cyl(.37,.27,.26,12),STONE.sand,{x,y:h-.13,z}));
+        columns.push(part(box(.8,.22,.8),STONE.sandDark,{x,y:h,z}));
+      }else{
+        columns.push(part(cyl(.26,.32,h,12),STONE.sand,{x,y:h/2,z}));
+        columns.push(part(box(.8,.22,.8),STONE.sandDark,{x,y:h,z}));
+      }
     }
     append(join(columns),'stone');
-    const roof=part(box(w+1,.3,d+1),STONE.sandDark,{x:c.x,y:h+.2,z:c.z});
+    // 大殿层叠砖石屋顶；所有层与原屋顶一起隐藏，外轮廓不越过原檐口。
+    const roof=id==='hall'?join([
+      part(box(w+1,.3,d+1),STONE.sandDark,{x:c.x,y:h+.2,z:c.z}),
+      part(box(w+.68,.22,d+.68),STONE.sand,{x:c.x,y:h+.46,z:c.z}),
+      part(box(w-.35,.72,d-.35),STONE.brickDark,{x:c.x,y:h+.93,z:c.z}),
+      part(box(w-.05,.2,d-.05),STONE.sand,{x:c.x,y:h+1.39,z:c.z}),
+      part(box(w-3.2,.65,d-3.2),STONE.brick,{x:c.x,y:h+1.815,z:c.z}),
+      part(box(w-2.9,.22,d-2.9),STONE.sandDark,{x:c.x,y:h+2.25,z:c.z}),
+      part(box(w-7,.42,d-7),STONE.brickDark,{x:c.x,y:h+2.57,z:c.z}),
+      part(box(w-6.7,.18,d-6.7),STONE.sand,{x:c.x,y:h+2.87,z:c.z}),
+    ]):part(box(w+1,.3,d+1),STONE.sandDark,{x:c.x,y:h+.2,z:c.z});
     records.push({kind:'wood',roof:id,geometry:worldUV(roof)});
   }
   for(const {kind,parts}of bins.values()){
