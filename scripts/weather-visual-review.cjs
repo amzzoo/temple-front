@@ -19,6 +19,15 @@ page.on('pageerror',e=>run.errors.push(e.message));
 try{
 for(let i=0;i<100;i++){try{if((await fetch(origin)).ok)break}catch{}await pause(200);}
 if(revert){const source=fs.readFileSync(path.join(root,'public/scene3d/environment.js'),'utf8'),marker='const day = k.weatherDay; // 天气的昼夜色调与环境补光独立';assert.equal(source.split(marker).length,2);await page.route(origin+'/scene3d/environment.js',r=>r.fulfill({status:200,contentType:'text/javascript',body:source.replace(marker,'const day = Math.max(0, Math.min(1, (k.hemi - 0.55) / 1.2));')}));}
+// Software WebGL may run slower than the interactive loader's 40ms threshold.
+// For screenshots only, bypass that gate, identically in every variant; never use this run for FPS.
+await page.route(origin+'/scene3d/effects.js',r=>{
+ const source=fs.readFileSync(path.join(root,'public/scene3d/effects.js'),'utf8');
+ const marker="now-lastInput<650?'activity':frameGap>40?'slow':''";
+ assert.equal(source.split(marker).length,2);
+ return r.fulfill({status:200,contentType:'text/javascript',body:source.replace(marker,"''")});
+});
+run.testOnlyOverride='effects.js: bypass interactive load gate';
 await page.goto(origin+'/?render-test&enter&debug&hour=22&weather=clear');
 await page.waitForFunction(()=>{const j=window.__js,s=j?.scene;return j?.S.status==='demo'&&s?.renderTest&&s.effects&&!s.effects.loadingPending&&s.effects.debug().geometry.done===s.effects.debug().geometry.total&&s.renderTest.stats().vatState==='ready';},{},{timeout:120000});
 await page.evaluate(()=>{window.__js.scene.renderTest.setView('plaza');});
@@ -31,7 +40,7 @@ const file=name+'-'+weather+'.png';const png=await page.locator('#scene').screen
 const item={weather,file,meanLuma:measure(png),state};run.screens.push(item);save();console.log(JSON.stringify({name,weather,luma:item.meanLuma,sky:state.sky.sky,fog:state.sky.fog,hemi:state.sky.hemi,cam:state.cam}));
 }
 assert.equal(run.errors.length,0);
-}finally{await context.close();server.kill();save();}
+}catch(e){run.diagnostic=await page.evaluate(()=>{const j=window.__js,s=j?.scene;return {status:j?.S.status,loading:s?.effects?.loadingPending,geometry:s?.effects?.debug(),stats:s?.renderTest?.stats(),sky:s?.debug?.sky(),body:document.body.innerText.slice(0,2000)};}).catch(e=>String(e));console.log(JSON.stringify(run.diagnostic));await page.screenshot({path:path.join(out,name+'-failure.png'),timeout:10000}).catch(()=>{});throw e;}finally{await context.close();server.kill();save();}
 }
 const [old,bug,fixed]=report.runs;for(const w of ['clear','rain','fog']){const a=old.screens.find(s=>s.weather===w),b=bug.screens.find(s=>s.weather===w),c=fixed.screens.find(s=>s.weather===w);assert.deepEqual(b.state.cam,c.state.cam);assert.equal(a.state.sky.sky,c.state.sky.sky);assert.equal(a.state.sky.fog,c.state.sky.fog);if(w==='clear'){assert.equal(b.state.sky.sky,c.state.sky.sky);}else{assert.notEqual(b.state.sky.fog,c.state.sky.fog);}}
 report.completed=true;save();
