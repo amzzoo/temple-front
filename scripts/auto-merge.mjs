@@ -8,19 +8,25 @@ export function trustedPR(p) {
     p.base?.repo?.full_name === REPO && p.head?.repo?.full_name === REPO &&
     p.user?.id === OWNER_ID && p.user?.login === 'amzzoo' && shaOK(p.head?.sha);
 }
+// Codex is optional. A genuine unresolved finding is a stop, not a missing/quota-failed review.
 export function reviewOK(comments, head) {
-  const bot = comments.filter(c => c.user?.id === CODEX_ID &&
-    c.user?.login === 'chatgpt-codex-connector[bot]' && c.user?.type === 'Bot' &&
-    c.body?.includes('<!-- codex-pull-request-review-summary -->'));
-  // Ambiguous, changed format or missing review: fail closed.
-  if (bot.length !== 1 || !shaOK(head)) return false;
-  const matches = [...bot[0].body.matchAll(/^<!-- codex-review-state:v1 (\{[^\r\n]*\}) -->$/gm)];
-  if (matches.length !== 1) return false;
-  try {
-    const r = JSON.parse(matches[0][1]).code_review;
-    return r?.commit_sha === head && r.status === 'completed' &&
-      r.has_any_findings === false && r.has_unresolved_findings === false;
-  } catch { return false; }
+  if (!Array.isArray(comments) || !shaOK(head)) return false;
+  const bot = comments.filter(c=>c.user?.id===CODEX_ID &&
+    c.user?.login==='chatgpt-codex-connector[bot]' && c.user?.type==='Bot');
+  const summaries=bot.filter(c=>c.body?.includes('<!-- codex-pull-request-review-summary -->'));
+  if(summaries.length>1)return false;
+  const findings=bot.some(c=>c.body?.includes('<!-- codex-code-review-finding:v1 -->'));
+  if(!summaries.length)return !findings;
+  const matches=[...summaries[0].body.matchAll(/^<!-- codex-review-state:v1 (\{[^\r\n]*\}) -->$/gm)];
+  if(matches.length!==1)return false;
+  try{
+    const r=JSON.parse(matches[0][1]).code_review;
+    if(r?.commit_sha===head && r.status==='completed')
+      return r.has_unresolved_findings===false && (r.has_any_findings===false || r.has_any_findings===true);
+    // Running, stale or quota-failed summaries are not approvals and not a requirement.
+    // Actual finding comments remain a manual stop unless a current completed summary resolves them.
+    return !findings;
+  }catch{return false;}
 }
 export function reviewsOK(reviews) {
   const latest = new Map();
@@ -31,22 +37,44 @@ export function reviewsOK(reviews) {
   }
   return ![...latest.values()].includes('CHANGES_REQUESTED');
 }
+// Keep transport, entry points, shared rules, runtime architecture and server-imported
+// photo-textures.js outside auto-merge. Explicit low-risk visual modules only.
+const ART=new Set(['bevel','clouds','contact','environment','foliage','grass','gravel','ground-tiling','horizon','leaves','lighting','materials','normal-map','paving','pbr-distance','relief','sky','temple','terrain','variation','walls','weather']);
 export function allowedPath(path) {
-  return /^public\/(?:[a-z0-9-]+\.(?:js|html|css)|scene3d\/[a-z0-9-]+\.js)$/.test(path) &&
-    !/^public\/(?:app|conn|watch|httpwatch|reload-mark)\.js$/.test(path);
+  const m=/^public\/scene3d\/([a-z0-9-]+)\.js$/.exec(path);
+  return !!m && ART.has(m[1]);
 }
-export function diffOK(base, head, changedFiles) {
-  if (base.truncated !== false || head.truncated !== false || !Array.isArray(base.tree) || !Array.isArray(head.tree)) return false;
-  const files = t => new Map(t.tree.filter(x => x.type !== 'tree').map(x => [x.path,x]));
-  const a=files(base), b=files(head);
+const MANIFEST='public/scene-data/manifest.json';
+const ARCHIVE=/^public\/scene-data\/([a-f0-9]{64})\.bin$/;
+const regular=x=>x?.mode==='100644' && x.type==='blob' && shaOK(x.sha);
+function changes(base,head,changedFiles){
+  if(base.truncated!==false||head.truncated!==false||!Array.isArray(base.tree)||!Array.isArray(head.tree))return null;
+  const files=t=>new Map(t.tree.filter(x=>x.type!=='tree').map(x=>[x.path,x]));
+  const a=files(base),b=files(head);
   const changed=[...new Set([...a.keys(),...b.keys()])].filter(p=>{
     const x=a.get(p),y=b.get(p);return !x||!y||x.sha!==y.sha||x.mode!==y.mode||x.type!==y.type;
   });
-  return changed.length > 0 && changed.length === changedFiles && changed.every(p=>{
-    const x=a.get(p),y=b.get(p);
-    return allowedPath(p) && x?.mode === '100644' && y?.mode === '100644' &&
-      x.type === 'blob' && y.type === 'blob' && shaOK(x.sha) && shaOK(y.sha);
-  });
+  return changed.length>0&&changed.length===changedFiles?{a,b,changed}:null;
+}
+export function diffOK(base,head,changedFiles,manifest=null){
+  const d=changes(base,head,changedFiles);
+  if(!d)return false;
+  const {a,b,changed}=d;
+  const archive=changed.some(p=>p===MANIFEST||ARCHIVE.test(p));
+  if(archive){
+    // Only generated archives: manifest and building recipe updated together, no deletion,
+    // no replacing bytes under an existing content-addressed path.
+    if(!changed.includes(MANIFEST)||!changed.includes('public/scene3d/temple.js')||
+      !changed.some(p=>ARCHIVE.test(p))||!manifest||!/^([a-f0-9]{64})$/.test(manifest.version))return false;
+    const worlds=Object.entries(manifest.worlds??{});
+    if(worlds.length!==1||!/^([a-f0-9]{64})$/.test(worlds[0][0]))return false;
+    const jobs=Object.entries(worlds[0][1]??{});
+    if(!jobs.length||jobs.some(([job,hash])=>!/^(hall|outside|court[1-9][0-9]*)$/.test(job)||!/^([a-f0-9]{64})$/.test(hash)||!regular(b.get('public/scene-data/'+hash+'.bin'))))return false;
+    const referenced=new Set(jobs.map(([,hash])=>'public/scene-data/'+hash+'.bin'));
+    return changed.every(p=>ARCHIVE.test(p)?!a.has(p)&&regular(b.get(p))&&referenced.has(p):
+      (p===MANIFEST||p==='public/scene3d/temple.js')&&regular(a.get(p))&&regular(b.get(p)));
+  }
+  return changed.every(p=>allowedPath(p)&&regular(a.get(p))&&regular(b.get(p)));
 }
 export function ciOK(runs, p) {
   const matching=runs.filter(r=>r.head_sha===p.head.sha && r.head_branch===p.head.ref &&
@@ -105,12 +133,24 @@ async function main() {
     if(p.base.sha!==base || p.mergeable!==true || !['clean','blocked'].includes(p.mergeable_state)){skip('manual/pending: base or mergeability');continue;}
     const cmp=await api('compare/'+base+'...'+h);
     if(cmp.merge_base_commit?.sha!==base){skip('update branch to current main');continue;}
-    if(!diffOK(baseTree,await api('git/trees/'+h+'?recursive=1'),p.changed_files)){skip('manual: path, addition/deletion, mode or tree');continue;}
+    const headTree=await api('git/trees/'+h+'?recursive=1');
+    const d=changes(baseTree,headTree,p.changed_files);
+    let manifest=null;
+    if(d?.changed.includes(MANIFEST)){
+      const item=d.b.get(MANIFEST);
+      if(regular(item)&&item.size<=65536){
+        const blob=await api('git/blobs/'+item.sha);
+        if(blob.encoding==='base64'&&blob.size<=65536){
+          try{manifest=JSON.parse(Buffer.from(blob.content,'base64').toString('utf8'));}catch{}
+        }
+      }
+    }
+    if(!diffOK(baseTree,headTree,p.changed_files,manifest)){skip('manual: path, archive, addition/deletion, mode or tree');continue;}
     const [comments,reviews,runs]=await Promise.all([
       all('issues/'+n+'/comments'),all('pulls/'+n+'/reviews'),
       api('actions/workflows/ci.yml/runs?event=pull_request&head_sha='+h+'&per_page=100')
     ]);
-    if(!reviewOK(comments,h)||!reviewsOK(reviews)){skip('waiting/manual: Codex or review');continue;}
+    if(!reviewOK(comments,h)||!reviewsOK(reviews)){skip('manual: known unresolved finding or review');continue;}
     if(!Array.isArray(runs.workflow_runs)||!ciOK(runs.workflow_runs,p)){skip('waiting: Frontend CI');continue;}
     const rules=await all('rules/branches/main');
     const protectedMain=branch.protected===true && protectionOK(rules);
