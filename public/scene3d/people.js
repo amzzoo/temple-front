@@ -1,7 +1,7 @@
 // 静山寺 · 3D 里的人（#30：人物）。
 // - Q 版僧人：程序几何与顶点色。站姿、坐姿共享几何，画面面板可选择曲面法线。
 // - 只画服务器确认过的人（S.people），位置用 posAt（和服务器、走路同一套算法）。
-// - 诚实原则 2：看不到大家时（连接中、断线）不画别人；暂离的人画成半透明；离开的人淡出。
+// - 诚实原则 2：看不到大家时不画别人；暂离及跨区域门口的 VAT/图集人物用完整轮廓的弱色表示；离开的人淡出。
 // 这个文件只依赖 shared/ 和 vendor/。
 import * as THREE from '../vendor/three.module.min.js';
 import { posAt, regionAt } from '../shared/room.js';
@@ -48,6 +48,11 @@ export function monkGeometry(sitting = false, detail = 0, closeHead = false) {
   ]);
 }
 
+// 持续状态不使用镂空淡变，避免远处人物长期只剩散点。保留真正离开的淡出和 LOD 互补遮罩。
+export function monkStatusStyle(away, crossRegion, leaving, now) {
+  const opacity=leaving?Math.max(0,1-(now-leaving)/1500):1;
+  return {opacity,tint:(away?.55:1)*(crossRegion?.65:1)};
+}
 const FADE_MS = 1500; // 离开时淡出多久（和 app.js 删掉这个人的时间一样）
 
 // 动作的姿势（anim.js）：以脚为轴往前倾、往下低。先转身（y）再前倾（x），所以旋转顺序是 YXZ。
@@ -158,13 +163,15 @@ export function createPeople(scene, S, appearance={on:false,detail:1}, vatOption
       // 暂离：半透明；离开：淡出
       let op = p.away ? 0.35 : 1;
       if (p.leaving) op *= Math.max(0, 1 - (pnow - p.leaving) / FADE_MS);
-      if (mc && regionAt(c.x, c.z) !== myRegion) op *= 0.45;
+      const crossRegion=!!mc&&regionAt(c.x,c.z)!==myRegion;
+      if (crossRegion) op *= 0.45;
+      const status=monkStatusStyle(p.away,crossRegion,p.leaving,pnow);
       const t = op < 1; if (e.mat.transparent !== t) { e.mat.transparent = t; e.mat.needsUpdate = true; }
       e.mat.opacity = op; e.shown = op > 0.01; e.mesh.visible = e.shown && !vat.ready;
       if(!vat.ready||!e.shown)continue;
       const actor={
         id:String(id),px:0,x:e.mesh.position.x,y:vatOwnsPose(p.anim)?gy:e.mesh.position.y,z:e.mesh.position.z,yaw:e.mesh.rotation.y,
-        clip:vatClip(p,pnow,Math.hypot(ex,ez)>.02,e.phase),opacity:op,tint:.91+.09*e.phase,
+        clip:vatClip(p,pnow,Math.hypot(ex,ez)>.02,e.phase),opacity:status.opacity,tint:(.91+.09*e.phase)*status.tint,
         proxy:e.mesh,
       };
       if(view&&!projected(actor,view))continue;
@@ -211,7 +218,7 @@ export function createPeople(scene, S, appearance={on:false,detail:1}, vatOption
       self.body.visible = !on;
       if (on) {
         const c = posAt(p, now);
-        vat.add(vatMatrix(self.body, self.group, p.anim), vatClip(p, pnow, Math.hypot(p.dx - c.x, p.dz - c.z) > 0.02, phaseOf(String(S.me))), p.away ? 0.35 : 1);
+        vat.add(vatMatrix(self.body, self.group, p.anim), vatClip(p, pnow, Math.hypot(p.dx - c.x, p.dz - c.z) > 0.02, phaseOf(String(S.me))), 1,1,monkStatusStyle(p.away,false,0,pnow).tint);
       }
     }
     vat.end();
