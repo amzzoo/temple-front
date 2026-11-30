@@ -1,0 +1,33 @@
+name: Lecture art V1 experiment
+on:
+  push:
+    branches: ['experiment/12-lecture-art-v1']
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          git worktree add --detach /tmp/temple-before e5df4b434aa2197ed8bd75c4a63adb8f851c4af5
+          node experiment-hall-prebuild.mjs
+          npm test
+      - run: |
+          npm install --prefix /tmp/temple-visual playwright@1.51.1
+          /tmp/temple-visual/node_modules/.bin/playwright install --with-deps chromium
+      - run: node experiment-hall-visual.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hall-art-evidence
+          path: |
+            hall-evidence/
+            public/scene-data/

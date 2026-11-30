@@ -255,8 +255,22 @@ export function buildGeometryJob(world,job,options) {
       cap(w-4.8,d-4.8,w-10,d-10,1.20,h+2.80,STONE.brickDark);
       add(box(w-9.7,.22,d-9.7),STONE.sand,h+3.51);
       roof=join(layers);
-    }else roof=part(box(w+1,.3,d+1),STONE.sandDark,{x:c.x,y:h+.2,z:c.z});
-    records.push({kind:id==='hall'?'stone':'wood',roof:id,geometry:worldUV(roof)});
+    }else{
+      // 讲堂沿用大殿的石梁和斜收分屋顶；连续梁在既有墙占地内，
+      // 门洞仅增加高处过梁，不加入地面障碍。整套高处结构仍随原屋顶剖开。
+      const layers=[];
+      const add=(g,color,y,x=c.x,z=c.z)=>{layers.push(part(g,color,{x,y,z}));g.dispose();};
+      for(const z of [c.z-d/2,c.z+d/2])add(box(w+.72,1.46,.72),STONE.brickDark,3.73,c.x,z);
+      for(const x of [c.x-w/2,c.x+w/2])add(box(.72,1.46,d-.72),STONE.brickDark,3.73,x,c.z);
+      add(box(w+1,.34,d+1),STONE.sandDark,h+.2);
+      add(box(w+.80,.18,d+.80),STONE.sand,h+.46);
+      const g=new THREE.BoxGeometry(w+.60,.94,d+.60),p=g.attributes.position;
+      for(let i=0;i<p.count;i++)if(p.getY(i)>0)p.setXYZ(i,p.getX(i)*(w-1.6)/(w+.6),p.getY(i),p.getZ(i)*(d-2.4)/(d+.6));
+      g.computeVertexNormals();add(g,STONE.brick,h+1.02);
+      add(box(w-1.35,.20,d-2.15),STONE.sandDark,h+1.59);
+      roof=join(layers);
+    }
+    records.push({kind:'stone',roof:id,geometry:worldUV(roof)});
   }
   for(const {kind,parts}of bins.values()){
     records.push({kind,geometry:worldUV(join(parts),kind==='brick'?.56:1,kind==='brick'?.4:1)});
