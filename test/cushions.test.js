@@ -35,3 +35,20 @@ test('shared instanced geometry and material; one mesh per room; disposal',()=>{
  assert.ok(c.layout.slice(1).every(r=>r.points.length>=16));
  c.dispose();assert.equal(scene.children.length,0);assert.equal(disposed,2);
 });
+
+// New evidence: every physical cushion is reachable from the entrance, using the real shared pathfinder.
+test('each cushion has a valid path and faces the front of its room',async()=>{
+ const {setWorld}=await import('../shared/rules.js');
+ const {walkable,clearPath,findPath}=await import('../shared/room.js');
+ try{for(const courts of [0,1,4,7]){
+  const world=setWorld({courts});const layout=cushionLayout(world);
+  assert.equal(layout.reduce((n,r)=>n+r.points.length,0),144+20*courts);
+  for(const r of layout)for(const p of r.points){
+   assert.ok(walkable(p.x,p.z));const legs=findPath(world.spawn,p);assert.ok(legs);
+   let prev=world.spawn;for(const next of legs){assert.ok(clearPath(prev,next));prev=next;}
+   assert.ok(Math.hypot(prev.x-p.x,prev.z-p.z)<=.011);
+   const target=r.id==='hall'?{x:0,z:-70}:world.regions[r.id].lecture;
+   assert.ok(Math.sin(p.yaw)*(target.x-p.x)+Math.cos(p.yaw)*(target.z-p.z)>0);
+  }
+ }}finally{setWorld({});}
+});

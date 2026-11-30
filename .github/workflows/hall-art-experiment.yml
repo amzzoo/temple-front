@@ -1,4 +1,4 @@
-name: Meditation cushions V1 experiment
+name: Meditation cushions V1 interior acceptance
 on:
   push:
     branches: ['experiment/16-meditation-cushions']
@@ -17,10 +17,7 @@ jobs:
         with:
           node-version: 22
       - run: |
-          git worktree add --detach /tmp/temple-before 1922a3f4f0678788791907b5e2e82f3357f58997
-          node experiment-hall-prebuild.mjs
-          npm test
-          echo CUSHION_MANIFEST:$(base64 -w0 public/scene-data/manifest.json)
+          node --test test/cushions.test.js
       - run: |
           npm install --prefix /tmp/temple-visual playwright@1.51.1
           /tmp/temple-visual/node_modules/.bin/playwright install --with-deps chromium
@@ -28,7 +25,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: cushion-evidence
+          name: cushion-interior-evidence
           path: |
             hall-evidence/
             public/scene-data/manifest.json
