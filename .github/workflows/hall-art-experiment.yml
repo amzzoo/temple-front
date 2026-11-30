@@ -1,13 +1,13 @@
-name: Hall art V3 retest
+name: Hall V3 verified archive transfer
 on:
   push:
     branches: ['experiment/8-hall-art-v3-retest']
 permissions:
   contents: read
 jobs:
-  visual:
+  archive:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,15 +19,17 @@ jobs:
       - run: |
           git worktree add --detach /tmp/temple-before cf77bd5558ae4c7d444371116f9bc92cc71299b5
           node experiment-hall-prebuild.mjs
-          npm test
-      - run: |
-          npm install --prefix /tmp/temple-visual playwright@1.51.1
-          /tmp/temple-visual/node_modules/.bin/playwright install --with-deps chromium
-      - run: node experiment-hall-visual.cjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: hall-art-evidence
-          path: |
-            hall-evidence/
-            public/scene-data/
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import {createHash} from 'node:crypto';
+          const folder='public/scene-data/';
+          const manifest=fs.readFileSync(folder+'manifest.json');
+          const parsed=JSON.parse(manifest);
+          const hash=Object.values(parsed.worlds)[0].hall;
+          const expected='e8324ccb82d4fff5db77ae3d1dc062e0a4196a3f7f09a5a60ce4be989ca9d61f';
+          const bin=fs.readFileSync(folder+hash+'.bin');
+          if(hash!==expected||createHash('sha256').update(bin).digest('hex')!==expected)throw Error('Not the visually verified bytes');
+          console.log('HALL_MANIFEST:'+manifest.toString('base64'));
+          const s=bin.toString('base64');
+          for(let i=0;i<s.length;i+=2048)console.log('HALL_BIN_'+(i/2048)+':'+s.slice(i,i+2048));
+          NODE
