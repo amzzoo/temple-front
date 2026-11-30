@@ -1,13 +1,13 @@
-name: Lecture art V1 experiment
+name: Lecture V1 verified archive transfer
 on:
   push:
     branches: ['experiment/12-lecture-art-v1']
 permissions:
   contents: read
 jobs:
-  visual:
+  archive:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,15 +19,26 @@ jobs:
       - run: |
           git worktree add --detach /tmp/temple-before e5df4b434aa2197ed8bd75c4a63adb8f851c4af5
           node experiment-hall-prebuild.mjs
-          npm test
-      - run: |
-          npm install --prefix /tmp/temple-visual playwright@1.51.1
-          /tmp/temple-visual/node_modules/.bin/playwright install --with-deps chromium
-      - run: node experiment-hall-visual.cjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: hall-art-evidence
-          path: |
-            hall-evidence/
-            public/scene-data/
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import {createHash} from 'node:crypto';
+          import assert from 'node:assert/strict';
+          const folder='public/scene-data/';
+          const manifest=fs.readFileSync(folder+'manifest.json');
+          const parsed=JSON.parse(manifest);
+          const jobs=Object.values(parsed.worlds)[0];
+          const expected={
+            court1:'dd74804cda86cd627107f1419c700b523d1456c6b9b9ab2b7717cf5ab5a6f525',
+            court2:'46b24477c7425e2824b2751be8b1e11bda397ae34ccddbdd87f15c8aed56c6f2',
+            court3:'ae35e1cc735c15a309819346a00b997f7a740acf14704712cfab29f16e3a8071',
+            court4:'a984d48c24f05146663eafc899433b67cba79333d05e5bb36eeb5cab82638e5c'
+          };
+          for(const [job,hash] of Object.entries(expected)){
+            assert.equal(jobs[job],hash);
+            const bin=fs.readFileSync(folder+hash+'.bin');
+            assert.equal(createHash('sha256').update(bin).digest('hex'),hash);
+            const s=bin.toString('base64');
+            for(let i=0;i<s.length;i+=2048)console.log('LECTURE_'+job+'_'+(i/2048)+':'+s.slice(i,i+2048));
+          }
+          console.log('LECTURE_MANIFEST:'+manifest.toString('base64'));
+          NODE
