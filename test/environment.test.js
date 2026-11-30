@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from '../public/vendor/three.module.min.js';
 import { createEnvironment, environmentAt, formatHour, WEATHER_TYPES, mistAt, MIST_OFF, DISTANT_MIST } from '../public/scene3d/environment.js';
 import { normalizeEffects } from '../public/scene3d/effects-config.js';
-import { skyAt } from '../public/scene3d/sky.js';
+import { skyAt, mix } from '../public/scene3d/sky.js';
 import { createRain } from '../public/scene3d/weather.js';
 
 test('环境预览冻结展示时间，恢复实时后读取当前时钟，不改真实时钟', () => {
@@ -88,4 +88,25 @@ test('远处淡雾的档位（#74）：默认和原来一样；晴天、阴天�
   }
   assert.ok(MIST_OFF[1] > 2 * DISTANT_MIST[1], '关掉比调到最远还远');
   assert.deepEqual(normalizeEffects({ mist: { on: true, range: 9 } }).mist, { on: true, range: 2 });
+});
+
+
+test('夜间环境补光不改变原有天气昼夜色调与雨量曲线', () => {
+  const anchors = [[0,.55],[4.5,.6],[5.75,.9],[6.75,1.2],[9,1.6],[12.5,1.75],[16,1.55],[17.75,1.15],[18.75,.8],[20,.6],[24,.55]];
+  for(let j=0;j<1440;j++){
+    const h=j/60, i=anchors.findIndex(([t])=>t>h)-1;
+    const [t,a]=anchors[i], [u,b]=anchors[i+1];
+    const day=(a+(b-a)*(h-t)/(u-t)-.55)/1.2;
+    const k=skyAt(h);
+    assert.ok(Math.abs(k.weatherDay-day)<1e-12);
+    for(const w of ['rain','fog','overcast']){
+      const v=environmentAt(h,w), gray=mix(0x111926,w==='fog'?0xb4bec4:0x83929e,day);
+      for(const [actual,expected] of [[v.sky,mix(k.sky,gray,.8)],[v.fog,mix(k.fog,gray,.9)]]){
+        for(const shift of [0,8,16])assert.ok(Math.abs(((actual>>shift)&255)-((expected>>shift)&255))<=1);
+      }
+      assert.ok(Math.abs(v.rainOpacity-(w==='rain'?.15+day*.3:0))<1e-12);
+    }
+  }
+  assert.equal(skyAt(0).weatherDay,0);
+  assert.equal(skyAt(12.5).weatherDay,1);
 });

@@ -181,7 +181,7 @@ export function createPeople(scene, S, appearance={on:false,detail:1}, vatOption
   function frame(now, pnow, self, view) {
     const useLod=vat.ready&&(renderTest?.lod??lodOptions.on)&&view;
     const brightness=view?.brightness??1;
-    vat.begin(brightness);
+    vat.begin(brightness,view?.monkLight);
     let actors;
     if(renderTest){
       for(const key of Object.keys(drawn))drawn[key]=0;
@@ -194,7 +194,7 @@ export function createPeople(scene, S, appearance={on:false,detail:1}, vatOption
     if(useLod){
       const tiers=lod.update(actors,pnow,{nearLimit:Math.round(lodOptions.nearLimit)});
       if(tiers.far.length)impostors.load();
-      impostors.draw(tiers.far,view.camera.position,brightness);
+      impostors.draw(tiers.far,view.camera.position,brightness,view.monkLight);
       for(const {actor,coverage} of tiers.near){
         addActor(actor,impostors.ready?coverage:1);
       }

@@ -34,8 +34,8 @@ export const EFFECTS = [
   ['monkLod','fx_monkLod','nearLimit',0,200,1,60],
 ];
 export const defaults = (mobile=false) => Object.fromEntries(EFFECTS.map(([id,,param,,,,value]) => {
-  const on = !['sunShadows','lampShadows'].includes(id) && !(mobile && ['grass','leaves','normals','contact'].includes(id));
-  const initial=mobile&&id==='monkSmooth'?1:value;
+  const on = !['sunShadows','lampShadows'].includes(id) && !(mobile && ['grass','leaves','normals'].includes(id));
+  const initial=mobile&&id==='monkSmooth'?1:mobile&&id==='contact'?.20:value;
   return [id, param ? {on, [param]:initial} : {on}];
 }));
 export function normalizeEffects(raw,mobile=false){

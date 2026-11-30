@@ -47,7 +47,7 @@ export function environmentAt(hour, weather = 'clear') {
   const k = skyAt(hour);
   const [fogNear, fogFar] = DISTANT_MIST;
   if (validWeather(weather) === 'clear') return { ...k, fogNear, fogFar, rainOpacity: 0 };
-  const day = Math.max(0, Math.min(1, (k.hemi - 0.55) / 1.2));
+  const day = k.weatherDay; // 天气的昼夜色调与环境补光独立
   const foggy = weather === 'fog', rainy = weather === 'rain';
   const gray = mix(0x111926, foggy ? 0xb4bec4 : 0x83929e, day);
   return {
