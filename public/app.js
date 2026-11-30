@@ -120,8 +120,9 @@ if (Number.isInteger(BOOT_CFG.courts) && BOOT_CFG.courts !== WORLD.courts) setWo
 let renderTestCounts=[];
 if(RENDER_TEST){
   try{
-    const {createRenderTest,TEST_COUNTS}=await import('./scene3d/render-test.js');
-    sceneOpts.renderTest=createRenderTest(WORLD);
+    const {createRenderTest,TEST_COUNTS,testCrowdOptions}=await import('./scene3d/render-test.js');
+    const crowd=testCrowdOptions(qp); // ?render-test&crowd=N：模拟的远处人群（#333），只在这个浏览器
+    sceneOpts.renderTest=createRenderTest(WORLD,{crowd:crowd.n,crowdAct:crowd.act});
     renderTestCounts=TEST_COUNTS;
   }catch(error){console.error('[render test]',error);}
 }
