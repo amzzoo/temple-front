@@ -292,6 +292,51 @@ function makeProxy(world,job,material){
   return mesh;
 }
 
+// Decorative meditation places, not Room.seat capacity or reservations.
+export const CUSHION_RADIUS=.44;
+export function cushionLayout(world){
+  const result=[],obstacles=Object.values(world.blocks).map(poly=>({...center(poly),...extent(poly)}));
+  for(const [id,r] of Object.entries(world.regions??{})){
+    if(id!=='hall'&&!/^lecture\d+$/.test(id))continue;
+    const {w,d}=extent(r.poly),c=center(r.poly),{x,z,nx,nz}=r.door;
+    const tx=-nz,tz=nx,depth=Math.abs(nx)*w+Math.abs(nz)*d;
+    const half=(Math.abs(tx)*w+Math.abs(tz)*d)/2;
+    const hall=id==='hall',points=[],maxDepth=hall?depth-7.5:depth-3.1;
+    for(let row=0,dist=hall?3.2:1.6;dist<=maxDepth;row++,dist+=hall?2.4:2){
+      for(const side of [-1,1])for(let col=0,t=hall?3:2.7;t<=half-1.5;col++,t+=2){
+        const px=x-nx*dist+tx*side*t,pz=z-nz*dist+tz*side*t;
+        const margin=CUSHION_RADIUS+.30;
+        if(obstacles.some(b=>Math.abs(px-b.x)<b.w/2+margin&&Math.abs(pz-b.z)<b.d/2+margin))continue;
+        points.push({x:px,z:pz,yaw:Math.atan2(-nx,-nz),row,col,side});
+      }
+    }
+    if(points.length)result.push({id,c,w,d,points});
+  }
+  return result;
+}
+export function createCushions(scene,world){
+  const layout=cushionLayout(world),meshes=[];
+  const geo=new THREE.CylinderGeometry(.40,CUSHION_RADIUS,.065,12,1);
+  const material=new THREE.MeshLambertMaterial({color:0xffffff});
+  const shades=[0xa9854e,0xb3935c,0x987744,0xc0a16d].map(c=>new THREE.Color(c));
+  const matrix=new THREE.Matrix4();
+  for(const region of layout){
+    const mesh=new THREE.InstancedMesh(geo,material,region.points.length);
+    mesh.name='Meditation cushions '+region.id;
+    for(const [i,p] of region.points.entries()){
+      matrix.makeTranslation(p.x,.059,p.z);mesh.setMatrixAt(i,matrix);
+      mesh.setColorAt(i,shades[(p.row*3+p.col+(p.side>0?1:0))%shades.length]);
+    }
+    mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
+    mesh.computeBoundingSphere();mesh.receiveShadow=true;mesh.castShadow=false;
+    scene.add(mesh);meshes.push(mesh);
+  }
+  return {layout,meshes,dispose(){
+    for(const mesh of meshes){scene.remove(mesh);mesh.dispose();}
+    geo.dispose();material.dispose();
+  }};
+}
+
 export function buildTemple(scene,options=null,surfaces=null,progressive=false) {
   style=options;
   fitModels(WORLD);
@@ -371,6 +416,7 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
     const proxy=job&&proxies.get(job.id);
     if(proxy){scene.remove(proxy);proxy.geometry.dispose();proxies.delete(job.id);}
   }
+  const cushions=options?createCushions(scene,WORLD):null;
   const jobs=geometryJobs(WORLD);
   for(const job of jobs){
     if(!progressive||job.id==='entrance'){
@@ -381,7 +427,7 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
     }
   }
   return {
-    objects,glow,setFoliage,prepare,commit,
+    objects,glow,setFoliage,prepare,commit,cushions,
     jobs:progressive?jobs.filter(job=>job.id!=='entrance'):[],
     update(nextViewer){
       viewer=nextViewer;
@@ -394,6 +440,7 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
       for(const mesh of meshes)if(mesh.geometry!==glowGeo)varyGeometry(mesh.geometry,variation);
     },
     dispose(){
+      cushions?.dispose();
       setFoliage(null);
       if(leafFallback){scene.remove(leafFallback);leafFallback.geometry.dispose();leafFallback.material.dispose();}
       for(const mesh of proxies.values()){scene.remove(mesh);mesh.geometry.dispose();}
