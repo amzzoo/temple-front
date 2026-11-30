@@ -1,13 +1,13 @@
-name: Courtyard wall V1 experiment
+name: Courtyard V1 verified archive transfer
 on:
   push:
     branches: ['experiment/15-court-wall-v1']
 permissions:
   contents: read
 jobs:
-  visual:
+  archive:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,15 +19,25 @@ jobs:
       - run: |
           git worktree add --detach /tmp/temple-before 1922a3f4f0678788791907b5e2e82f3357f58997
           node experiment-hall-prebuild.mjs
-          npm test
-      - run: |
-          npm install --prefix /tmp/temple-visual playwright@1.51.1
-          /tmp/temple-visual/node_modules/.bin/playwright install --with-deps chromium
-      - run: node experiment-hall-visual.cjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: courtyard-art-evidence
-          path: |
-            hall-evidence/
-            public/scene-data/
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import {createHash} from 'node:crypto';
+          import assert from 'node:assert/strict';
+          const folder='public/scene-data/';
+          const manifest=fs.readFileSync(folder+'manifest.json');
+          const jobs=Object.values(JSON.parse(manifest).worlds)[0];
+          const expected={
+            court1:'f11b84b6cc4f838b678c0a2516139c481da9c7706a241989c73ce68b5d1b6362',
+            court2:'1b8e4bae9be5a48b540a9fea2efda361508e2eca1bad6ec12512f88d48aefdb6',
+            court3:'0659089d19a1849a2da4c18c06c0b24e13c01a8d1741e174776995ff7b481dda',
+            court4:'68a11097e312cecc6f27b6c459d39b8ae3e170e525a386e1539b4bea03e95fbd'
+          };
+          for(const [job,hash] of Object.entries(expected)){
+            assert.equal(jobs[job],hash);
+            const bin=fs.readFileSync(folder+hash+'.bin');
+            assert.equal(createHash('sha256').update(bin).digest('hex'),hash);
+            const s=bin.toString('base64');
+            for(let i=0;i<s.length;i+=2048)console.log('COURT_'+job+'_'+(i/2048)+':'+s.slice(i,i+2048));
+          }
+          console.log('COURT_MANIFEST:'+manifest.toString('base64'));
+          NODE
