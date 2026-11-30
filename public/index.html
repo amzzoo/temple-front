@@ -46,6 +46,9 @@ canvas#scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-a
 #online{font-size:12.5px;color:var(--ink2);letter-spacing:.08em;text-shadow:0 1px 6px rgba(0,0,0,.5)}
 .ic{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--panel);display:grid;place-items:center;font-size:13px;color:var(--ink2);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .ic:hover{color:var(--ink)}
+.ic.pill{width:auto;padding:0 12px 0 10px;border-radius:17px;grid-auto-flow:column;gap:6px;text-decoration:none;white-space:nowrap;letter-spacing:.06em}
+.ic:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+@media (max-width:480px){.ic.pill{width:34px;padding:0;border-radius:50%}.ic.pill span{display:none}} /* 手机：字放不下，只留图标（读屏名字照旧），不挤掉语言、时辰、声音 */
 #banner{position:fixed;left:0;right:0;top:calc(74px + var(--safe-t));display:none;justify-content:center;pointer-events:none;z-index:2}#banner.on{display:flex}#banner>span{pointer-events:auto;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 24px);padding:8px 16px;border-radius:12px;background:rgba(12,16,20,.78);border:1px solid var(--line);font-size:13.5px;color:var(--ink);letter-spacing:.04em;text-align:center;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}#banner.demo>span{border-color:rgba(232,184,106,.55);color:var(--gold)}#banner button{color:var(--gold);border:1px solid rgba(232,184,106,.45);border-radius:10px;padding:3px 12px;font-size:13px}
 body.off #bar button{opacity:.45}
 #bar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + var(--safe-b));display:flex;gap:4px;padding:6px;border-radius:22px;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);transition:opacity 1.6s,transform 1.6s;max-width:calc(100vw - 16px)}
@@ -159,6 +162,8 @@ html.ls #intro .t{font-size:36px;letter-spacing:.06em;margin-right:0}html.ls #en
 <header id="top">
   <div class="brand"><span class="name" data-i18n="name">静山寺</span><span class="sub"><span id="shichen"></span><span id="online"></span><span id="detailNotice" hidden></span></span></div>
   <div class="right">
+    <!-- 论坛（amzzoo/temple#313）：寺外的独立论坛，普通链接、新分页打开；不预载、不嵌入、不追踪，点了才连过去。寺里照旧不聊天 -->
+    <a class="ic pill" id="lnkForum" href="https://jingshan.discourse.group/" target="_blank" rel="noopener noreferrer" data-i18n-title="forum_tip"><svg viewBox="0 0 24 24"><path d="M4.5 6.5h11v7.5h-6l-3.5 3v-3h-1.5z"/><path d="M15.5 9.5h4v7.5h-1.5v3l-3.5-3h-4.5v-3"/></svg><span data-i18n="forum">论坛</span></a>
     <button class="ic" id="btnLang" data-i18n-title="lang_btn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.3 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.3-3.8-8.5s1.2-6.1 3.8-8.5z"/></svg></button>
     <button class="ic" id="btnTime" aria-controls="timePanel" aria-expanded="false" aria-pressed="false" data-i18n-title="time_btn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2"/></svg></button>
     <button class="ic" id="btnSound" aria-pressed="true"></button>
