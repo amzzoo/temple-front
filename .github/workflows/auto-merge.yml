@@ -1,0 +1,50 @@
+name: Frontend auto merge
+
+on:
+  schedule:
+    - cron: '3,13,23,33,43,53 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+  issues: read
+
+concurrency:
+  group: frontend-auto-merge
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    if: github.repository == 'amzzoo/temple-front' && github.ref == 'refs/heads/main' && vars.FRONT_AUTO_MERGE_ENABLED != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          persist-credentials: false
+      - run: node scripts/auto-merge.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FRONT_AUTO_MERGE_ENABLED: 'false'
+  merge:
+    # Enable only after strict main protection and private test/deploy isolation are verified.
+    if: github.repository == 'amzzoo/temple-front' && github.ref == 'refs/heads/main' && vars.FRONT_AUTO_MERGE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: read
+      issues: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          persist-credentials: false
+      - run: node scripts/auto-merge.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FRONT_AUTO_MERGE_ENABLED: 'true'
