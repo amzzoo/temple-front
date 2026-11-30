@@ -1,6 +1,7 @@
 // 完整寺院的人物渲染测试。数据只交给渲染器，始终独立于 Room 和 S.people。
-import {walkable,clearPath} from '../shared/room.js';
+import {walkable,clearPath,regionAt} from '../shared/room.js';
 import {WALK_SPEED} from '../shared/rules.js';
+import {cellOf} from '../shared/crowd.js';
 import {bounds,seeded} from './effects-config.js';
 import {CLIPS,vatClip} from './monk-vat.js';
 
@@ -39,6 +40,38 @@ export function createTestActors(world,count) {
   });
 }
 
+// 远处人群（amzzoo/temple#333 第 1 步，审计 R2）：真实连线时殿外名单外的人只走 crowd.js，原来的模拟人物全部交给 VAT + 图集、量不到这条路。
+// ?render-test&crowd=N（&crowdAct=礼拜的百分比，默认 25）：只在这个浏览器里把 N 个假人照服务器同样的格子格式（shared/crowd.js：
+// Map("cx,cz" -> [cx, cz, 人数, 其中礼拜 / 鞠躬的人数])）放进人群，不进 Room、不进 S.people、不连线，横幅照样是整行的模拟测试。
+export const TEST_CROWD_MAX=100000;
+export function testCrowdOptions(params) {
+  const n=Math.floor(Number(params.get('crowd'))),act=params.has('crowdAct')?Number(params.get('crowdAct')):25;
+  return {n:Number.isFinite(n)&&n>0?Math.min(n,TEST_CROWD_MAX):0,act:Number.isFinite(act)?Math.min(100,Math.max(0,act))/100:.25};
+}
+export function createTestCrowd(world,n,{act=.25,s=2}={}) {
+  const cells=new Map();
+  let placed=0;
+  if(n>0){
+    const random=seeded(TEST_SEED+1),site=bounds(world.walk),areas=[world.zones?.assembly??site,site];
+    const outdoor=(area)=>{ // 殿、讲堂里的人不在格子里（和服务器的 crowdCells 一样）
+      for(let i=0;i<64;i++){
+        const x=area.x0+random()*(area.x1-area.x0),z=area.z0+random()*(area.z1-area.z0);
+        if(walkable(x,z)&&!regionAt(x,z))return {x,z};
+      }
+      return null;
+    };
+    for(let i=0;i<n;i++){
+      const p=outdoor(areas[i%areas.length])??outdoor(site);
+      if(!p)continue;
+      const [cx,cz]=cellOf(p.x,p.z,s),k=cx+','+cz;
+      let c=cells.get(k);if(!c)cells.set(k,c=[cx,cz,0,0]);
+      c[2]++;if(random()<act)c[3]++;
+      placed++;
+    }
+  }
+  return {s,v:1,n:placed,cells};
+}
+
 export function sampleTestActor(actor,elapsed) {
   const {start,end,phase,legMs,action}=actor;
   actor.heading=actor.yaw;
@@ -53,8 +86,9 @@ export function sampleTestActor(actor,elapsed) {
   return actor;
 }
 
-export function createRenderTest(world) {
+export function createRenderTest(world,{crowd:crowdN=0,crowdAct=.25}={}) {
   const plaza=world.zones?.assembly;
+  let crowd=createTestCrowd(world,crowdN,{act:crowdAct});
   const presets={
     entrance:{x:world.spawn.x,z:world.spawn.z,yaw:0,pitch:.46,dist:12},
     plaza:{x:plaza?(plaza.x0+plaza.x1)/2:world.spawn.x,z:plaza?(plaza.z0+plaza.z1)/2:world.spawn.z-30,yaw:0,pitch:.57,dist:18},
@@ -64,6 +98,7 @@ export function createRenderTest(world) {
     get count(){return count;},
     get lod(){return lod;},
     get view(){return view;},
+    get crowd(){return crowd.n?crowd:null;}, // 模拟的人群格子（没有就 null）：crowd.js 在测试时只画这一份
     setCount(next){
       if(next===count)return;
       actors=createTestActors(world,next);
@@ -81,6 +116,6 @@ export function createRenderTest(world) {
       for(const actor of actors)sampleTestActor(actor,now-started);
       return actors;
     },
-    clear(){count=0;actors=[];started=null;},
+    clear(){count=0;actors=[];started=null;crowd=createTestCrowd(world,0);},
   };
 }

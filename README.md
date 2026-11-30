@@ -10,7 +10,7 @@ Node.js 22 或更新版本：
 npm start
 ```
 
-打开 http://127.0.0.1:4173/?demo ，点击入寺。`?render-test&enter` 用于人物渲染测试；`?demo&hour=12.5&weather=clear` 用于光照天气预览。没有 `?demo` 时不模拟真实连接。本地预览只绑定 loopback，按生产 URL 映射 `public/` 和 `shared/`。
+打开 http://127.0.0.1:4173/?demo ，点击入寺。`?render-test&enter` 用于人物渲染测试（加 `&crowd=3000` 在本浏览器模拟殿外的远处聚合人群，`&crowdAct=0`–`100` 是礼拜的百分比，默认 25）；`?demo&hour=12.5&weather=clear` 用于光照天气预览。没有 `?demo` 时不模拟真实连接。本地预览只绑定 loopback，按生产 URL 映射 `public/` 和 `shared/`。
 
 `npm test` 运行前端测试；`npm run audit` 校验公开路径、文件类型、模块引用和建筑资源哈希。GitHub PR/main CI 运行两者。
 

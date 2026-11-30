@@ -2,13 +2,15 @@
 // - 人数照服务器的格子（S.crowd），减掉已经一个一个画出来的人（S.people 和自己），不会多画；位置是格子里固定的大概位置。
 // - 在礼拜、鞠躬的那几个慢慢前倾，远处看得出大家一起礼拜。
 // - 诚实原则 2：看不到大家时（连接中、断线）不画；在殿、讲堂里看不到外面，也不画。前台开关（画面效果"远处人群"）。
+// - 渲染测试（?render-test&crowd=N，amzzoo/temple#333 第 1 步）：只画 renderTest.crowd 那一份模拟的格子（整行模拟横幅），
+//   不读 S.crowd、不减 S.people（模拟的格子里没有他们）；真实连线时 renderTest 是 undefined，照旧。
 // 这个文件只依赖 shared/ 和 vendor/。
 import * as THREE from '../vendor/three.module.min.js';
 import { posAt, regionAt, walkable } from '../shared/room.js';
 import { crowdLeft, crowdSpot, crowdBudget, cellOf } from '../shared/crowd.js';
 import { monkGeometry } from './people.js';
 
-export function createCrowd(scene, S, relief = () => ({ key: '', at: () => 0 })) {
+export function createCrowd(scene, S, relief = () => ({ key: '', at: () => 0 }), renderTest) {
   const geo = monkGeometry(false, 0), mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true, opacity: 0.82 });
   let cap = 0, mesh = null;
   const grow = (n) => {
@@ -51,32 +53,38 @@ export function createCrowd(scene, S, relief = () => ({ key: '', at: () => 0 }))
       }
     }
     mesh.count = k; drawnCount = k;
-    mesh.instanceMatrix.needsUpdate = true;
+    upload();
   }
+  // 渲染测试的读数（不改画法）：这一帧有没有把 instanceMatrix 标成要上传。没设 updateRanges，three.js 传的是整个缓冲（含没用到的容量）
+  let uploaded = false;
+  const upload = () => { mesh.instanceMatrix.needsUpdate = true; uploaded = true; };
   return {
     get count() { return drawnCount; },
+    get uploadBytes() { return uploaded ? mesh.instanceMatrix.array.byteLength : 0; }, // 最近一次 update 标了要上传的字节数
     update(now, pnow, on) {
-      const live = S.status === 'live' || S.status === 'watch';
+      uploaded = false;
+      const test = renderTest?.crowd ?? null, src = test || (renderTest ? null : S.crowd);
+      const live = renderTest ? S.status === 'demo' : S.status === 'live' || S.status === 'watch';
       const me = S.people.get(S.me), mc = me ? posAt(me, now) : null;
-      const cells = S.crowd?.cells;
+      const cells = src?.cells;
       if (!on || !live || !cells?.size || (mc && regionAt(mc.x, mc.z))) { mesh.count = 0; drawnCount = 0; sig = null; return; }
-      const s = S.crowd.s || 2, drawn = [];
+      const s = src.s || 2, drawn = [];
       let dk = '';
-      for (const p of S.people.values()) {
+      if (!test) for (const p of S.people.values()) {
         if (p.leaving) continue;
         const q = posAt(p, now); if (regionAt(q.x, q.z)) continue; // 殿、讲堂里的人不在格子里
         drawn.push(q); const [cx, cz] = cellOf(q.x, q.z, s); dk += cx + ',' + cz + ';';
       }
-      const budget = crowdBudget(S.count, S.rc, drawn.length); // 不超过此刻的真实人数（#158）
-      const next = `${S.crowd.v | 0}|${s}|${budget}|${relief().key}|${dk}`; // 地势起伏改了也重排（#73）
-      if (crowdObj !== S.crowd || sig !== next) { crowdObj = S.crowd; sig = next; layout(crowdLeft(cells, drawn, s, budget), s); }
+      const budget = test ? test.n : crowdBudget(S.count, S.rc, drawn.length); // 不超过此刻的真实人数（#158）；测试时就是模拟的人数
+      const next = `${src.v | 0}|${s}|${budget}|${relief().key}|${dk}`; // 地势起伏改了也重排（#73）
+      if (crowdObj !== src || sig !== next) { crowdObj = src; sig = next; layout(crowdLeft(cells, drawn, s, budget), s); }
       if (!actingIdx.length) return;
       for (const [k, q, ph] of actingIdx) {
         const tilt = 0.55 * (0.5 - 0.5 * Math.cos(pnow / 700 + ph)); // 礼拜、鞠躬：慢慢前倾
         eul.set(tilt, q.yaw, 0); rot.setFromEuler(eul); pos.set(q.x, ground(q.x, q.z), q.z);
         mesh.setMatrixAt(k, m4.compose(pos, rot, one));
       }
-      mesh.instanceMatrix.needsUpdate = true;
+      upload(); // 有人在礼拜、鞠躬就每帧整块上传（审计 R1 / #333 补正；第 3 步图集改成共享时间 + 相位，这一步只量不改）
     },
   };
 }
