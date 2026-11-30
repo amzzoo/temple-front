@@ -1,0 +1,28 @@
+name: Weather visual comparison
+on:
+  push:
+    branches: ['test/6-weather-visual']
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          npm install --prefix /tmp/temple-visual playwright@1.51.1 pngjs@7.0.0
+          /tmp/temple-visual/node_modules/.bin/playwright install --with-deps chromium
+          git worktree add --detach /tmp/temple-before 77420bb22b78b1affd771e12262beaa8c6d0991c
+      - run: node scripts/weather-visual-review.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: weather-comparison
+          path: weather-evidence/
