@@ -33,7 +33,7 @@ export function reviewsOK(reviews) {
 }
 export function allowedPath(path) {
   return /^public\/(?:[a-z0-9-]+\.(?:js|html|css)|scene3d\/[a-z0-9-]+\.js)$/.test(path) &&
-    !/^public\/(?:conn|watch|httpwatch|reload-mark)\.js$/.test(path);
+    !/^public\/(?:app|conn|watch|httpwatch|reload-mark)\.js$/.test(path);
 }
 export function diffOK(base, head, changedFiles) {
   if (base.truncated !== false || head.truncated !== false || !Array.isArray(base.tree) || !Array.isArray(head.tree)) return false;
@@ -54,6 +54,18 @@ export function ciOK(runs, p) {
     r.event==='pull_request' && r.name==='Frontend CI');
   matching.sort((a,b)=>b.id-a.id);
   return matching[0]?.status==='completed' && matching[0]?.conclusion==='success';
+}
+// GitHub's active branch rules endpoint is readable with Metadata: read.
+// Require strict CI from GitHub Actions itself, and PR-only updates.
+// Maintainer must configure an active ruleset with no bypass actors.
+export function protectionOK(rules) {
+  if (!Array.isArray(rules)) return false;
+  return rules.some(r=>r?.type==='pull_request') &&
+    rules.some(r=>r?.type==='required_status_checks' &&
+      r.parameters?.strict_required_status_checks_policy===true &&
+      Array.isArray(r.parameters.required_status_checks) &&
+      r.parameters.required_status_checks.some(c=>c?.context==='Frontend checks' &&
+        c.integration_id===15368));
 }
 async function main() {
   if (process.env.GITHUB_REPOSITORY!==REPO || process.env.GITHUB_REF!=='refs/heads/main') throw Error('Only trusted main');
@@ -100,13 +112,16 @@ async function main() {
     ]);
     if(!reviewOK(comments,h)||!reviewsOK(reviews)){skip('waiting/manual: Codex or review');continue;}
     if(!Array.isArray(runs.workflow_runs)||!ciOK(runs.workflow_runs,p)){skip('waiting: Frontend CI');continue;}
-    if(!enabled){skip('DRY RUN: all PR checks passed; no merge');continue;}
-    if(branch.protected!==true){skip('BLOCKED: main protection not enabled');continue;}
+    const rules=await all('rules/branches/main');
+    const protectedMain=branch.protected===true && protectionOK(rules);
+    if(!enabled){skip(protectedMain?'DRY RUN: all checks passed; no merge':'DRY RUN: PR checks passed; strict main rules missing; no merge');continue;}
+    if(!protectedMain){skip('BLOCKED: active strict PR/CI rules missing');continue;}
     // Recheck identity, heads, protection and reviews immediately before merge.
-    const [now,m,c2,r2]=await Promise.all([api('pulls/'+n),api('branches/main'),all('issues/'+n+'/comments'),all('pulls/'+n+'/reviews')]);
+    const [now,m,c2,r2,activeRules,latestRuns]=await Promise.all([api('pulls/'+n),api('branches/main'),all('issues/'+n+'/comments'),all('pulls/'+n+'/reviews'),all('rules/branches/main'),api('actions/workflows/ci.yml/runs?event=pull_request&head_sha='+h+'&per_page=100')]);
     if(!trustedPR(now)||now.head.sha!==h||now.base.sha!==base||m.commit.sha!==base||
       m.protected!==true||now.mergeable!==true||now.mergeable_state!=='clean'||
-      !reviewOK(c2,h)||!reviewsOK(r2)){skip('changed or blocked: stop');continue;}
+      !reviewOK(c2,h)||!reviewsOK(r2)||!protectionOK(activeRules)||
+      !Array.isArray(latestRuns.workflow_runs)||!ciOK(latestRuns.workflow_runs,now)){skip('changed or blocked: stop');continue;}
     const result=await api('pulls/'+n+'/merge','PUT',{sha:h,merge_method:'merge'});
     if(result.merged!==true)throw Error('Merge rejected #'+n);
     console.log('#'+n+': merged '+result.sha);
