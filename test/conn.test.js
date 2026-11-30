@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import './_browser-paths.js'; // conn.js 用 './shared/wire.js'（浏览器的网址），这里对应到 shared/
 const { createConn } = await import('../public/conn.js');
 
-function harness({ bye } = {}) {
+function harness({ bye, ...opts } = {}) {
   let now = 0, nextId = 1;
   const timers = new Map(); // id -> { at, f }
   const t = {
@@ -39,6 +39,7 @@ function harness({ bye } = {}) {
     isStopped: () => stopped,
     timers: t,
     random: () => 0.5,
+    ...opts,
   });
   const msg = (s, m) => s.onmessage({ data: JSON.stringify(m) });
   return { conn, socks, log, advance, msg, setLive: (v) => { live = v; }, opens: () => log.filter((x) => x.startsWith('open@')) };
@@ -54,6 +55,7 @@ test('#46：旧连线晚到的关闭，不会取消新连线的"15 秒没快照�
   const B = h.socks[1];
   assert.ok(B, '重连了');
   A.onclose(); // A 的关闭这时才到
+  B.readyState = 1; B.onopen(); // 快照计时从打开才开始（#332）
   h.advance(15000);
   assert.equal(B.closed, 1, 'B 15 秒内没收到快照，照样被关掉重来');
   assert.equal(A.closed, 0);
@@ -130,4 +132,72 @@ test('#212 入寺的快照：本地的静坐和服务器记的不一样，照本
   assert.equal(sitResync(false, false), null);
   assert.equal(sitResync(false, undefined), null, '快照里找不到自己（不该发生）：当成没在静坐');
   assert.equal(sitResync(true, undefined), true);
+});
+
+test('amzzoo/temple#332：握手慢、12 秒才打开，不会被 15 秒的快照计时关掉；打开后照样 15 秒没快照才重来', () => {
+  const h = harness();
+  h.conn.connect();
+  const A = h.socks[0];
+  h.advance(12000);
+  assert.equal(A.closed, 0, '还在握手，没有关掉');
+  A.readyState = 1; A.onopen();
+  assert.deepEqual(A.sent, ['hello'], '打开了才送 hello');
+  h.advance(14999);
+  assert.equal(A.closed, 0, '打开后 15 秒内不关（原来第 15 秒、打开后 3 秒就关了）');
+  assert.equal(h.opens().length, 1, '没有多余的重连');
+  h.msg(A, { t: 'snapshot' }); h.setLive(true); h.conn.live();
+  h.advance(60000);
+  assert.equal(A.closed, 0, '收到快照就一直留着');
+  assert.equal(h.opens().length, 1);
+});
+
+test('amzzoo/temple#332：打开了但一直没快照：打开后 15 秒关掉，关闭后照退避重连一次', () => {
+  const h = harness();
+  h.conn.connect();
+  const A = h.socks[0];
+  h.advance(5000); A.readyState = 1; A.onopen();
+  h.advance(14999); assert.equal(A.closed, 0);
+  h.advance(1); assert.equal(A.closed, 1, '打开后第 15 秒关掉');
+  assert.equal(h.opens().length, 1, '等关闭事件才重连');
+  A.onclose();
+  h.advance(1000);
+  assert.equal(h.opens().length, 2, '退避 1 秒后重连一次');
+});
+
+test('amzzoo/temple#332：永远打不开的连线：到连线上限就关掉、照退避重试，没有重连风暴', () => {
+  const h = harness();
+  h.conn.connect();
+  const A = h.socks[0];
+  h.advance(19999);
+  assert.equal(A.closed, 0, '上限（20 秒）内照样等');
+  h.advance(1);
+  assert.equal(A.closed, 1, '到上限关掉');
+  assert.ok(h.log.includes('ui:offline'), '如实显示断线');
+  assert.equal(h.opens().length, 1, '退避时间还没到');
+  A.onclose();                  // 放掉的那条晚到的关闭：不再另外重连
+  A.readyState = 1; A.onopen(); // 晚到的打开也不理
+  assert.deepEqual(A.sent, [], '放掉的连线不送 hello');
+  h.advance(999); assert.equal(h.opens().length, 1);
+  h.advance(1); assert.equal(h.opens().length, 2, '第一次退避 1 秒');
+  // 一直打不开：每条等满上限再照退避重来（1、2、4 秒……），不会连珠炮
+  const B = h.socks[1];
+  h.advance(20000); assert.equal(B.closed, 1);
+  h.advance(1999); assert.equal(h.opens().length, 2);
+  h.advance(1); assert.equal(h.opens().length, 3, '第二次退避 2 秒');
+  h.advance(20000 + 3999); assert.equal(h.opens().length, 3);
+  h.advance(1); assert.equal(h.opens().length, 4, '第三次退避 4 秒');
+  assert.equal(h.log.filter((x) => x === 'ui:reconnecting').length, 3);
+});
+
+test('amzzoo/temple#332：connectMs / snapMs 可以从外面传；打开后连线上限不再起作用', () => {
+  const h = harness({ connectMs: 3000, snapMs: 5000 });
+  h.conn.connect();
+  const A = h.socks[0];
+  h.advance(2999); A.readyState = 1; A.onopen();
+  h.advance(4999); assert.equal(A.closed, 0, '打开后连线上限的计时已经清掉');
+  h.advance(1); assert.equal(A.closed, 1, '打开后 snapMs 关掉');
+  A.onclose(); h.advance(1000);
+  const B = h.socks[1];
+  h.advance(2999); assert.equal(B.closed, 0);
+  h.advance(1); assert.equal(B.closed, 1, 'connectMs 到了还没打开就关掉');
 });
