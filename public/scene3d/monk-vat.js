@@ -7,6 +7,15 @@
 import * as THREE from '../vendor/three.module.min.js';
 import {MONK_FRAMES,patchMonkFade} from './monk-lod.js';
 
+export function monkSceneLight(palette, direction, weather='clear'){
+ const g=Math.max(0,Math.min(1,palette.glow));
+ const weatherScale=({clear:1,overcast:.94,rain:.88,fog:.92})[weather]??1;
+ const c=palette.hemiSky;
+ const tint=[(c>>16)&255,(c>>8)&255,c&255].map(v=>.82+.18*v/255);
+ const n=Math.hypot(direction.x,direction.y,direction.z)||1;
+ return {brightness:(.82-.27*g-.0825*g*g)*weatherScale,tint,direction:[direction.x/n,direction.y/n,direction.z/n],strength:.18*(1-.5*g)*weatherScale};
+}
+export const MONK_TONE_GLSL="uniform vec3 monkTintColor;\nvec3 monkTone(vec3 c) { return mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,.86) * monkTintColor; }\n";
 const clips=MONK_FRAMES.vat.clips;
 export const VAT = Object.freeze({ width: 1024, rows: 3*clips.reduce((n,c)=>n+c.frames,0), verts: 1189, tris: 1818, scale: 1.3 });
 // [起始帧, 帧数, 一圈多少毫秒]
@@ -65,15 +74,15 @@ export function patchVertex(src) {
 export function patchFragment(src, softLight=false) {
   const faded=patchMonkFade(src,true);
   if(!softLight)return faded;
-  return faded.replace('void main() {','uniform float monkBrightness;\nvarying float vMonkTint;\nvoid main() {')
+  return faded.replace('void main() {',MONK_TONE_GLSL+'uniform float monkBrightness;\nuniform vec3 monkLightDirection;\nuniform float monkLightStrength;\nvarying float vMonkTint;\nvoid main() {')
     .replace('vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;',
-      'float softLight = .90 + .10 * max(inverseTransformDirection(normal,viewMatrix).y,0.);\n vec3 outgoingLight = diffuseColor.rgb * (softLight * vMonkTint * monkBrightness);');
+      'vec3 worldN = inverseTransformDirection(normal,viewMatrix);\n float softLight = .90 + .10 * max(worldN.y,0.) + monkLightStrength * (max(dot(worldN,monkLightDirection),0.)-.35);\n vec3 outgoingLight = monkTone(diffuseColor.rgb) * (softLight * vMonkTint * monkBrightness);');
 }
 
 export function createMonkVat(scene, { fetchBytes = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(`${u} ${r.status}`); return r.arrayBuffer(); }), loadImage = (u) => new THREE.TextureLoader().loadAsync(u), onState = () => {}, onDraw } = {}) {
   let state = 'idle', mesh = null, cap = 0, n = 0, geo = null, mat = null, depth = null, vatTex = null, colorTex = null, enabled = true;
-  const uniforms = { vatTex: { value: null }, vatScale: { value: VAT.scale }, monkBrightness:{value:1} };
-  const patch = (m) => { m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, uniforms); sh.vertexShader = patchVertex(sh.vertexShader); sh.fragmentShader = patchFragment(sh.fragmentShader,m.isMeshLambertMaterial); }; m.customProgramCacheKey = () => 'monk-vat-lod'; return m; };
+  const uniforms = { vatTex: { value: null }, vatScale: { value: VAT.scale }, monkBrightness:{value:1}, monkTintColor:{value:new THREE.Vector3(1,1,1)}, monkLightDirection:{value:new THREE.Vector3(0,1,0)}, monkLightStrength:{value:0} };
+  const patch = (m) => { m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, uniforms); sh.vertexShader = patchVertex(sh.vertexShader); sh.fragmentShader = patchFragment(sh.fragmentShader,m.isMeshLambertMaterial); }; m.customProgramCacheKey = () => 'monk-vat-lod-env2'; return m; };
   let anim = null, fade = null;
   function grow(k) {
     if (k <= cap) return;
@@ -116,7 +125,7 @@ export function createMonkVat(scene, { fetchBytes = (u) => fetch(u).then((r) => 
     get count() { return n; },
     // on：前台设定（monkModel）。第一次打开才下载
     configure(on) { enabled = on; if (on) load(); if (mesh) mesh.visible = this.ready; },
-    begin(brightness=1) { n = 0; uniforms.monkBrightness.value=brightness; },
+    begin(brightness=1,light) { n = 0; uniforms.monkBrightness.value=brightness; uniforms.monkTintColor.value.fromArray(light?.tint??[1,1,1]); uniforms.monkLightDirection.value.fromArray(light?.direction??[0,1,0]); uniforms.monkLightStrength.value=light?.strength??0; },
     // matrix：替身的 matrixWorld；clip：vatClip 的结果；f：不透明度 0..1
     add(matrix, clip, f, coverage=1, tint=1) {
       if (!this.ready || f <= 0.01 || coverage<=0) return;

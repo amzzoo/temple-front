@@ -6,8 +6,8 @@
 // sky 天空 / fog 远处的雾 / hemiSky、hemiGround 天光和地面反光的颜色 / hemi 天光强度
 // sun 太阳（晚上是月亮）的颜色 / sunI 强度 / glow 灯笼亮度（0–1）/ stars 星星（0–1）
 export const KEYS = [
-  [0,    { sky: 0x0d1424, fog: 0x0d1424, hemiSky: 0x5a6a8c, hemiGround: 0x1c1a20, hemi: 0.55, sun: 0x9fb2d6, sunI: 0.35, glow: 1, stars: 1 }],
-  [4.5,  { sky: 0x141c30, fog: 0x141c30, hemiSky: 0x5d6c8f, hemiGround: 0x1e1c22, hemi: 0.6, sun: 0x9fb2d6, sunI: 0.35, glow: 1, stars: 0.9 }],
+  [0,    { sky: 0x0d1424, fog: 0x0d1424, hemiSky: 0x5a6a8c, hemiGround: 0x1c1a20, hemi: 0.85, sun: 0x9fb2d6, sunI: 0.40, glow: 1, stars: 1 }],
+  [4.5,  { sky: 0x141c30, fog: 0x141c30, hemiSky: 0x5d6c8f, hemiGround: 0x1e1c22, hemi: 0.9, sun: 0x9fb2d6, sunI: 0.40, glow: 1, stars: 0.9 }],
   [5.75, { sky: 0x5e5f7d, fog: 0x6a6478, hemiSky: 0x9a90a8, hemiGround: 0x3a302c, hemi: 0.9, sun: 0xf0a878, sunI: 0.5, glow: 0.7, stars: 0.2 }],
   [6.75, { sky: 0xd99a78, fog: 0xd9a888, hemiSky: 0xf3c9a8, hemiGround: 0x5a4636, hemi: 1.2, sun: 0xffb27a, sunI: 1.0, glow: 0.2, stars: 0 }],
   [9,    { sky: 0xa9c2d8, fog: 0xb4c6d4, hemiSky: 0xeef2f6, hemiGround: 0x5b5346, hemi: 1.6, sun: 0xfff1dc, sunI: 1.4, glow: 0, stars: 0 }],
@@ -15,7 +15,7 @@ export const KEYS = [
   [16,   { sky: 0xa8b8c6, fog: 0xb6c0c6, hemiSky: 0xf2ece2, hemiGround: 0x5b5244, hemi: 1.55, sun: 0xffe6c4, sunI: 1.35, glow: 0, stars: 0 }],
   [17.75,{ sky: 0xd89068, fog: 0xd4987a, hemiSky: 0xf0bfa0, hemiGround: 0x584232, hemi: 1.15, sun: 0xff9c60, sunI: 1.0, glow: 0.3, stars: 0 }],
   [18.75,{ sky: 0x4e4a6a, fog: 0x5a5068, hemiSky: 0x8a80a0, hemiGround: 0x30282a, hemi: 0.8, sun: 0xd88c70, sunI: 0.45, glow: 0.8, stars: 0.3 }],
-  [20,   { sky: 0x18203a, fog: 0x1a2038, hemiSky: 0x5f6e92, hemiGround: 0x1e1c22, hemi: 0.6, sun: 0x9fb2d6, sunI: 0.35, glow: 1, stars: 0.9 }],
+  [20,   { sky: 0x18203a, fog: 0x1a2038, hemiSky: 0x5f6e92, hemiGround: 0x1e1c22, hemi: 0.9, sun: 0x9fb2d6, sunI: 0.40, glow: 1, stars: 0.9 }],
 ];
 
 const lerp = (a, b, k) => a + (b - a) * k;

@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
-import {VAT} from './monk-vat.js';
+import {VAT,MONK_TONE_GLSL} from './monk-vat.js';
 import {MONK_ATLAS, MONK_FRAMES, patchMonkFade, sampleMonkAnimation} from './monk-lod.js';
 
 export const ATLAS_URL=new URL('../models/monk-impostor-atlas.png',import.meta.url).href; // 相对这个模块（#301）
@@ -30,13 +30,14 @@ void main() {
   gl_Position = projectionMatrix * mvPosition;
 `);
   fragment=patchMonkFade(fragment,false)
-    .replace('void main() {','varying float vMonkTint;\nvoid main() {')
-    .replace('#include <map_fragment>','#include <map_fragment>\n diffuseColor.rgb *= vMonkTint;');
+    .replace('void main() {',MONK_TONE_GLSL+'varying float vMonkTint;\nvoid main() {')
+    .replace('#include <map_fragment>','#include <map_fragment>\n diffuseColor.rgb = monkTone(diffuseColor.rgb) * vMonkTint;');
   return {vertex,fragment};
 }
 
 export function createMonkImpostors(scene, loadImage=url=>new THREE.TextureLoader().loadAsync(url), onDraw) {
   const matrix=new THREE.Matrix4();
+  const toneUniform={value:new THREE.Vector3(1,1,1)};
   let state='idle',mesh,material,atlas,capacity=0,count=0;
   async function load(){
     if(state!=='idle')return;
@@ -51,10 +52,11 @@ export function createMonkImpostors(scene, loadImage=url=>new THREE.TextureLoade
       atlas.generateMipmaps=false;atlas.minFilter=THREE.LinearFilter;atlas.needsUpdate=true;
       material=new THREE.MeshBasicMaterial({map:atlas,alphaTest:.40,toneMapped:false});
       material.onBeforeCompile=shader=>{
+        shader.uniforms.monkTintColor=toneUniform;
         const {vertex,fragment}=patchImpostor(shader.vertexShader,shader.fragmentShader);
         shader.vertexShader=vertex;shader.fragmentShader=fragment;
       };
-      material.customProgramCacheKey=()=>'monk-atlas-lod';
+      material.customProgramCacheKey=()=>'monk-atlas-lod-env1';
       state='ready';
     }catch(error){
       state='failed';console.warn('人物远景贴图载入失败，保留 VAT 和程序人物',error);
@@ -77,12 +79,13 @@ export function createMonkImpostors(scene, loadImage=url=>new THREE.TextureLoade
     get ready(){return state==='ready';},
     get count(){return count;},
     get state(){return state;},
-    draw(entries,eye,brightness){
+    draw(entries,eye,brightness,light){
       count=state==='ready'?entries.length:0;
       if(!count){if(mesh)mesh.count=0;return;}
       grow(count);
       const cell=mesh.geometry.getAttribute('aCell'),fade=mesh.geometry.getAttribute('aFade');
       material.color.setScalar(brightness);
+      toneUniform.value.fromArray(light?.tint??[1,1,1]);
       for(const [i,{actor,coverage}] of entries.entries()){
         const {x,y,z,yaw,clip,opacity,tint}=actor;
         const frame=impostorCell(clip,actor.heading??yaw,eye.x-x,eye.y-y,eye.z-z);

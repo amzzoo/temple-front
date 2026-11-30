@@ -11,6 +11,7 @@ import { WORLD, ACTIONS } from '../shared/rules.js';
 import { posAt } from '../shared/room.js';
 import { CAM, clamp, orbit, facing, cameraFacing, groundHit, isTap, blockList } from './geom.js';
 import { createPeople, HEAD_Y, applyPose } from './people.js';
+import {monkSceneLight} from './monk-vat.js';
 import { createCrowd } from './crowd.js';
 import { MODELS } from './temple.js';
 import { createEffects } from './effects.js';
@@ -94,13 +95,14 @@ export function createScene3D(cv, opts) {
   const clouds = createClouds(scene);
   // 时辰：照访客当地的钟点换天色、光线、灯笼、星星
   const rain = createRain(scene, lowPower);
-  let lastSkyH = -1, lastWeather = null, lastMist = null, palette;
+  let lastSkyH = -1, lastWeather = null, lastMist = null, palette, monkLight;
   function applySky(h) {
     const w = weather();
     const mist = effects.mist;
     if (Math.abs(h - lastSkyH) < 0.002 && w === lastWeather && mist === lastMist) return;
     lastSkyH = h; lastWeather = w; lastMist = mist; // 时间约 7 秒变一次，切换天气、雾的档位立即生效
     const k = palette = environmentAt(h, w), d = sunDir(h);
+    monkLight=monkSceneLight(k,d,w);
     scene.background.setHex(k.sky); scene.fog.color.setHex(k.fog);
     [scene.fog.near, scene.fog.far] = mistAt(k, w, mist);
     if (camera.far !== scene.fog.far + 20) { camera.far = scene.fog.far + 20; camera.updateProjectionMatrix(); } // 雾的尽头再远一点才裁掉，看不到切口
@@ -286,10 +288,23 @@ export function createScene3D(cv, opts) {
     wallView.frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     people.update(Date.now(),tms,{p:S.people.get(S.me),group:me,body:meBody},{
       camera,frustum:wallView.frustum,focal:wallView.screenH/(2*Math.tan(camera.fov*Math.PI/360)),
-      brightness:1-.45*(palette?.glow??0),
+      brightness:monkLight?.brightness??1, monkLight,
     });
-    const shadowPositions=live?[...S.people.values()].filter(p=>!p.leaving&&!p.away).map(p=>posAt(p,Date.now())):[];
-    if(renderTest&&effects.contactShadows)shadowPositions.push(...people.testPositions());
+    const shadowPositions=[];
+    if(effects.contactShadows){
+      const now=Date.now();
+      if(lowPower){
+        const own=S.people.get(S.me);
+        if(live&&own&&!own.leaving&&!own.away)shadowPositions.push(posAt(own,now));
+        const max=shadowPositions.length+60;
+        const addNear=p=>{if(shadowPositions.length<max&&(p.x-focus.x)**2+(p.z-focus.z)**2<=144)shadowPositions.push(p);};
+        if(live)for(const [id,p] of S.people){if(shadowPositions.length>=max)break;if(id!==S.me&&!p.leaving&&!p.away)addNear(posAt(p,now));}
+        if(renderTest)for(const p of people.testPositions()){if(shadowPositions.length>=max)break;addNear(p);}
+      }else{
+        if(live)for(const p of S.people.values())if(!p.leaving&&!p.away)shadowPositions.push(posAt(p,now));
+        if(renderTest)shadowPositions.push(...people.testPositions());
+      }
+    }
     effects.update(camera.position,shadowPositions,focus,wallView);
   }
   let last = 0, lastRAF=0,firstFrame=true;
@@ -381,6 +396,6 @@ export function createScene3D(cv, opts) {
     invalidate() {}, ring() {}, flare() {}, arc,
     get width() { return W; },
     camYaw: () => cam.yaw, // WASD 走路用：前后左右照镜头的方向
-    debug: { stats: () => ({calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,dpr:renderer.getPixelRatio(),initMs,timings:[...timings],clouds:clouds.count(),sunShadow:sunShadows.active(),shadowResolution:sunShadows.resolution(),lampShadow:templeLights.shadowActive()}), lecture: () => lectureStage.debug(), cam, me: () => ({ x: me.position.x, z: me.position.z, ry: me.rotation.y, visible: me.visible }), tapAt, objectAt, target: () => selRing.visible, sky: () => ({ h: lastSkyH, weather: lastWeather, ...palette, rainVisible: rain.mesh.visible, rainCount: rain.count }), people: () => people.count(), crowd: () => crowd.count, monkLod: () => ({vat:people.vat.count,atlas:people.impostors.count,atlasState:people.impostors.state}), seatOf: (id) => { const p = S.people.get(id); return p ? seat(p) : null; }, screenOf: (key) => { const o = WORLD.objects[key]; if (!o) return null; v3.set(o.x, 1.0, o.z).project(camera); return { x: ((v3.x + 1) / 2) * W, y: ((1 - v3.y) / 2) * H }; } },
+    debug: { stats: () => ({calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,dpr:renderer.getPixelRatio(),initMs,timings:[...timings],clouds:clouds.count(),sunShadow:sunShadows.active(),shadowResolution:sunShadows.resolution(),lampShadow:templeLights.shadowActive()}), lecture: () => lectureStage.debug(), cam, me: () => ({ x: me.position.x, z: me.position.z, ry: me.rotation.y, visible: me.visible }), tapAt, objectAt, target: () => selRing.visible, sky: () => ({ h: lastSkyH, weather: lastWeather, ...palette, monkLight, rainVisible: rain.mesh.visible, rainCount: rain.count }), people: () => people.count(), crowd: () => crowd.count, monkLod: () => ({vat:people.vat.count,atlas:people.impostors.count,atlasState:people.impostors.state}), seatOf: (id) => { const p = S.people.get(id); return p ? seat(p) : null; }, screenOf: (key) => { const o = WORLD.objects[key]; if (!o) return null; v3.set(o.x, 1.0, o.z).project(camera); return { x: ((v3.x + 1) / 2) * W, y: ((1 - v3.y) / 2) * H }; } },
   };
 }
