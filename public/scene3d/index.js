@@ -293,7 +293,7 @@ export function createScene3D(cv, opts) {
     const shadowPositions=[];
     if(effects.contactShadows){
       const now=Date.now();
-      if(lowPower){
+      if(mobile){
         const own=S.people.get(S.me);
         if(live&&own&&!own.leaving&&!own.away)shadowPositions.push(posAt(own,now));
         const max=shadowPositions.length+60;
