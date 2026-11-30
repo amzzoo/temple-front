@@ -4,7 +4,9 @@
 //
 // 规则：
 // - 每条连线有自己的"15 秒内没收到快照就关掉重来"计时器；旧连线关掉时只清自己的，不会动到新连线的（#46）。
+//   这 15 秒从 WebSocket 打开（onopen）才开始算（amzzoo/temple#332，#270 做法 D）：山门外突发时 TCP / TLS 握手慢，不吃掉等快照的时间。
 //   在山门外排队时（queue{pos}，#116）每收到一次就重新计时：服务器至少每 5 秒说一次位置。
+// - 连线本身另有上限 connectMs（20 秒）：到时还没打开就放掉这条（关掉、之后的事件不理），照退避重连，不会卡在"连接中"。
 // - 旧连线的消息和关闭一律不理（已经换成新连线了）。
 // - 服务器送了 bye，就由 onBye 决定怎么办（等 30 秒、60 秒、请刷新…）；随后的关闭不再另外安排重连，
 //   不会把满员 / 繁忙的等待时间和横幅盖掉（#47）。
@@ -25,7 +27,8 @@ export function createConn({
   isStopped,         // () => boolean：已经决定不再重连（例如版本不对）
   timers = { set: (f, ms) => setTimeout(f, ms), clear: (id) => clearTimeout(id) },
   random = Math.random,
-  snapMs = 15000,
+  snapMs = 15000,    // 打开之后多久没快照就重来
+  connectMs = 20000, // 多久还没打开就放弃这条、退避重连（要比握手慢的情况长，例如 12 秒才打开的不能被关掉）
 }) {
   let ws = null, reconnects = 0, retryTimer = 0;
 
@@ -45,8 +48,23 @@ export function createConn({
     try { sock.binaryType = 'arraybuffer'; } catch { /* 模拟的 WebSocket */ }
     let byeSeen = false;
     const arm = () => timers.set(() => { if (ws === sock && !isLive()) { try { sock.close(); } catch { /* ignore */ } } }, snapMs);
-    let snap = arm();
-    sock.onopen = () => { if (ws === sock) onOpen(sock); };
+    let snap = 0;
+    // 连线上限：还没打开就放掉。先把 ws 拿掉，之后这条的 onopen / onclose 都当旧连线不理，只重连一次
+    let opening = timers.set(() => {
+      opening = 0;
+      if (ws !== sock) return;
+      ws = null;
+      try { sock.close(); } catch { /* ignore */ }
+      if (isStopped()) return;
+      ui.offline();
+      retry();
+    }, connectMs);
+    sock.onopen = () => {
+      timers.clear(opening); opening = 0;
+      if (ws !== sock) return;
+      timers.clear(snap); snap = arm(); // 打开了才开始等快照（#332）
+      onOpen(sock);
+    };
     sock.onmessage = (e) => {
       if (ws !== sock) return;
       for (const m of decode(e.data)) {
@@ -58,6 +76,7 @@ export function createConn({
     };
     sock.onclose = () => {
       timers.clear(snap);              // 只清自己的计时器
+      timers.clear(opening);
       if (ws !== sock) return;         // 旧连线：不理
       ws = null;
       if (byeSeen || isStopped()) return; // bye 已经决定过了

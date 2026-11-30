@@ -11,6 +11,7 @@ import { STEER_KEYS, steerDir, farthest } from './steer.js';
 import { createConn, sitResync } from './conn.js';
 import { setCool as markCool, coolLeft, recool } from './cooldown.js';
 import { reloadedFor, markReload, clearReload } from './reload-mark.js';
+import { planReload, saveMed, loadMed } from './reload-mark.js'; // #330：协议升级时自己重载（放在已有的档里，私有侧的路由表不用改）
 import { watchState, watchOn, helloOf, enterOf } from './watch.js';
 import { nextDelay, isStale, toSnapshot, fetchTimeout, snapshotAge, leaseDelay } from './httpwatch.js';
 import { applyCrowd } from './shared/crowd.js';
@@ -87,6 +88,7 @@ function shichen(h) {
 }
 
 const Sel = { p: null };
+const SS = (() => { try { return sessionStorage; } catch { return null; } })(); // #330
 const Med = { on: false, end: 0, mins: 0, timer: 0, lock: null, bows: 0, standMove: null }; // standMove：静坐中送出、还没被服务器接受的那一步（#58）
 // 3D 画面（#30）。浏览器不支持 WebGL 就不画，入寺画面如实请访客换浏览器（不进寺、不连线）
 // 建画面失败（例如显卡驱动拒绝建立 WebGL 2）也一样：如实提示，不让整个页面停住
@@ -118,8 +120,9 @@ if (Number.isInteger(BOOT_CFG.courts) && BOOT_CFG.courts !== WORLD.courts) setWo
 let renderTestCounts=[];
 if(RENDER_TEST){
   try{
-    const {createRenderTest,TEST_COUNTS}=await import('./scene3d/render-test.js');
-    sceneOpts.renderTest=createRenderTest(WORLD);
+    const {createRenderTest,TEST_COUNTS,testCrowdOptions}=await import('./scene3d/render-test.js');
+    const crowd=testCrowdOptions(qp); // ?render-test&crowd=N：模拟的远处人群（#333），只在这个浏览器
+    sceneOpts.renderTest=createRenderTest(WORLD,{crowd:crowd.n,crowdAct:crowd.act});
     renderTestCounts=TEST_COUNTS;
   }catch(error){console.error('[render test]',error);}
 }
@@ -231,11 +234,13 @@ $('#lampGo').addEventListener('click', () => { $('#wish').value = ''; closeOv('#
 // ---------- 静坐 ----------
 document.querySelectorAll('#ovSit .chips button').forEach((b) => b.addEventListener('click', () => {
   closeOv('#ovSit'); if (!canAct()) return toast(t('offline_act')); // 选时长的面板开着时断线了（#212）
-  walker.cancel(); Med.mins = +b.dataset.min; Med.on = true; Med.bows = 0; Med.standMove = null; Med.end = Date.now() + Med.mins * 60000;
+  walker.cancel(); Med.mins = +b.dataset.min; Med.on = true; Med.bows = 0; Med.standMove = null; Med.end = Date.now() + Med.mins * 60000; saveMed(SS, Med);
   document.body.classList.add('med'); $('#sitRun').style.display = 'block';
   Sound.bell(0.75); scene.ring(); send({ t: 'state', sitting: true });
   wake(); updMed(); Med.timer = setInterval(updMed, 250);
 }));
+// 协议升级自己重载以后（#330）：还没坐完的接着坐，画面照原来的结束时间倒数；不送 state，第一份快照的 sitResync 照本地对齐服务器
+{ const m = loadMed(SS, Date.now()); if (m) { Med.on = true; Med.mins = m.mins; Med.end = m.end; Med.bows = 0; Med.standMove = null; document.body.classList.add('med'); $('#sitRun').style.display = 'block'; wake(); updMed(); Med.timer = setInterval(updMed, 250); } }
 function wake() { try { navigator.wakeLock?.request('screen').then((l) => { Med.lock = l; }).catch(() => {}); } catch { /* 不支持 */ } }
 function updMed() {
   const left = Math.max(0, Med.end - Date.now());
@@ -244,7 +249,7 @@ function updMed() {
 }
 // fromServer：服务器自己会让我起身（静坐中送出移动 = 起身，#44），本地跟着结束，不用再送 state
 function endMed(full, fromServer) {
-  if (!Med.on) return; Med.on = false; clearInterval(Med.timer);
+  if (!Med.on) return; Med.on = false; clearInterval(Med.timer); saveMed(SS, null);
   document.body.classList.remove('med'); $('#sitRun').style.display = 'none';
   if (!fromServer) send({ t: 'state', sitting: false });
   try { Med.lock?.release(); } catch { /* ignore */ } Med.lock = null;
@@ -694,7 +699,8 @@ function onBye(reason) {
   if (reason === 'full' && HW.entering) { HW.entering = false; conn.stop(); return startHttpWatch(); } // 带租约入寺时已经不是他的轮次：回去看共享画面，租约（位置）照旧
   if (reason === 'full') { setStatus('offline'); banner('full', { label: 'watch_btn', fn: startWatch }); return conn.retry(30000); } // 可以选观礼（#116），不选就 30 秒后再试
   if (reason === 'busy') { setStatus('offline'); banner('busy'); return conn.retry(60000); }
-  if (reason === 'version' || reason === 'flood' || reason === 'replaced') return stop(reason, refresh);
+  if (reason === 'version') { stop(reason, refresh); const d = planReload(SS, Date.now()); if (d !== null) setTimeout(() => location.reload(), d); return; } // #330：错峰、限次自己重载，token 和静坐都在 sessionStorage
+  if (reason === 'flood' || reason === 'replaced') return stop(reason, refresh);
   if (reason === 'origin') return stop('origin');
   setStatus('offline'); banner('offline'); conn.retry();
 }

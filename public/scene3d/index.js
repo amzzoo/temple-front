@@ -121,7 +121,7 @@ export function createScene3D(cv, opts) {
   // ---------- 人 ----------
   const gy = effects.heightAt; // 地势起伏（#73）：脚下地面的高度（关掉是 0）
   const people = createPeople(scene,S,effects.monkAppearance,undefined,gy,renderTest); // 别人（人物低模用默认选项）
-  const crowd = createCrowd(scene, S, () => effects.relief); // 远处人群（#116）：名单外的真人，格子人数，大概位置
+  const crowd = createCrowd(scene, S, () => effects.relief, renderTest); // 远处人群（#116）：名单外的真人，格子人数，大概位置；渲染测试只画模拟的格子（#333）
   // 自己：和大家一样的僧人，脚下一圈淡淡的光（认得出哪一个是自己）
   const me = new THREE.Group();
   const meBody = new THREE.Mesh(people.geo.selfStand,new THREE.MeshLambertMaterial({vertexColors:true,flatShading:people.flatShading}));
@@ -385,7 +385,8 @@ export function createScene3D(cv, opts) {
       setLOD(on){renderTest.setLOD(on);resetTestSample();},
       setView:setTestView,
       clear(){renderTest.clear();resetTestSample();},
-      stats:()=>({count:renderTest.count,lod:renderTest.lod,view:renderTest.view,dpr:renderer.getPixelRatio(),...people.testStats()}),
+      stats:()=>({count:renderTest.count,lod:renderTest.lod,view:renderTest.view,dpr:renderer.getPixelRatio(),...people.testStats(),
+        crowd:renderTest.crowd?.n??0,crowdDrawn:crowd.count,crowdKB:(crowd.uploadBytes/1024).toFixed(1)}),
     }:null,
     setLecture: (frame) => lectureStage.setFrame(frame),
     lectureVolume: (position) => lectureStage.volumeAt(position),

@@ -19,12 +19,19 @@ for (const entry of execFileSync('git', ['ls-files', '--stage', '-z'], { cwd, en
 }
 for (const p of ['public/index.html','public/app.js','public/demo.js','public/conn.js','public/watch.js','public/httpwatch.js','shared/room.js','shared/rules.js','shared/world.js','shared/wire.js','shared/crowd.js','shared/lectures.js','shared/settings.js','shared/perf.js']) assert.ok(files.has(p), 'Missing '+p);
 const local = new Set([...files].filter(p => allowed.test(p) || shared.test(p)).map(p => p.replace(/^public\//,'')));
+// 站外只许点了才去的普通链接（<a href>，不载入任何资源），逐个列名：论坛（amzzoo/temple#313）
+const outbound = new Set(['https://jingshan.discourse.group/']);
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 for (const p of files) {
   if (!(allowed.test(p)||shared.test(p)) || p.startsWith('public/vendor/') || !(p.endsWith('.js')||p==='public/index.html')) continue;
   const source = await readFile(new URL(p, root), 'utf8');
   const pattern = p.endsWith('.js') ? /\b(?:from\s*|import\s*(?:\(\s*)?)['"]([^'"]+)['"]/g : /\b(?:href|src)=['"]([^'"]+)['"]/g;
   for (const [, spec] of source.matchAll(pattern)) {
     if (!spec.startsWith('./') && !spec.startsWith('../') && p.endsWith('.js')) continue;
+    if (p === 'public/index.html' && outbound.has(spec)) {
+      assert.ok(new RegExp(`<a\\b[^>]*\\bhref=["']${escapeRe(spec)}["']`).test(source) && !new RegExp(`\\bsrc=["']${escapeRe(spec)}`).test(source), 'Outbound URL only as <a href>: '+spec);
+      continue;
+    }
     const u = new URL(spec, 'https://local.invalid/'+p.replace(/^public\//,''));
     assert.ok(u.origin==='https://local.invalid' && local.has(u.pathname.slice(1)), 'Missing module/resource '+p+': '+spec);
   }
