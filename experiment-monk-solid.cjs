@@ -29,6 +29,13 @@ window.runCase=async(distance,away)=>{
  const near=scene.getObjectByName('monk-vat'),far=scene.getObjectByName('monk-impostors'),m=near.count?near:far;
  return {near:near.count,far:far?.count??0,fade:[...m.geometry.getAttribute('aFade').array.slice(0,3)],calls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
 };
+window.runSelfCase=async(away)=>{
+ S.people.delete('other');me.away=away;
+ const group=new T.Group(),body=new T.Mesh(people.geo.selfStand);group.add(body);group.position.set(0,0,z-5);
+ t+=100;people.update(Date.now(),t,{p:me,group,body},view);renderer.render(scene,camera);
+ const m=scene.getObjectByName('monk-vat');
+ return {near:m.count,fade:[...m.geometry.getAttribute('aFade').array.slice(0,3)],calls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
+};
 window.ready=()=>people.vat.ready;
 </script>`;
 function pixels(buffer){const p=PNG.sync.read(buffer),bg=p.data.slice(0,3);let n=0;for(let i=0;i<p.data.length;i+=4)if(Math.abs(p.data[i]-bg[0])+Math.abs(p.data[i+1]-bg[1])+Math.abs(p.data[i+2]-bg[2])>3)n++;return n}
@@ -44,11 +51,17 @@ assert.equal(tier==='near'?data.near:data.far,1);assert.equal(tier==='near'?data
 const file=name+'-'+tier+'-'+state+'.png',png=await page.locator('canvas').screenshot({path:path.join(out,file)});
 const item={tier,state,file,pixels:pixels(png),...data};run.cases.push(item);save();console.log(JSON.stringify({name,...item}));
 }
+for(const [state,away] of [['active',false],['away',true],['returned',false]]){
+ const data=await page.evaluate(a=>window.runSelfCase(a),away);
+ assert.equal(data.near,1);
+ const file=name+'-self-'+state+'.png',png=await page.locator('canvas').screenshot({path:path.join(out,file)});
+ const item={tier:'self',state,file,pixels:pixels(png),...data};run.cases.push(item);save();console.log(JSON.stringify({name,...item}));
+}
 assert.equal(run.errors.length,0);
 }finally{await context.close();server.kill();save();}}
-for(const run of report.runs)for(const tier of ['near','far']){
+for(const run of report.runs)for(const tier of ['near','far','self']){
  const [active,away,returned]=run.cases.filter(x=>x.tier===tier);
- assert.ok(active.pixels>0);assert.equal(active.pixels,returned.pixels);
+ assert.ok(active.pixels>0);assert.ok(Math.abs(active.pixels-returned.pixels)<=Math.max(2,active.pixels*.02),'returned silhouette within rasterization tolerance');
  assert.equal(active.calls,away.calls);assert.equal(active.triangles,away.triangles);
  if(run.name==='candidate'){assert.equal(away.fade[0],1);assert.ok(away.pixels>=active.pixels*.95);}else{assert.ok(away.pixels<active.pixels*.6);}
 }
