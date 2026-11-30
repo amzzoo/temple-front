@@ -14,3 +14,29 @@ export function clearReload(store, loc) {
   const h = hashOf(loc);
   if (h.has('courts')) { h.delete('courts'); loc.hash = h.toString(); }
 }
+const RK = 'jingshan.versionReload', MK = 'jingshan.med';
+export const RELOAD_GAP_MS = 10 * 60_000, RELOAD_SPREAD_MS = 20_000;
+
+// 要自动重载就回传等几毫秒（并记下这一次），不要就回传 null
+export function planReload(store, now, random = Math.random) {
+  try {
+    const last = Number(store.getItem(RK)) || 0;
+    if (last && now - last >= 0 && now - last < RELOAD_GAP_MS) return null;
+    store.setItem(RK, String(now));
+  } catch { return null; }
+  return Math.floor(Math.min(0.999999, Math.max(0, random())) * RELOAD_SPREAD_MS);
+}
+
+// 静坐：开始时存结束时间和时长，结束时清掉
+export function saveMed(store, med) {
+  try { if (med) store.setItem(MK, JSON.stringify({ end: med.end, mins: med.mins })); else store.removeItem(MK); } catch { /* 存不了：重载后就不接着坐 */ }
+}
+// 重载后：还没坐完的就接着坐（回传 { end, mins }），坐完了、坏掉的就清掉
+export function loadMed(store, now) {
+  try {
+    const m = JSON.parse(store.getItem(MK) || 'null');
+    if (m && Number.isFinite(m.end) && m.end > now && Number.isFinite(m.mins) && m.mins > 0 && m.end - now <= m.mins * 60_000 + 1000) return { end: m.end, mins: m.mins };
+    store.removeItem(MK);
+  } catch { /* 用不了存储 */ }
+  return null;
+}
