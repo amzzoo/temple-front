@@ -18,6 +18,7 @@ export function poseAt(anim, now) {
     case 'incense': return { tilt: 0.4 * swell(k), drop: 0.05 * swell(k) };                // 上香：持香一拜
     case 'lamp': return { tilt: 0.32 * swell(k), drop: 0.04 * swell(k) };                  // 点灯：俯身
     case 'garden': return { tilt: 0.85 * swell(k), drop: 0.18 * swell(k) };              // 菜园劳动（#366）：弯腰播种、浇水、收菜
+    case 'sweep': return { tilt: 0.35 + 0.1 * Math.sin(k * Math.PI * 6), drop: 0.03 };   // 扫地（#368）：微微弯腰，慢慢扫几下
     case 'bell': return { tilt: 0.12 * Math.sin(k * Math.PI * 2), drop: 0 };               // 敲钟：撞钟时前后一摆
     default: return null;
   }

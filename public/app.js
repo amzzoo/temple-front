@@ -74,7 +74,7 @@ renderLoading();
 // ---------- 状态 ----------
 // status: idle（未入寺） connecting live offline demo stopped
 const W = watchState(); // 观礼（#116）：还没真的入寺、连上时要观礼
-const S = { crowd: { s: 2, cells: new Map() }, me: null, people: new Map(), offerings: { incense: [], lamp: [] }, garden: null, offset: 0, status: 'idle' };
+const S = { crowd: { s: 2, cells: new Map() }, me: null, people: new Map(), offerings: { incense: [], lamp: [] }, garden: null, leaves: null, offset: 0, status: 'idle' };
 let framed = false; try { framed = window.top !== window.self; } catch { framed = true; }
 const RENDER_TEST=qp.has('render-test');
 const DEMO = RENDER_TEST || qp.has('demo') || framed;
@@ -112,7 +112,7 @@ const sceneOpts = {
   // 点到一个人（拖动镜头不算）：打开他的名牌（可以鞠躬）；点到自己就说明这是自己
   tapPerson: (p) => { if (p.id === S.me) { hidePop(); return toast(t('my_cushion')); } select(p, false); },
   // 点到香炉、钟、灯台（拖动镜头不算）：和按动作栏一样，走过去再做
-  tapObject: (a) => { hidePop(); if (/^plot\d+$/.test(a)) return tend(Number(a.slice(4))); if (a === 'tank') return tankInfo(); Act[a]?.(); }, // 菜园的土畦、水缸（#366）
+  tapObject: (a) => { hidePop(); if (/^plot\d+$/.test(a)) return tend(Number(a.slice(4))); if (a === 'tank') return tankTap(); if (a === 'well') return wellTap(); if (/^leaf\d+$/.test(a)) return sweepAt(Number(a.slice(4))); Act[a]?.(); }, // 菜园的土畦、水缸（#366）、水井（#369）
   // 点到蒲团（#344）：看得到有人坐着就说有人（最后由服务器裁决）；不然走到蒲团正上方，到了再选静坐时长
   // 点到佛前礼拜垫（#359）：看得到有人正在那个垫子上拜就说有人（最后由服务器裁决）；不然走到垫子正上方，到了就礼拜（佛像不能点）
   tapMat: (m) => {
@@ -230,7 +230,7 @@ const SLOW = { incense: 'slow_incense', bell: 'slow_bell', worship: 'slow_worshi
 const REASON = {
   cooldown: (a) => SLOW[a] || 'slow_wait', room: () => 'slow_bell', target: () => 'gone', pair: () => 'pair_bow',
   mine: (a) => 'mine_' + a, full: (a) => 'full_' + a, far: () => 'far', taken: (a) => (a === 'worship' ? 'mat_taken' : 'cushion_taken'), // 礼拜垫（#359）、蒲团（#344）有人
-  changed: () => 'garden_changed', growing: () => 'garden_growing', dry: () => 'garden_dry', // 菜园（#366）
+  changed: () => 'garden_changed', growing: () => 'garden_growing', dry: () => 'garden_dry', empty: () => 'water_empty', clean: () => 'sweep_clean', // 菜园（#366）、挑水（#369）、落叶（#368）
 };
 
 // ---------- 动作：发出请求，等服务器确认 ----------
@@ -263,6 +263,33 @@ function tend(n) {
     (r) => { if (r !== 'rate') toast(t(r === 'offline' ? 'offline_act' : 'blocked')); });
 }
 function tankInfo() { if (S.garden && canAct()) toast(t('garden_tank', { n: S.garden.tank, c: S.garden.cap })); }
+// 挑水（amzzoo/temple#369）：点水井 → 走过去打两桶（挑着的话是倒回井里）；挑着水点水缸 → 走过去倒进去。挑着没挑着照服务器的 w
+// 打扫落叶（amzzoo/temple#368）：点落叶堆 → 走到旁边 → 扫一下（带上看到的堆数）；扫掉一堆等服务器的 ev:sweep 才算
+const SWEEP_DUR = 2500; // 扫地动画的长度（和 shared/sweep.js 的 SWEEP.dur 一样）
+function leafCount(n) {
+  const L = S.leaves, s = L?.spots?.[n]; if (!s) return null;
+  return s[0] >= L.cap ? L.cap : Math.min(L.cap, s[0] + Math.floor(Math.max(0, Date.now() + S.offset - s[1]) / L.regrow));
+}
+function sweepAt(n) {
+  if (!canAct()) return toast(t('offline_act'));
+  if (!leafCount(n)) return toast(t('sweep_clean'));
+  walker.toObject('leaf' + n, () => { const s = leafCount(n); if (s !== null && canAct()) send({ t: 'do', a: 'sweep', n, s }); },
+    (r) => { if (r !== 'rate') toast(t(r === 'offline' ? 'offline_act' : 'blocked')); });
+}
+const Haul = { back: false };
+const carrying = () => (S.people.get(S.me)?.w | 0) > 0;
+function haulAt(key) {
+  if (!canAct()) return toast(t('offline_act'));
+  walker.toObject(key, () => { if (canAct()) { Haul.back = key === 'well' && carrying(); send({ t: 'do', a: 'water' }); } },
+    (r) => { if (r !== 'rate') toast(t(r === 'offline' ? 'offline_act' : 'blocked')); });
+}
+function wellTap() { if (S.garden) haulAt('well'); }
+function tankTap() {
+  if (!S.garden) return;
+  if (!carrying()) return tankInfo();
+  if (S.garden.tank >= S.garden.cap) return toast(t('full_water'));
+  haulAt('tank');
+}
 const Act = {
   incense: () => walkThen('burner', 'incense'),
   bell: () => walkThen('bell', 'bell'),
@@ -558,7 +585,7 @@ function startAct(p, a, t0, to) {
 // 有动画长度（ACTIONS[a].dur）的动作都有动画：三拜、鞠躬、合掌、敲木鱼、上香、点灯、敲钟（姿势在 scene3d/anim.js）。
 // t0 是本地 performance 时间：后进来的人从正确的进度开始。鞠躬朝向对象（to）；对象不在画面上时照样鞠躬，只是不转身。
 function animFor(a, p, q, t0) {
-  const dur = a === 'garden' ? GARDEN_DUR : ACTIONS[a]?.dur;
+  const dur = a === 'garden' ? GARDEN_DUR : a === 'sweep' ? SWEEP_DUR : ACTIONS[a]?.dur;
   if (!dur) return null;
   return { type: a, t0, dur, to: q ? q.id : null };
 }
@@ -602,6 +629,7 @@ function handle(m) {
       for (const p of m.people) addPerson(p, !known.has(p.id));
       for (const p of m.people) restoreAct(p); // 只恢复画面，不重播声音、不再提示"有人向你鞠躬"
       S.offerings = { incense: [], lamp: [], ...m.offerings };
+      S.leaves = m.leaves || null; // 落叶（#368）
       S.garden = m.garden || null; // 菜园（#366）：服务器没有（旧版、演示模式）就不画菜
       S.count = typeof m.count === 'number' ? m.count : undefined;
       if (!m.http) { HW.entering = false; HW.lease = null; S.http = false; } // 连上了（入寺或实时观礼）：租约交给这条连线了
@@ -650,8 +678,15 @@ function ev(m) {
   // 有动画时长的动作：这个人的当前动作换成它
   if (ACTIONS[m.a]?.dur) { const p = S.people.get(m.by ?? m.item?.by); if (p) startAct(p, m.a, m.t0, m.to); }
   switch (m.a) {
+    case 'sweep': { // 落叶（#368）：大家看到同一处少了一堆；扫的人扫地；自己扫的才说
+      if (S.leaves?.spots && Number.isInteger(m.n) && m.n < S.leaves.spots.length) S.leaves.spots[m.n] = m.spot;
+      const p = S.people.get(m.by); if (p) startAct(p, 'sweep', m.t0);
+      if (m.by === me) toast(t(m.spot?.[0] > 0 ? 'sweep_done' : 'sweep_all'));
+      break;
+    }
     case 'garden': { // 菜园（#366）：大家看到同一块畦的同一个样子；做的人弯腰；是自己做的才说做了什么
-      if (S.garden?.plots && Number.isInteger(m.n) && m.n < S.garden.plots.length) { S.garden.plots[m.n] = m.plot; S.garden.tank = m.tank; }
+      if (S.garden?.plots && Number.isInteger(m.n) && m.n < S.garden.plots.length) S.garden.plots[m.n] = m.plot;
+      if (S.garden && Number.isInteger(m.tank)) S.garden.tank = m.tank; // 倒水（#369，step 'pour'）只改缸里的水
       const p = S.people.get(m.by); if (p) startAct(p, 'garden', m.t0);
       if (m.by === me) toast(t('garden_' + m.step));
       break;
@@ -679,6 +714,9 @@ function ev(m) {
         if (m.sitting) p.riseAt = undefined;
         else if (p.sitting) p.riseAt = now;
         p.sitting = m.sitting; p.away = m.away;
+        const w = m.w | 0; // 挑着几份水（#369）：服务器说了才画扁担；自己的才说
+        if (m.id === me) { if (w > 0 && !(p.w > 0)) toast(t('water_fetch')); else if (!w && p.w > 0 && Haul.back) toast(t('water_back')); Haul.back = false; }
+        p.w = w;
       }
       if (m.away) chaseLost(m.id, 'away_target');
       break;

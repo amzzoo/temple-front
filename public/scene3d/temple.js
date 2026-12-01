@@ -89,6 +89,17 @@ const waterTank = () => merge([
   part(cyl(0.6, 0.6, 0.04, 12), STONE.dark, { y: 0.14 }),
 ]);
 
+// 水井（amzzoo/temple#369）：砖砌井栏、两根木柱、横梁和辘轳上的绳桶
+const well = () => merge([
+  part(cyl(0.85, 0.9, 0.7, 12), STONE.brick, { y: 0.35 }),
+  part(new THREE.TorusGeometry(0.82, 0.07, 4, 14), STONE.brickDark, { y: 0.71, rx: Math.PI / 2 }),
+  part(cyl(0.7, 0.7, 0.04, 12), STONE.water, { y: 0.45 }),
+  part(box(0.12, 1.5, 0.12), STONE.wood, { x: -0.8, y: 1.15 }),
+  part(box(0.12, 1.5, 0.12), STONE.wood, { x: 0.8, y: 1.15 }),
+  part(cyl(0.06, 0.06, 1.72, 6), STONE.wood, { y: 1.8, rz: Math.PI / 2 }),
+  part(cyl(0.12, 0.1, 0.18, 8), STONE.wood, { y: 1.2 }),
+]);
+
 // ---------- 照占地画的（#73 新地图：墙、台、栏杆、佛塔、菩提树）：以占地的中心为原点 ----------
 // 墙的长短、方向每一段都不一样，所以每个障碍各有一个照它的占地做的样子。先用简单的形状，#73 第 2 步换成真的建筑
 const extent = (poly) => { const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]); return { w: Math.max(...xs) - Math.min(...xs), d: Math.max(...zs) - Math.min(...zs) }; };
@@ -128,6 +139,7 @@ export function fitModels(world = WORLD) {
   if (world.blocks.stupa) MODELS.stupa = () => MODELS.pagoda().scale(1.45, 1.45, 1.45); // 佛塔：石塔的样子放大
   if (world.blocks.bodhi) MODELS.bodhi = bodhi;
   if (world.blocks.tank) MODELS.tank = waterTank; // 菜园的水缸（#366）
+  if (world.blocks.well) MODELS.well = well;       // 水井（#369）
   for (const k of Object.keys(world.blocks)) if (k.startsWith('lantern')) MODELS[k] = lantern;
 }
 fitModels();

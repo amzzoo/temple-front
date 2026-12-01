@@ -22,6 +22,8 @@ import { createRain } from './weather.js';
 import { createClouds } from './clouds.js';
 import { createLectureStage } from './lecture.js';
 import { createGarden } from './garden.js';
+import { createCarry } from './carry.js';
+import { createSweep } from './sweep.js';
 import { createSunShadows, createTempleLights } from './lighting.js';
 
 // 浏览器能不能用 WebGL 2（three.js 0.185 只用 WebGL 2；不能就请访客换浏览器）
@@ -92,7 +94,9 @@ export function createScene3D(cv, opts) {
   outside.material.depthWrite = false; outside.renderOrder = -1;
   const ground = flat(WORLD.walk, 0, COL.court);ground.receiveShadow=true;scene.add(ground); // 可走的庭院
   const lectureStage = createLectureStage(scene, WORLD);
-  const garden = createGarden(scene, WORLD, (x, z) => gy(x, z)); // 菜园的菜和水面（#366）：只画服务器确认过的状态
+  const garden = createGarden(scene, WORLD, (x, z) => gy(x, z));
+  const carry = createCarry(scene, S, (x, z) => gy(x, z));
+  const sweepPiles = createSweep(scene, WORLD, (x, z) => gy(x, z)); // 要打扫的落叶（#368）：只画服务器确认过的堆数 // 挑水的扁担和水桶（#369）：只画服务器说挑着水的人 // 菜园的菜和水面（#366）：只画服务器确认过的状态
   const effects = createEffects(scene, WORLD, mobile,
     ground, renderer.capabilities.getMaxAnisotropy(),COL.outside,onLoad,texture=>renderer.initTexture(texture),{persist:!renderTest}); // 每个障碍画在它的占地上
   const clouds = createClouds(scene);
@@ -217,7 +221,7 @@ export function createScene3D(cv, opts) {
     return h.object === meBody ? S.people.get(S.me) || null : S.people.get(h.object.userData.id) || null;
   }
   // 光线碰到的物件（香炉、钟、灯台）→ 对应的动作（规则表里 near 是这个物件的那个）；菜园的土畦、水缸（#366）不在动作表，回物件的名字，app.js 的 tapObject 照名字处理
-  const actionOf = (key) => Object.entries(ACTIONS).find(([, r]) => r.near === key)?.[0] || (/^plot\d+$|^tank$/.test(key) ? key : null);
+  const actionOf = (key) => Object.entries(ACTIONS).find(([, r]) => r.near === key)?.[0] || (/^plot\d+$|^tank$|^well$/.test(key) ? key : null);
   function objectAt(x, y) {
     if (S.status !== 'live' && S.status !== 'demo') return null;
     aim(x, y);
@@ -228,16 +232,32 @@ export function createScene3D(cv, opts) {
   // 画面上看得到的蒲团都点得到（维护者 2026-12-01 09:38），不论自己在不在那座殿里；之后照真实寻路走过去（app.js tapCushion）。
   // 不隔墙误选：打到蒲团之后，同一条光线在蒲团前面先碰到现在显示着的墙、柱、屋顶（temple.occluders）就不算。只在点击、滑鼠指到时算，不是每帧
   const cushionHits = { n: 0, raw: 0, ok: 0, ms: 0, max: 0 }; // 读数：算了几次、打到蒲团几次、没被挡住几次、最近一次和最长花多少毫秒（debug.cushionHits）
-  // 礼拜垫（amzzoo/temple#359）照同一套：看得到就点得到，被墙挡住不算
-  function cushionHit(x, y) { return seatHit(x, y, effects.temple.cushions?.meshes, 'cushions'); }
-  function matHit(x, y) { const m = effects.temple.cushions?.mats; return seatHit(x, y, m ? [m] : null, 'mats'); }
-  function seatHit(x, y, meshes, field) {
+  // 礼拜垫（amzzoo/temple#359）照蒲团同一套：看得到就点得到，被墙挡住不算
+  function matHit(x, y) {
     if (S.status !== 'live' && S.status !== 'demo') return null;
-    if (!meshes?.length) return null;
+    const mesh = effects.temple.cushions?.mats; if (!mesh) return null;
+    aim(x, y);
+    const h = ray.intersectObject(mesh, false)[0];
+    const m = h && Number.isInteger(h.instanceId) ? mesh.userData.mats?.[h.instanceId] ?? null : null;
+    if (!m) return null;
+    const far = ray.far; ray.far = Math.max(0, h.distance - 0.05); const blocked = ray.intersectObjects(effects.temple.occluders(), false).length > 0; ray.far = far;
+    return blocked ? null : m;
+  }
+  // 光线碰到的落叶堆（#368）：回第几处，没碰到是 null。只在点击时算
+  function leafAt(x, y) {
+    if (S.status !== 'live' && S.status !== 'demo') return null;
+    if (!sweepPiles.count()) return null;
+    aim(x, y);
+    const h = ray.intersectObject(sweepPiles.mesh, false)[0];
+    return h && Number.isInteger(h.instanceId) ? sweepPiles.mesh.userData.spots[h.instanceId] ?? null : null;
+  }
+  function cushionHit(x, y) {
+    if (S.status !== 'live' && S.status !== 'demo') return null;
+    const meshes = effects.temple.cushions?.meshes; if (!meshes?.length) return null;
     const t0 = performance.now();
     aim(x, y);
     const h = ray.intersectObjects(meshes, false)[0];
-    const c = h && Number.isInteger(h.instanceId) ? h.object.userData[field]?.[h.instanceId] ?? null : null;
+    const c = h && Number.isInteger(h.instanceId) ? h.object.userData.cushions?.[h.instanceId] ?? null : null;
     let blocked = false;
     if (c) { const far = ray.far; ray.far = Math.max(0, h.distance - 0.05); blocked = ray.intersectObjects(effects.temple.occluders(), false).length > 0; ray.far = far; }
     cushionHits.n++; if (c) cushionHits.raw++; if (c && !blocked) cushionHits.ok++; cushionHits.ms = performance.now() - t0; cushionHits.max = Math.max(cushionHits.max, cushionHits.ms);
@@ -250,6 +270,8 @@ export function createScene3D(cv, opts) {
     if (who) { tapPerson?.(who); return; }
     const act = objectAt(x, y);
     if (act) { tapObject?.(act); return; }
+    const leaf = leafAt(x, y); // 落叶堆（#368）：交给 app.js 照物件的名字处理
+    if (leaf !== null) { tapObject?.('leaf' + leaf); return; }
     const cushion = cushionHit(x, y);
     if (cushion && tapCushion) { tapCushion(cushion); return; }
     const mat = matHit(x, y);
@@ -292,6 +314,8 @@ export function createScene3D(cv, opts) {
     crowd.update(Date.now(), tms, effects.crowdOn, { ...effects.crowdLook, brightness: monkLight?.brightness ?? 1, light: monkLight }); // 画法、淡一点、此刻的光线（和远景人物同一种亮度）
     lectureStage.update(tms);
     garden.update(S.status === 'live' || S.status === 'demo' ? S.garden : null, Date.now() + (S.offset || 0), tms);
+    carry.update(Date.now());
+    sweepPiles.update(S.status === 'live' || S.status === 'demo' ? S.leaves : null, Date.now() + (S.offset || 0), tms);
     // 目标框跟着选中的人（他离开、或看不到大家时就收起来）
     const sp = selected?.(), live = S.status === 'live' || S.status === 'demo';
     const sq = sp && live && !sp.leaving ? S.people.get(sp.id) : null;
