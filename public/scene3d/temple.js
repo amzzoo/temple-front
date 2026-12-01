@@ -148,6 +148,33 @@ const SHAPES = [
   [/^rail[WE]/, railing],                     // 石栏
   [/^plot\d+$/, soilBed],                     // 菜园的土畦（#366）
 ];
+// 西南主塔（#73 第 2 步，参考那烂陀 Temple No. 3）：五层往上收的砖台、顶上覆钵和刹；朝大道那面有一道台阶通到第一层，
+// 第一层台上四角各一座小塔。全部在占地 w × w 里面（台阶是切进第一层的，不伸出占地，所以碰撞照旧看 WORLD）。face：台阶朝 +x（1）或 −x（−1）
+export function steppedStupa(w, face = 1) {
+  const ps = [], H1 = 3.0, stair = Math.min(3.6, w * 0.3), sw = Math.min(2.4, w * 0.2);
+  // 第一层：台阶那一边让出 stair 宽，两旁是夹着台阶的砖墙
+  ps.push(part(box(w - stair, H1, w), STONE.brick, { x: -face * stair / 2, y: H1 / 2 }));
+  for (const s of [-1, 1]) ps.push(part(box(stair, H1, (w - sw) / 2), STONE.brickDark, { x: face * (w / 2 - stair / 2), y: H1 / 2, z: s * (w + sw) / 4 }));
+  const steps = 10;
+  for (let k = 0; k < steps; k++) { const d = stair / steps, h = (H1 * (k + 1)) / steps; ps.push(part(box(d, h, sw), STONE.sand, { x: face * (w / 2 - d * (k + 0.5)), y: h / 2 })); }
+  // 上面四层，每层收进去一些
+  let y = H1;
+  for (const [f, h] of [[0.78, 3.4], [0.6, 3.2], [0.44, 3.0], [0.3, 2.6]]) {
+    ps.push(part(box(w * f, h, w * f), STONE.brick, { y: y + h / 2 }));
+    ps.push(part(box(w * f + 0.3, 0.22, w * f + 0.3), STONE.brickDark, { y: y + 0.11 })); // 每层底下一道线脚
+    y += h;
+  }
+  const r = w * 0.12;
+  ps.push(part(cyl(r * 0.85, r, 1.2, 12), STONE.white, { y: y + 0.6 }));            // 覆钵
+  ps.push(part(box(r * 0.9, 0.4, r * 0.9), STONE.sandDark, { y: y + 1.4 }));        // 平头
+  ps.push(part(cyl(0.08, 0.16, 1.4, 6), STONE.bronze, { y: y + 2.3 }));             // 刹
+  // 第一层台上四角的小塔
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const x = sx * (w / 2 - 0.7) - (sx === face ? face * stair : 0), z = sz * (w / 2 - 0.7);
+    ps.push(part(box(0.9, 0.5, 0.9), STONE.brick, { x, z, y: H1 + 0.25 }), part(cyl(0.28, 0.36, 0.6, 8), STONE.white, { x, z, y: H1 + 0.8 }), part(cyl(0.03, 0.05, 0.4, 5), STONE.bronze, { x, z, y: H1 + 1.3 }));
+  }
+  return merge(ps);
+}
 // 照现在的 WORLD 做（院落数是后台设定，地图可能在载入之后才换，#73）：照占地做的样子会被换掉，手工做的（香炉、钟……）不动
 export function fitModels(world = WORLD) {
   for (const [k, poly] of Object.entries(world.blocks)) {
@@ -155,7 +182,12 @@ export function fitModels(world = WORLD) {
     const hit = SHAPES.find(([re]) => re.test(k)); if (!hit) continue;
     const make = hit[1](poly); make.fit = true; MODELS[k] = make;
   }
-  if (world.blocks.stupa) MODELS.stupa = () => MODELS.pagoda().scale(1.45, 1.45, 1.45); // 佛塔：石塔的样子放大
+  if (world.blocks.stupa) {
+    // 佛塔：占地够大（#73 第 2 步西南主塔，8 m 以上）画阶梯砖塔，台阶朝大道；小的照旧是石塔放大
+    // 中心在这里自己算：fitModels() 在模组载入时就跑，下面的 const center 那时还不能用（TDZ，同 temple-front#40）
+    const poly = world.blocks.stupa, { w, d } = extent(poly), cx = poly.reduce((s, p) => s + p[0], 0) / poly.length, size = Math.min(w, d);
+    MODELS.stupa = size >= 8 ? () => steppedStupa(size, cx < 0 ? 1 : -1) : () => MODELS.pagoda().scale(1.45, 1.45, 1.45);
+  }
   if (world.blocks.bodhi) MODELS.bodhi = bodhi;
   if (world.blocks.tank) MODELS.tank = waterTank; // 菜园的水缸（#366）
   if (world.blocks.well) MODELS.well = well;       // 水井（#369）
