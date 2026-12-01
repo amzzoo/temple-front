@@ -10,6 +10,7 @@ import {scatterPoints} from '../public/scene3d/scatter.js';
 import {createPaving} from '../public/scene3d/paving.js';
 import {createSurfaces} from '../public/scene3d/materials.js';
 import {createSunShadows,createTempleLights} from '../public/scene3d/lighting.js';
+import {LAMP} from '../public/scene3d/lamps.js'; // 石柱油灯的火焰高度（#73 第 3 步；原来石灯笼是 1.22）
 import {createHorizon,distantTreeSites,horizonBounds} from '../public/scene3d/horizon.js';
 import {buildWorld} from '../shared/world.js';
 import {geometryKey,packGeometry,unpackGeometry} from '../public/scene3d/geometry-data.js';
@@ -101,7 +102,7 @@ test('暖灯受附近位置与实际供灯状态限制，日光投影只跟随�
  lights.update({x:1,z:1},1,0,options,true);
  const [light]=scene.children;
  assert.ok(light.isPointLight&&light.intensity>0);
- assert.deepEqual(light.position.toArray(),[1,1.22,1]);
+ assert.deepEqual(light.position.toArray(),[1,LAMP.flameY,1]);
  assert.equal(light.castShadow,true);
  lights.update({x:8,z:0},0,1,options);
  assert.deepEqual(light.position.toArray(),[8,1.05,0]);
