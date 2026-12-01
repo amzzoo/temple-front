@@ -2,7 +2,7 @@
 // 浏览器要求用户点过一次才能出声，所以 init() 只在点击时调用。
 
 export const Sound = {
-  ctx: null, master: null, dry: null, wet: null, noiseBuf: null, on: true, night: 0, day: 0, ambientTimer: 0,
+  ctx: null, master: null, dry: null, wet: null, noiseBuf: null, on: true, night: 0, day: 0, near: 0, ambientTimer: 0, // near：离最近的鸟多近（0..1，#382；画面每秒更新）
 
   init() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
@@ -59,15 +59,17 @@ export const Sound = {
     this.ambientTimer = setInterval(() => {
       if (!this.on || document.hidden || this.ctx.state !== 'running') return;
       if (this.night > 0.3 && Math.random() < 0.35 * this.night) { const f = 4100 + Math.random() * 500, n = 3 + ((Math.random() * 3) | 0); for (let i = 0; i < n; i++) this.tone(f, 0.008 * this.night, 0.03, i * 0.055, 'sine', 0.004, 0.2); }
-      if (this.day > 0.45 && Math.random() < 0.06 * this.day) this.bird();
+      // 鸟叫（#382）：靠近树上、塔上的鸟才听得见，越近越常叫、越大声；不在全寺一直放
+      if (this.day > 0.3 && this.near > 0 && Math.random() < 0.14 * this.day * this.near) this.bird(this.near);
+      if (this.near > 0.5 && Math.random() < 0.02 * this.near) this.noise(1.6, 'bandpass', 900, 0.6, 0.012 * this.near, 0, 0.5, 0.6); // 风吹树叶，轻轻的
     }, 400);
   },
-  bird() {
+  bird(v = 1) {
     const c = this.ctx, n = 2 + ((Math.random() * 3) | 0), base = 2400 + Math.random() * 1400;
     for (let i = 0; i < n; i++) {
       const t = c.currentTime + i * (0.12 + Math.random() * 0.06), o = c.createOscillator(), g = c.createGain();
       o.frequency.setValueAtTime(base, t); o.frequency.exponentialRampToValueAtTime(base * 1.35, t + 0.05); o.frequency.exponentialRampToValueAtTime(base * 0.95, t + 0.1);
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.012 * this.day, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.012 * this.day * v), t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
       o.connect(g); this.out(g, 0.5); o.start(t); o.stop(t + 0.15);
     }
   },

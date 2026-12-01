@@ -33,6 +33,7 @@ export const EFFECTS = [
   ['lampShadows','fx_lampShadows'],
   ['monkModel','fx_monkModel'], // 人物低模（#168）：Tripo 1000 Mesh + GPU 顶点动画；关掉就画原来的程序模型
   ['monkLod','fx_monkLod','nearLimit',0,200,1,60],
+  ['birds','fx_birds','count',0,16,1,8], // 鸟（amzzoo/temple#382）：停在菩提树、佛塔顶上，偶尔飞过；靠近才听得见鸟叫。只是画面，不算人数
 ];
 export const defaults = (mobile=false) => Object.fromEntries(EFFECTS.map(([id,,param,,,,value]) => {
   const on = !['sunShadows','lampShadows'].includes(id) && !(mobile && ['grass','leaves','normals'].includes(id));
