@@ -25,6 +25,21 @@ export const snapshotAge = (t, date, elapsed = 0) => (Number.isFinite(date) && N
 // 入寺候补的租约（#200 第 4 部分第 3 步）多久续一次：照服务器说的 next（排在前面 2 秒、其他 30 秒）加减 10%
 export const leaseDelay = (next, rnd = Math.random) => Math.round((Number.isFinite(next) && next >= 1000 ? next : 30_000) * (0.9 + 0.2 * rnd()));
 
+// 方案 A 第三段（#326）：看共享画面的人按了「排队入寺」才拿租约（POST /watch/lease {}），不再一进来就自动拿；
+// 照 next 续 {id}；「取消候补」送 {id, cancel: true}（204）。{id, leave: true}（pagehide 的 sendBeacon）只是「现在不在」，不是取消。
+// POST 的回应是哪一种：
+//   go：有空位又没人在等，马上入寺（一般的 hello，不带租约）；ticket：拿到 / 续上了（id、pos、next、hold?）
+//   timeout：轮到了没来，已退出候补（不再自动重新拿）；gone：服务器不认得这张票了（不自动重新拿，按钮再出现）
+//   busy（429）/ full（503 或别的拒绝）：没排进去，如实说；retry：带着票却暂时失败（代理的 5xx 等），票留着、过一会再续
+export function leaseKind(status, j, hadLease) {
+  if (status >= 200 && status < 300 && j && j.go) return 'go';
+  if (status >= 200 && status < 300 && j && typeof j.id === 'string') return 'ticket';
+  if (status === 404) return j && j.reason === 'timeout' ? 'timeout' : 'gone';
+  if (hadLease) return 'retry';
+  return status === 429 ? 'busy' : 'full';
+}
+export const leaseCancel = (id) => ({ id, cancel: true });
+
 // 共享快照 → 和 WebSocket 观礼一样的快照消息（同一段程序画）。
 // now：照回应的 Date 估的服务器此刻时间（比生成时间早就用生成时间 t）。格式不对回 null。
 export function toSnapshot(j, now) {

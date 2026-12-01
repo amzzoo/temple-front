@@ -11,3 +11,17 @@ export function watchOn(s, e, m = {}) {
 export const helloOf = (s, v, token) => (s.want ? { t: 'hello', v, token, watch: true } : { t: 'hello', v, token });
 // 观礼中按"入寺"：同一条连线送一般的 hello
 export const enterOf = (v, token) => ({ t: 'hello', v, token });
+// 方案 A 第三段（#326）：观礼的人不再一连上就进候补，按了「排队入寺」才送 {t:'wait'}、「取消候补」送 {t:'unwait'}。
+// 服务器回的 wq 是哪一种：
+//   go：有空位又没人在等，马上照一般的 hello 入寺
+//   turn：轮到了（hold 毫秒内替你留座位）；queued：候补第 pos 位
+//   timeout：轮到了没来，已退出候补（照样观礼、按钮再出现）；busy / full：同一个网络排太多 / 候补满了，没排进去；left：不在候补里（取消了）
+export function wqKind(m) {
+  if (!m || typeof m !== 'object') return 'left';
+  if (m.go) return 'go';
+  if ((m.pos | 0) > 0) return m.hold > 0 ? 'turn' : 'queued';
+  if (m.reason === 'timeout' || m.reason === 'busy' || m.reason === 'full') return m.reason;
+  return 'left';
+}
+export const waitMsg = () => ({ t: 'wait' });
+export const unwaitMsg = () => ({ t: 'unwait' });
