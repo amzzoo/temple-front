@@ -22,3 +22,17 @@ test('观礼 → 真的入寺 → 断线重连：一般的入寺（回到自己�
   watchOn(w, 'snapshot', { you: 'abc' });
   assert.deepEqual(helloOf(w, 16, 't'), { t: 'hello', v: 16, token: 't' });
 });
+
+test('amzzoo/temple#326 第三段：按了才排；服务器回的 wq 分得清是哪一种', async () => {
+  const { wqKind, waitMsg, unwaitMsg } = await import('../public/watch.js');
+  assert.deepEqual(waitMsg(), { t: 'wait' }); assert.deepEqual(unwaitMsg(), { t: 'unwait' });
+  assert.equal(wqKind({ t: 'wq', go: true }), 'go', '有空位又没人在等：马上入寺');
+  assert.equal(wqKind({ t: 'wq', pos: 3 }), 'queued');
+  assert.equal(wqKind({ t: 'wq', pos: 1, hold: 20000 }), 'turn');
+  assert.equal(wqKind({ t: 'wq', pos: 0, reason: 'timeout' }), 'timeout', '轮到了没来');
+  assert.equal(wqKind({ t: 'wq', pos: 0, reason: 'busy' }), 'busy');
+  assert.equal(wqKind({ t: 'wq', pos: 0, reason: 'full' }), 'full');
+  assert.equal(wqKind({ t: 'wq', pos: 0 }), 'left', '取消了');
+  assert.equal(wqKind({ t: 'wq', pos: 0, reason: 'other' }), 'left', '不认得的原因：当成不在候补里');
+  assert.equal(wqKind(null), 'left');
+});

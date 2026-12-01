@@ -23,7 +23,7 @@ export function createLectureStage(scene,world) {
     const platform=new THREE.Mesh(platformGeometry,frameMaterial);platform.position.set(0,0.225,0.05);root.add(platform);
     const figure=new THREE.Mesh(figureGeometry,figureMaterial);figure.position.set(0,p.builtInPlatform?0:0.45,0.12);figure.scale.setScalar(1.55);root.add(figure);
     const plaque=new THREE.Mesh(geometry,posterMaterial);plaque.position.set(0,2.7,0.18);plaque.scale.set(3.2,1.6,1);root.add(plaque);
-    return {frame,cloth,image,figure,plaque,rollers,platform,builtInPlatform:p.builtInPlatform};
+    return {frame,cloth,image,figure,plaque,rollers,platform,builtInPlatform:p.builtInPlatform,screen:p.screen!==false}; // 露天说法场（screen: false，amzzoo/temple#76）：不立幕布，视频节目也画讲经人物
   });
   let texture=null,video=null,lastText='',lastFrame={active:false};
   const setText=(label,episode)=>{
@@ -38,7 +38,7 @@ export function createLectureStage(scene,world) {
       if(showVideo&&f.media!==video){texture?.dispose();video=f.media;texture=new THREE.VideoTexture(video);texture.colorSpace=THREE.SRGBColorSpace;}
       const ready=showVideo&&f.listening&&video?.videoWidth>0;
       const map=ready?texture:poster;if(posterMaterial.map!==map){posterMaterial.map=map;posterMaterial.needsUpdate=true;}
-      for(const s of stages){s.frame.visible=s.cloth.visible=s.image.visible=showVideo;s.figure.visible=s.plaque.visible=!showVideo;s.platform.visible=!showVideo&&!s.builtInPlatform;s.rollers.forEach(m=>m.visible=showVideo);
+      for(const s of stages){const screen=showVideo&&s.screen;s.frame.visible=s.cloth.visible=s.image.visible=screen;s.figure.visible=s.plaque.visible=!screen;s.platform.visible=!screen&&!s.builtInPlatform;s.rollers.forEach(m=>m.visible=screen);
         if(ready){const a=video.videoWidth/video.videoHeight,box=6.7/3.77;s.image.scale.set(a>box?6.7:3.77*a,a>box?6.7/a:3.77,1);}else{s.image.scale.set(6.7,3.77,1);}}
     },
     update(t){if(!group.visible)return;for(const s of stages)s.figure.rotation.x=lastFrame.episode?.kind==='audio'?Math.sin(t/900)*0.018:0;},

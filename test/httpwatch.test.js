@@ -51,3 +51,17 @@ test('入寺候补的租约照服务器说的 next 加减 10% 续；不对就 30
   assert.equal(leaseDelay(undefined, () => 0.5), 30000);
   assert.equal(leaseDelay(10, () => 0.5), 30000);
 });
+
+test('amzzoo/temple#326 第三段：租约的回应分得清；轮到了没来、不认得了都不自动重新拿', async () => {
+  const { leaseKind, leaseCancel } = await import('../public/httpwatch.js');
+  assert.equal(leaseKind(200, { go: true, pos: 0 }, false), 'go', '有空位又没人在等：直接入寺');
+  assert.equal(leaseKind(200, { id: 'x', pos: 4, next: 30000 }, false), 'ticket');
+  assert.equal(leaseKind(200, { id: 'x', pos: 1, hold: 20000 }, true), 'ticket');
+  assert.equal(leaseKind(404, { reason: 'timeout' }, true), 'timeout');
+  assert.equal(leaseKind(404, {}, true), 'gone');
+  assert.equal(leaseKind(502, {}, true), 'retry', '带着票暂时失败：票留着、过一会再续');
+  assert.equal(leaseKind(429, {}, true), 'retry');
+  assert.equal(leaseKind(429, {}, false), 'busy', '新拿被拒：同一个网络太多');
+  assert.equal(leaseKind(503, {}, false), 'full', '候补满了');
+  assert.deepEqual(leaseCancel('abc'), { id: 'abc', cancel: true }, '取消不是 leave（leave 只是现在不在）');
+});
