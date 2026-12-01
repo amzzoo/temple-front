@@ -68,6 +68,21 @@ test('图集：排好之后每帧不上传，礼拜也一样（#315 更正 8）�
   assert.equal(atlas.loads,1);
 });
 
+test('图集：格子里的人都已经一个一个画出来（一个都不剩）也不出错，之后有人了照样画',async()=>{
+  // 两个人在寺里、都在名单上：远处人群减完是 0。原来第一次排列时图集网格还没建、growAtlas 回 null，每一帧都丢例外（本机两个浏览器验收 #344 时发现）
+  const atlas=fakeAtlas();
+  const [[key,[cx,cz]]]=createTestCrowd(WORLD,1).cells;
+  const S={status:'live',me:null,people:new Map(),count:2,rc:{},crowd:{s:2,cells:new Map([[key,[cx,cz,2,0]]])}};
+  for(const id of ['a','b'])S.people.set(id,{id,x:cx*2+1,z:cz*2+1,dx:cx*2+1,dz:cz*2+1,mt:0,sitting:false});
+  const c=createCrowd(scene,S,undefined,undefined,{loadAtlas:atlas.fn});
+  c.preload();await settle();
+  c.update(Date.now(),0,true,{atlas:true});
+  assert.equal(c.mode,'atlas');assert.equal(c.count,0);
+  S.count=5;S.crowd={s:2,v:2,cells:new Map([[key,[cx,cz,5,0]]])};
+  c.update(Date.now(),2000,true,{atlas:true});
+  assert.ok(c.count>=1&&c.count<=3,`多出来的人画成人群（${c.count}）`);
+});
+
 test('图集：不超过此刻的真实人数，人少了马上少画（诚实原则 #158）',async()=>{
   const atlas=fakeAtlas();
   const [[key,[cx,cz]]]=createTestCrowd(WORLD,1).cells;
