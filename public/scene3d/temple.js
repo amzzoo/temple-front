@@ -83,6 +83,13 @@ const lantern = () => merge([
   part(cyl(0.13, 0.13, 0.05, 8), STONE.sandDark, { y: 0.55 }),           // 柱身的箍
   ...lampHead(1.34),
 ]);
+// 入口石碑（#414 多地图）：底座、碑身、碑首，碑顶一朵小莲花；只是样子，点了走过去送 go（app.js 的 goTap）
+const stele = () => merge([
+  part(box(1.0, 0.25, 0.6), STONE.sandDark, { y: 0.125 }),
+  part(box(0.8, 1.6, 0.22), STONE.sand, { y: 1.05 }),
+  part(box(0.92, 0.18, 0.3), STONE.sandDark, { y: 1.94 }),
+  part(cyl(0.16, 0.06, 0.16, 8), STONE.white, { y: 2.11 }),
+]);
 // 墙顶、栏柱上的油灯：只有柱头和油碗（站在墙或栏柱上，不占走得到的地方）
 const lampTop = () => merge([part(box(0.3, 0.06, 0.3), STONE.sandDark, { y: 0.03 }), ...lampHead(0.06)]);
 for (const k of Object.keys(WORLD.blocks)) if (k.startsWith('lantern')) MODELS[k] = lantern;
@@ -138,6 +145,26 @@ const bodhiBase = () => {
 const bodhiLeaves = () => BODHI_CROWNS.map(([x,y,z,r]) =>
   part(new THREE.IcosahedronGeometry(r,0), y>4 ? STONE.leaf : STONE.leafDark, {x,y,z}));
 const bodhi = () => merge([...bodhiBase(),...bodhiLeaves()]);
+// 竹林精舍（#414 多地图 V1，简朴）：竹丛照占地（圆）的半径插一丛竹竿，顶上几团叶子；小池是石边 + 水面。
+// 这几个在模组载入时就会被 fitModels 用到，中心和乱数在这里自己算（不靠后面才定义的 center，TDZ 同 temple-front#40）
+const polyMid = (poly) => ({ x: poly.reduce((s, p) => s + p[0], 0) / poly.length, z: poly.reduce((s, p) => s + p[1], 0) / poly.length });
+const bambooClump = (poly) => () => {
+  const c = polyMid(poly), r = Math.max(0.6, extent(poly).w / 2 - 0.25), n = Math.max(6, Math.round(r * r * 5)), ps = [];
+  let seed = Math.abs(Math.round(c.x * 73 + c.z * 131)) + 1; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < n; i++) {
+    const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * r, x = Math.cos(a) * d, z = Math.sin(a) * d, h = 5 + rnd() * 4;
+    ps.push(part(cyl(0.035, 0.05, h, 5), rnd() < 0.5 ? STONE.leaf : STONE.leafDark, { x, z, y: h / 2, rx: (rnd() - 0.5) * 0.12, rz: (rnd() - 0.5) * 0.12 }));
+    if (i % 2 === 0) ps.push(part(new THREE.IcosahedronGeometry(0.7 + rnd() * 0.5, 0), STONE.leaf, { x: x * 1.1, z: z * 1.1, y: h - 0.6, sy: 1.6 }));
+  }
+  return merge(ps);
+};
+const pondShape = (poly) => () => {
+  const { w, d } = extent(poly), rx = w / 2, rz = d / 2;
+  return merge([
+    part(new THREE.TorusGeometry(1, 0.06, 6, 32), STONE.sand, { y: 0.08, rx: Math.PI / 2, sx: rx, sy: rz }),
+    part(cyl(1, 1, 0.03, 32), STONE.water, { y: 0.02, sx: rx - 0.1, sz: rz - 0.1 }),
+  ]);
+};
 const SHAPES = [
   [/^hall[WES]/, brickWall(4.4)],             // 大殿的墙
   [/^court\d+/, brickWall(2.8)],              // 院落的墙
@@ -147,6 +174,9 @@ const SHAPES = [
   [/^dais$/, platform(0.8)],                  // 说法场的讲座
   [/^rail[WE]/, railing],                     // 石栏
   [/^plot\d+$/, soilBed],                     // 菜园的土畦（#366）
+  [/^bamboo\d+$/, bambooClump],               // 竹林精舍的竹丛（#414）
+  [/^pond$/, pondShape],                      // 竹林精舍的小池（#414）
+  [/^pavilion[EW][NS]$/, () => () => merge([part(box(0.26, 2.7, 0.26), STONE.wood, { y: 1.35 }), part(box(0.4, 0.14, 0.4), STONE.sandDark, { y: 0.07 })])], // 亭子的柱子
 ];
 // 西南主塔（#73 第 2 步，参考那烂陀 Temple No. 3）：五层往上收的砖台、顶上覆钵和刹；朝大道那面有一道台阶通到第一层，
 // 第一层台上四角各一座小塔。全部在占地 w × w 里面（台阶是切进第一层的，不伸出占地，所以碰撞照旧看 WORLD）。face：台阶朝 +x（1）或 −x（−1）
@@ -189,6 +219,8 @@ export function fitModels(world = WORLD) {
     MODELS.stupa = size >= 8 ? () => steppedStupa(size, cx < 0 ? 1 : -1) : () => MODELS.pagoda().scale(1.45, 1.45, 1.45);
   }
   if (world.blocks.bodhi) MODELS.bodhi = bodhi;
+  // 往别张地图的入口（#414，物件带 to）：一块石碑，碑顶一朵莲花（占地 1 × 0.6 m，和 WORLD 的 box 一样）
+  for (const [k, o] of Object.entries(world.objects || {})) if (o.to && world.blocks[k]) MODELS[k] = stele;
   if (world.blocks.tank) MODELS.tank = waterTank; // 菜园的水缸（#366）
   if (world.blocks.well) MODELS.well = well;       // 水井（#369）
   if (world.blocks.brickpile) MODELS.brickpile = brickPile; // 砖堆（#367）
@@ -204,7 +236,15 @@ const center = (poly) => ({ x: poly.reduce((s, p) => s + p[0], 0) / poly.length,
 // 大殿、院落、石栏、菩提树都是障碍，照占地画（上面的 SHAPES）。#73 第 2 步换成真的建筑（回廊、屋顶、柱子……）
 function extras(world) {
   const ps = [];
-  const gate = world.blocks.gateL && center(world.blocks.gateL), gateR = world.blocks.gateR && center(world.blocks.gateR);
+  // 竹林精舍的亭子（#414）：四根柱子上一个四角攒尖顶（在半空中，不挡路）
+  const posts = ['pavilionWN', 'pavilionEN', 'pavilionES', 'pavilionWS'].map((k) => world.blocks[k]).filter(Boolean);
+  if (posts.length === 4) {
+    const cs = posts.map(polyMid), cx = cs.reduce((s, c) => s + c.x, 0) / 4, cz = cs.reduce((s, c) => s + c.z, 0) / 4, span = Math.abs(cs[1].x - cs[0].x) + 1.4;
+    ps.push(part(box(span, 0.16, span), STONE.wood, { x: cx, z: cz, y: 2.78 }));
+    ps.push(part(new THREE.ConeGeometry(span * 0.78, 1.6, 4), STONE.roof, { x: cx, z: cz, y: 3.66, ry: Math.PI / 4 }));
+    ps.push(part(cyl(0.05, 0.1, 0.5, 6), STONE.bronze, { x: cx, z: cz, y: 4.7 }));
+  }
+  const gate =world.blocks.gateL && center(world.blocks.gateL), gateR = world.blocks.gateR && center(world.blocks.gateR);
   // 塔门的横梁：三道，跨在两根柱子之间，两头翘起
   if (gate && gateR) {
     const w = gateR.x - gate.x + 1.6, cx = (gate.x + gateR.x) / 2;
