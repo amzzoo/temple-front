@@ -210,7 +210,8 @@ test('散布结果可复现，避开道路、区域内部和现有障碍',()=>{
 });
 test('石板不遮住人物脚下光圈，有材质 UV，关闭时释放独有几何',()=>{
  const scene=new THREE.Scene(),mat=new THREE.MeshLambertMaterial(),paving=createPaving(scene,WORLD,mat,{on:true,size:1});
- assert.equal(scene.children.length,1);const g=scene.children[0].geometry;g.computeBoundingBox();assert.ok(g.boundingBox.max.y<.025);assert.ok(g.attributes.uv);
+ assert.equal(scene.children.length,2);assert.equal(scene.children[1].name,'axis earth'); // 石板路 + 两旁的夯土带（#73 第 2 步）
+ const g=scene.children[0].geometry;g.computeBoundingBox();assert.ok(g.boundingBox.max.y<.025);assert.ok(g.attributes.uv);
  let disposed=false;g.addEventListener('dispose',()=>disposed=true);paving.configure({on:false,size:1});assert.equal(scene.children.length,0);assert.equal(disposed,true);paving.dispose();mat.dispose();
 });
 
