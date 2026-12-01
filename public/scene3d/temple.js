@@ -14,6 +14,7 @@ import { worldUV } from './materials.js';
 import { inPolygon } from './effects-config.js';
 import { varyGeometry } from './variation.js';
 import { BODHI_CROWNS, createBodhiCards } from './foliage.js';
+import { lampTops, lampFlames } from './lamps.js';
 
 export const STONE = {
   brick: 0x9c5038, brickDark: 0x763a29, sand: 0xc4a57a, sandDark: 0x9a7f5a, white: 0xe9e3d3,
@@ -69,14 +70,21 @@ export const MODELS = {
   gateL: () => merge([part(box(0.6, 8.2, 0.6), STONE.sand, { y: 4.1 }), part(box(0.8, 0.3, 0.8), STONE.sandDark, { y: 0.15 })]),
   gateR: () => merge([part(box(0.6, 8.2, 0.6), STONE.sand, { y: 4.1 }), part(box(0.8, 0.3, 0.8), STONE.sandDark, { y: 0.15 })]),
 };
-// 石灯笼：石柱 + 灯头（四个都一样）
+// 古印度石柱油灯（#73 第 3 步，scene3d/lamps.js）：两层方座、八角石柱、莲花柱头、浅油碗；火焰另外画（天黑才亮）。不是石灯笼、不是路灯
+const lampHead = (y0) => [
+  part(cyl(0.2, 0.11, 0.14, 8), STONE.sand, { y: y0 + 0.07 }),           // 莲花柱头（往上张开）
+  part(cyl(0.23, 0.23, 0.04, 10), STONE.sandDark, { y: y0 + 0.16 }),     // 柱头上的盘
+  part(cyl(0.17, 0.09, 0.09, 10), STONE.bronze, { y: y0 + 0.225 }),      // 油碗
+];
 const lantern = () => merge([
-  part(box(0.4, 0.15, 0.4), STONE.sandDark, { y: 0.07 }),
-  part(cyl(0.12, 0.15, 0.9, 6), STONE.sand, { y: 0.6 }),
-  part(box(0.42, 0.35, 0.42), STONE.sand, { y: 1.2 }),
-  part(box(0.22, 0.2, 0.43), STONE.flame, { y: 1.2 }),
-  part(new THREE.ConeGeometry(0.38, 0.3, 4), STONE.sandDark, { y: 1.53, ry: Math.PI / 4 }),
+  part(box(0.52, 0.16, 0.52), STONE.sandDark, { y: 0.08 }),
+  part(box(0.4, 0.12, 0.4), STONE.sand, { y: 0.22 }),
+  part(cyl(0.1, 0.12, 1.06, 8), STONE.sand, { y: 0.81 }),
+  part(cyl(0.13, 0.13, 0.05, 8), STONE.sandDark, { y: 0.55 }),           // 柱身的箍
+  ...lampHead(1.34),
 ]);
+// 墙顶、栏柱上的油灯：只有柱头和油碗（站在墙或栏柱上，不占走得到的地方）
+const lampTop = () => merge([part(box(0.3, 0.06, 0.3), STONE.sandDark, { y: 0.03 }), ...lampHead(0.06)]);
 for (const k of Object.keys(WORLD.blocks)) if (k.startsWith('lantern')) MODELS[k] = lantern;
 
 // 公共菜园（amzzoo/temple#366）：土畦照占地画（低低的土台、四边一圈压实的土埂），菜在 scene3d/garden.js 另外画；
@@ -374,7 +382,6 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
   const mat=surfaces?.material('stone')||flatMaterial();
   const objects={},meshes=[],roofs=[],proxies=new Map(),proxyMaterial=progressive?flatMaterial():null;
   const glow=new THREE.MeshBasicMaterial({color:STONE.flame});
-  const glowGeo=new THREE.BoxGeometry(.26,.22,.46);
   let leafFallback=null,leafCards=null;
   function add(mesh){meshes.push(mesh);scene.add(mesh);}
   function setFoliage(texture){
@@ -413,10 +420,14 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
       mesh.userData.object=key;mesh.castShadow=true;mesh.receiveShadow=true;
       add(mesh);objects[key]=mesh;
     }
-    if(key.startsWith('lantern')){
-      const flame=new THREE.Mesh(glowGeo,glow);
-      flame.position.set(c.x,1.2,c.z);
-      add(flame);
+  }
+  // 石柱油灯（#73 第 3 步）：墙顶、栏柱上的那几盏和石头一起合批；所有火焰合成一个 mesh（一次 draw）
+  for(const t of lampTops(WORLD)){const geometry=worldUV(lampTop());geometry.translate(t.x,t.y,t.z);addStatic({kind:'stone',geometry});}
+  {
+    const flames=lampFlames(WORLD);
+    if(flames.length){
+      const flame=new THREE.Mesh(merge(flames.map((f)=>part(new THREE.ConeGeometry(.055,.17,6),STONE.flame,{x:f.x,y:f.y,z:f.z}))),glow);
+      flame.userData.lampFlames=flames.length;add(flame);
     }
   }
   function prepare(record){
@@ -459,7 +470,7 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
   return {
     objects,glow,setFoliage,prepare,commit,cushions,
     // 现在画面上挡视线的建筑（墙、柱、屋顶；照当下显示：在殿里剖开的屋顶不算）：点远处的蒲团时判断有没有被挡住（amzzoo/temple#344）
-    occluders:()=>[...meshes.filter(m=>m.visible&&m.geometry!==glowGeo),...proxies.values()],
+    occluders:()=>[...meshes.filter(m=>m.visible&&!m.userData.lampFlames),...proxies.values()],
     jobs:progressive?jobs.filter(job=>job.id!=='entrance'):[],
     update(nextViewer){
       viewer=nextViewer;
@@ -469,7 +480,7 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
       const strength=next.variation.on?next.variation.strength:0;
       if(strength===variation)return;
       variation=strength;
-      for(const mesh of meshes)if(mesh.geometry!==glowGeo)varyGeometry(mesh.geometry,variation);
+      for(const mesh of meshes)if(!mesh.userData.lampFlames)varyGeometry(mesh.geometry,variation);
     },
     dispose(){
       cushions?.dispose();
@@ -479,9 +490,9 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
       proxyMaterial?.dispose();
       for(const mesh of meshes){
         scene.remove(mesh);
-        if(mesh.geometry!==glowGeo)mesh.geometry.dispose();
+        mesh.geometry.dispose(); // 火焰（userData.lampFlames）也是自己合出来的一份，一起放掉
       }
-      glowGeo.dispose();glow.dispose();
+      glow.dispose();
       if(!surfaces)mat.dispose();
     },
   };
