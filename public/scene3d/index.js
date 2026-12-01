@@ -24,6 +24,7 @@ import { createLectureStage } from './lecture.js';
 import { createGarden } from './garden.js';
 import { createCarry } from './carry.js';
 import { createSweep } from './sweep.js';
+import { createCircuitMarker } from './circuit.js';
 import { createBirds, dayNight } from './birds.js';
 import { createSunShadows, createTempleLights } from './lighting.js';
 
@@ -99,6 +100,7 @@ export function createScene3D(cv, opts) {
   const carry = createCarry(scene, S, (x, z) => gy(x, z));
   const bricks = createBricks(scene, S, WORLD, (x, z) => gy(x, z)); // 搬砖（#367）：工地上叠的砖、抱着的砖
   const sweepPiles = createSweep(scene, WORLD, (x, z) => gy(x, z)); // 要打扫的落叶（#368）：只画服务器确认过的堆数 // 挑水的扁担和水桶（#369）：只画服务器说挑着水的人 // 菜园的菜和水面（#366）：只画服务器确认过的状态
+  const circuitMark = createCircuitMarker(scene, WORLD, (x, z) => gy(x, z)); // 绕塔的起点（#360）：佛塔本身不能点，点这块石板
   const birds = createBirds(scene, WORLD); // 鸟（#382）：画面的装饰，不是访客
   let earAt = 0;
   const effects = createEffects(scene, WORLD, mobile,
@@ -274,6 +276,7 @@ export function createScene3D(cv, opts) {
     if (who) { tapPerson?.(who); return; }
     const act = objectAt(x, y);
     if (act) { tapObject?.(act); return; }
+    if (circuitMark && (S.status === 'live' || S.status === 'demo')) { aim(x, y); if (ray.intersectObject(circuitMark.mesh, false).length) { tapObject?.('circuit'); return; } }
     const leaf = leafAt(x, y); // 落叶堆（#368）：交给 app.js 照物件的名字处理
     if (leaf !== null) { tapObject?.('leaf' + leaf); return; }
     const cushion = cushionHit(x, y);
