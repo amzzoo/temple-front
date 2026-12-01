@@ -14,7 +14,7 @@ import { CAM, clamp, orbit, facing, cameraFacing, groundHit, isTap, blockList } 
 import { createPeople, HEAD_Y, applyPose } from './people.js';
 import {monkSceneLight} from './monk-vat.js';
 import { createCrowd } from './crowd.js';
-import { MODELS } from './temple.js';
+import { MODELS, createBricks } from './temple.js';
 import { createEffects } from './effects.js';
 import { sunDir, mix } from './sky.js';
 import { DISTANT_MIST, MIST_OFF, environmentAt, mistAt } from './environment.js';
@@ -96,6 +96,7 @@ export function createScene3D(cv, opts) {
   const lectureStage = createLectureStage(scene, WORLD);
   const garden = createGarden(scene, WORLD, (x, z) => gy(x, z));
   const carry = createCarry(scene, S, (x, z) => gy(x, z));
+  const bricks = createBricks(scene, S, WORLD, (x, z) => gy(x, z)); // 搬砖（#367）：工地上叠的砖、抱着的砖
   const sweepPiles = createSweep(scene, WORLD, (x, z) => gy(x, z)); // 要打扫的落叶（#368）：只画服务器确认过的堆数 // 挑水的扁担和水桶（#369）：只画服务器说挑着水的人 // 菜园的菜和水面（#366）：只画服务器确认过的状态
   const effects = createEffects(scene, WORLD, mobile,
     ground, renderer.capabilities.getMaxAnisotropy(),COL.outside,onLoad,texture=>renderer.initTexture(texture),{persist:!renderTest}); // 每个障碍画在它的占地上
@@ -221,7 +222,7 @@ export function createScene3D(cv, opts) {
     return h.object === meBody ? S.people.get(S.me) || null : S.people.get(h.object.userData.id) || null;
   }
   // 光线碰到的物件（香炉、钟、灯台）→ 对应的动作（规则表里 near 是这个物件的那个）；菜园的土畦、水缸（#366）不在动作表，回物件的名字，app.js 的 tapObject 照名字处理
-  const actionOf = (key) => Object.entries(ACTIONS).find(([, r]) => r.near === key)?.[0] || (/^plot\d+$|^tank$|^well$/.test(key) ? key : null);
+  const actionOf = (key) => Object.entries(ACTIONS).find(([, r]) => r.near === key)?.[0] || (/^plot\d+$|^tank$|^well$|^brickpile$|^bricksite$/.test(key) ? key : null);
   function objectAt(x, y) {
     if (S.status !== 'live' && S.status !== 'demo') return null;
     aim(x, y);
@@ -301,7 +302,7 @@ export function createScene3D(cv, opts) {
     crowd.update(Date.now(), tms, effects.crowdOn, { ...effects.crowdLook, brightness: monkLight?.brightness ?? 1, light: monkLight }); // 画法、淡一点、此刻的光线（和远景人物同一种亮度）
     lectureStage.update(tms);
     garden.update(S.status === 'live' || S.status === 'demo' ? S.garden : null, Date.now() + (S.offset || 0), tms);
-    carry.update(Date.now());
+    carry.update(Date.now()); bricks.update(Date.now());
     sweepPiles.update(S.status === 'live' || S.status === 'demo' ? S.leaves : null, Date.now() + (S.offset || 0), tms);
     // 目标框跟着选中的人（他离开、或看不到大家时就收起来）
     const sp = selected?.(), live = S.status === 'live' || S.status === 'demo';
