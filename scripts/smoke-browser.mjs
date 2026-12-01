@@ -63,11 +63,17 @@ const result = await ev(`(async () => {
   const js = window.__js;
   if (!js || !js.scene || !js.scene.FX || !js.scene.FX.entered) return { ok: false, why: '按了入寺，3D 画面没有进去' };
   await s(3000);
+  // 细节几何要在动（temple-front#46）：慢的绘图（这里就是软件绘图）上也要在 25 秒内多载一点或载完，不能卡在 0/n 只剩代理方块
+  const notice = document.getElementById('detailNotice'), done = () => (notice.hidden ? Infinity : Number((/(\\d+)\\s*\\/\\s*\\d+/.exec(notice.textContent) || [])[1] ?? -1));
+  const before = done();
+  let after = before;
+  for (let i = 0; i < 100 && after <= before && before !== Infinity; i++) { await s(250); after = done(); }
+  if (before !== Infinity && after <= before) return { ok: false, why: '细节几何 25 秒都没有进度（' + notice.textContent + '）：渐进载入卡住了' };
   const stats = js.scene.debug && js.scene.debug.stats ? js.scene.debug.stats() : null;
-  return { ok: true, status: js.S.status, people: js.S.people.size, calls: stats && stats.calls, triangles: stats && stats.triangles };
+  return { ok: true, status: js.S.status, people: js.S.people.size, calls: stats && stats.calls, triangles: stats && stats.triangles, detail: notice.hidden ? 'done' : notice.textContent };
 })()`);
 if (!result?.ok) fail((result?.why || '页面里的检查没有跑完') + (errors.length ? '\n  ' + [...new Set(errors)].slice(0, 10).join('\n  ') : ''));
 if (errors.length) fail('有未处理的例外：\n  ' + [...new Set(errors)].slice(0, 10).join('\n  '));
 if (!(result.calls > 0)) fail('入寺了但没有画任何东西（draw calls = ' + result.calls + '）');
-console.log(`✔ 冒烟通过：${result.status}、${result.people} 个人、${result.calls} 次 draw、${result.triangles} 个三角面，没有例外`);
+console.log(`✔ 冒烟通过：${result.status}、${result.people} 个人、${result.calls} 次 draw、${result.triangles} 个三角面，细节 ${result.detail}，没有例外`);
 cleanup(); process.exit(0);
