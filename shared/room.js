@@ -2,7 +2,7 @@
 // 服务器用它做唯一的判断；浏览器的演示模式和测试也用同一份。
 // 所有方法都返回要发出去的消息：{ events: [...广播], reply: [...只回给本人] }
 
-import { SEATS, GRACE_MS, TOLERANCE_MS, BOW_BACK_MS, ACTIONS, WORLD, WALK_SPEED, MOVE_PER_SEC, REACH_SLACK, NAME_ADJ, NAME_NOUN } from './rules.js';
+import { SEATS, GRACE_MS, TOLERANCE_MS, BOW_BACK_MS, ACTIONS, WORLD, WALK_SPEED, MOVE_PER_SEC, REACH_SLACK, NAME_ADJ, NAME_NOUN, GO_MS } from './rules.js';
 import { cushionAt, matAt } from './cushions.js';
 import { Garden, GARDEN } from './garden.js';
 import { Leaves, SWEEP } from './sweep.js';
@@ -203,20 +203,25 @@ export class MapState {
     this.offerings = {};       // 'incense' | 'lamp' ... -> [{ id, slot, at, by, ttl }]（ttl：供上那一刻的寿命，后台之后再改也不影响已经供上的）
     for (const [a, r] of Object.entries(actions)) if (r.kind === 'offering') this.offerings[a] = [];
     this.roomLast = {};        // 这张图共享的冷却（例如只有一口钟）
-    this.leaves = new Leaves(); // 落叶（#368）：几处固定的落叶，照服务器时间落回来，不计时
-    this.garden = new Garden(); // 公共菜园和水缸（#366）：这张图的人共用一份，状态照服务器时间算，不计时
-    this.bricks = new Bricks(); // 搬砖（#367）：工地上有几块砖（共用、存档）
+    // 菜园、落叶、砖照这张图有没有那些物件（#414 审计第 6 点）：没有就是 null，不建，快照、存档都不带
+    // （竹林精舍没有菜园：不会有一个没人碰得到、照样在长的菜园）。默认地图跟着 WORLD，院落数怎么改都有这些物件
+    const o = this.world.objects || {};
+    this.leaves = o.leaf0 ? new Leaves() : null;           // 落叶（#368）：几处固定的落叶，照服务器时间落回来，不计时
+    this.garden = o.plot0 || o.tank ? new Garden() : null; // 公共菜园和水缸（#366）：这张图的人共用一份，状态照服务器时间算，不计时
+    this.bricks = o.bricksite ? new Bricks() : null;       // 搬砖（#367）：工地上有几块砖（共用、存档）
     this.cushions = new Map(); // 蒲团（#344）：cushion key -> 坐在上面的人的 id（服务器说了算：一个蒲团同时只有一个人）
     this.mats = new Map();     // 佛前礼拜垫（#359）：mat key -> { id, t0 } 最近在上面礼拜的人（拜完自然失效）
   }
   get world() { return this._world || WORLD; }
   // 存档里这张图的部分（默认地图的照旧写在存档的最上层，旧版程序读得懂）
-  toJSON() { return { offerings: this.offerings, garden: this.garden.toJSON(), leaves: this.leaves.toJSON(), bricks: this.bricks.toJSON() }; }
+  toJSON() { return { offerings: this.offerings, ...(this.garden ? { garden: this.garden.toJSON() } : {}), ...(this.leaves ? { leaves: this.leaves.toJSON() } : {}), ...(this.bricks ? { bricks: this.bricks.toJSON() } : {}) }; }
+  // 快照、共享画面里这张图共用的东西（这张图没有的不带）
+  pub(t) { const o = { offerings: this.offerings }; if (this.garden) o.garden = this.garden.pub(t); if (this.leaves) o.leaves = this.leaves.pub(); if (this.bricks) o.bricks = this.bricks.pub(); return o; }
   // 菜、落叶照原来的时间接着算（停机的时间也算），水量、砖数照存档；已经供上的照原来的寿命、原来的位置留着
   restore(d, t) {
-    this.garden.restore(d?.garden, t);
-    this.leaves.restore(d?.leaves, t);
-    this.bricks.restore(d?.bricks);
+    this.garden?.restore(d?.garden, t);
+    this.leaves?.restore(d?.leaves, t);
+    this.bricks?.restore(d?.bricks);
     for (const a of Object.keys(this.offerings)) {
       // 承诺由规则保证，后台改了也一样；旧存档没有 ttl，那时的寿命就是规则表的值
       const life = (o) => (Number.isFinite(o.ttl) && o.ttl > 0 ? o.ttl : ACTIONS[a].ttl);
@@ -238,13 +243,14 @@ export class Room {
     this.present = 0;          // 在线的人数（p.online 为真的）：只在 join / disconnect / remove 改 online 时跟着改（#72），presentCount 不用每次扫一遍
     this.byToken = new Map();  // token -> id
     this.bows = new Map();     // 'from>to' -> { at, answered }
-    this.maps = {};            // 地图 id -> MapState
+    this.maps = Object.create(null); // 地图 id -> MapState（没有原型：客户端送来的 constructor、__proto__ 这类名字查不到东西，#414 审计第 2 点）
     for (const [id, w] of Object.entries(maps || { [DEFAULT_MAP]: world })) this.maps[id] = new MapState(id, w, actions);
     this.defaultMap = Object.keys(this.maps)[0];
   }
 
-  // 这个人所在的地图（不认得的地图就是默认地图）
+  // 这个人所在的地图（不认得的地图就是默认地图）。"在不在这张图"一律照它（服务器的 mapOfP 是同一个规则，#414 审计第 3 点）
   mapOf(p) { return this.maps[p.map] || this.maps[this.defaultMap]; }
+  hasMap(id) { return typeof id === 'string' && Object.prototype.hasOwnProperty.call(this.maps, id); }
   // 旧的呼叫（只有一张地图时的 room.garden、room.offerings……、演示模式的 room.roomLast = {}）：照默认地图
   get map0() { return this.maps[this.defaultMap]; }
   get world() { return this.map0.world; }
@@ -315,12 +321,9 @@ export class Room {
     const me = you != null && this.people.get(you), M = me ? this.mapOf(me) : this.map0;
     const list = [...this.people.values()].filter((p) => p.id === you || (this.mapOf(p) === M && (!visible || visible.has(p.id))));
     return {
-      t: 'snapshot', you, now: this.now(), count: this.presentCount(),
+      t: 'snapshot', you, map: M.id, now: this.now(), count: this.presentCount(), // map：这份快照是哪一张图（#414：画面照它换地图）
       people: list.map((p) => this.pub(p)),
-      offerings: M.offerings,
-      garden: M.garden.pub(this.now()),
-      leaves: M.leaves.pub(),
-      bricks: M.bricks.pub(),
+      ...M.pub(this.now()), // 供奉，和这张图有的菜园、落叶、砖
     };
   }
 
@@ -353,7 +356,6 @@ export class Room {
     const at = this.spawnPoint();
     const p = {
       id, token, seat, color: (this.rand() * 8) | 0, n: this.freeName(), map: this.defaultMap, // 新来的人在默认地图的山门
-
       x: at.x, z: at.z, dx: at.x, dz: at.z, mt: t, moves: [],
       sitting: false, away: false, online: true, leftAt: 0,
       last: {},
@@ -531,7 +533,7 @@ export class Room {
     const t = this.now(), a = 'garden', M = this.mapOf(p);
     const no = (reason, wait) => ({ events: [], reply: [{ t: 'no', a, reason, ...(wait ? { wait: Math.ceil(wait) } : {}) }] });
     const n = arg.n;
-    if (!Number.isInteger(n) || n < 0 || n >= M.garden.plots.length) return no('target');
+    if (!M.garden || !Number.isInteger(n) || n < 0 || n >= M.garden.plots.length) return no('target'); // 这张图没有菜园（#414）
     const wait = GARDEN.cooldown - TOLERANCE_MS - (t - (p.last[a] || 0));
     if (wait > 0) return no('cooldown', wait + TOLERANCE_MS);
     if (!nearObject(`plot${n}`, posAt(p, t), M.world)) return no('far');
@@ -558,7 +560,7 @@ export class Room {
     const events = [];
     if (well) {
       p.carry = p.carry ? 0 : GARDEN.carry;
-    } else if (tank) {
+    } else if (tank && M.garden) {
       if (!p.carry) return no('empty');
       const k = M.garden.fill(p.carry);
       if (!k) return no('full');
@@ -579,7 +581,7 @@ export class Room {
     const t = this.now(), a = 'sweep', M = this.mapOf(p);
     const no = (reason, wait) => ({ events: [], reply: [{ t: 'no', a, reason, ...(wait ? { wait: Math.ceil(wait) } : {}) }] });
     const n = arg.n;
-    if (!Number.isInteger(n) || n < 0 || n >= M.leaves.spots.length) return no('target');
+    if (!M.leaves || !Number.isInteger(n) || n < 0 || n >= M.leaves.spots.length) return no('target'); // 这张图没有落叶（#414）
     const wait = SWEEP.cooldown - TOLERANCE_MS - (t - (p.last[a] || 0));
     if (wait > 0) return no('cooldown', wait + TOLERANCE_MS);
     if (!nearObject(`leaf${n}`, posAt(p, t), M.world)) return no('far');
@@ -605,7 +607,7 @@ export class Room {
     const at = posAt(p, t), pile = nearObject('brickpile', at, M.world), site = nearObject('bricksite', at, M.world);
     const events = [];
     if (pile) p.brick = p.brick ? 0 : 1;
-    else if (site) {
+    else if (site && M.bricks) {
       if (!p.brick) return no('empty');
       if (!M.bricks.put()) return no('full');
       p.brick = 0;
@@ -615,6 +617,34 @@ export class Room {
     if (this.halt(p, t)) events.unshift(this.moveEv(p)); // 先停下来
     events.unshift(this.stateEv(p));
     return { events, reply: [] };
+  }
+
+  // ---------- 传送（#414）：go{map} ----------
+  // 要站在这张图往那张图的入口旁边（world.objects 里 to 是那张图的物件），每人 GO_MS 一次，礼拜中不能走（和 move 一样）。
+  // admit()：其他检查都过了才问（服务器：山门的入寺令牌桶，#414 审计），回 true 才走，回数字是要等几毫秒（回 no:busy）。
+  // 照"离开旧图"的规则：起身、放掉蒲团（礼拜垫跟着动作结束自然放掉），挑着的水、抱着的砖照断线的规则放回，进行中的动作结束；
+  // 然后放到新图的到达点（spawn）。全寺人数、座位、名字都不变。
+  // 回传 { reply, from }：from 是原来那张图的 id（服务器照它在旧图的兴趣范围拿掉他、给看得到他的人发 leave）；成功时 reply 是空的，他自己收到新的快照
+  go(id, to, admit = () => true) {
+    const p = this.people.get(id);
+    if (!p || !p.online) return { reply: [] };
+    const t = this.now(), a = 'go', M = this.mapOf(p);
+    const no = (reason, wait) => ({ reply: [{ t: 'no', a, reason, ...(wait ? { wait: Math.ceil(wait) } : {}) }] });
+    if (!this.hasMap(to) || this.maps[to] === M) return no('target'); // 不认得的地图（含 constructor、__proto__ 这类继承来的名字）、已经在那张图
+    const wait = GO_MS - TOLERANCE_MS - (t - (p.last[a] || 0));
+    if (wait > 0) return no('cooldown', wait + TOLERANCE_MS);
+    const objs = M.world.objects, gate = Object.keys(objs).find((k) => objs[k].to === to);
+    if (!gate) return no('target'); // 这张图没有往那里的入口
+    if (!nearObject(gate, posAt(p, t), M.world)) return no('far');
+    if (p.act?.a === 'worship' && t - p.act.t0 < this.actions.worship.dur) return no('worship');
+    const ok = admit();
+    if (ok !== true) return no('busy', ok);
+    this.unsit(p); p.sitting = false; // 起身，放掉蒲团（unsit 照旧图）
+    p.carry = 0; p.brick = 0;         // 水回到井里、砖回到砖堆（和断线一样）
+    p.act = null; p.moves = []; p.last[a] = t;
+    const at = this.spawnPoint(this.maps[to]);
+    p.map = to; p.x = p.dx = at.x; p.z = p.dz = at.z; p.mt = t;
+    return { reply: [], from: M.id };
   }
 
   // ---------- 定时：每秒调用一次 ----------
