@@ -165,9 +165,20 @@ try { if (webglOK()) scene3d = createScene3D($('#scene'), sceneOpts); } catch (e
 const NO3D = !scene3d;
 loadStage=NO3D?-1:2;
 renderLoading();
-const scene = scene3d || createInert();
+let scene = scene3d || createInert(); // let：换地图（#414）时 rebuildScene 换成新的画面
 const demoBanner=RENDER_TEST?(scene.renderTest?'test_banner':'test_unavailable'):'demo_banner';
-const effectsPanel = scene.effects ? mountEffectsPanel($('#effectsPanel'),scene.effects,(key)=>t(key)) : null;
+let effectsPanel = scene.effects ? mountEffectsPanel($('#effectsPanel'),scene.effects,(key)=>t(key)) : null;
+// 同一条连线上把 3D 画面拆掉、在同一个 renderer 上建新的（#414 换地图）：入寺的状态（FX）照抄过去，画面参数面板重新接上。
+// 回传花了几毫秒。现在只有 ?debug 的测试用；换地图（#414 第 4b 步）收到别的地图的快照时会先 setWorld 再叫它
+function rebuildScene() {
+  if (!scene3d) return null;
+  const t0 = performance.now(), fx = { ...scene.FX }, renderer = scene3d.renderer;
+  scene3d.dispose();
+  scene3d = createScene3D($('#scene'), { ...sceneOpts, renderer });
+  scene = scene3d; Object.assign(scene.FX, fx);
+  effectsPanel?.dispose(); effectsPanel = scene.effects ? mountEffectsPanel($('#effectsPanel'), scene.effects, (key) => t(key)) : null;
+  return Math.round(performance.now() - t0);
+}
 const canAct = () => S.status === 'live' || S.status === 'demo';
 
 // ---------- 提示与横幅 ----------
@@ -1026,4 +1037,4 @@ setInterval(()=>{
   $('#scenePerformance').textContent=[frame,render,resources].join(' · ');
 },750);
 applyLang();
-if (qp.has('debug')) window.__js = { S, scene, Med, send, walker, handle, lecture }; // 只给测试用
+if (qp.has('debug')) window.__js = { S, get scene() { return scene; }, rebuild: rebuildScene, Med, send, walker, handle, lecture }; // 只给测试用（scene 是 getter：rebuild 以后拿到的是新的）

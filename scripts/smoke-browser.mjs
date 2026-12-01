@@ -70,6 +70,14 @@ const result = await ev(`(async () => {
   for (let i = 0; i < 100 && after <= before && before !== Infinity; i++) { await s(250); after = done(); }
   if (before !== Infinity && after <= before) return { ok: false, why: '细节几何 25 秒都没有进度（' + notice.textContent + '）：渐进载入卡住了' };
   const stats = js.scene.debug && js.scene.debug.stats ? js.scene.debug.stats() : null;
+  // 同一条连线上重建一次画面（#414 换地图的做法：拆掉旧的、在同一个 renderer 上建新的）：还在入寺状态、照样画得出来
+  let rebuilt = null;
+  if (js.rebuild) {
+    const ms = js.rebuild(); await s(3000);
+    const st = js.scene.debug.stats();
+    if (!js.scene.FX.entered || !(st.calls > 0)) return { ok: false, why: '重建画面以后没有画东西或不在入寺状态（draw calls ' + st.calls + '）' };
+    rebuilt = ms + ' ms';
+  }
   // 最后整个拆掉（amzzoo/temple#414 换地图要用）：几何要全部放掉、贴图最多剩 1 张（three 自己第一帧建的查表贴图），回圈要停
   let freed = null;
   if (js.scene.dispose) {
@@ -79,10 +87,10 @@ const result = await ev(`(async () => {
     if (st.geometries !== 0 || st.textures > 1) return { ok: false, why: '拆掉画面以后还有 ' + st.geometries + ' 个几何、' + st.textures + ' 张贴图没放掉（原来 ' + geo0 + ' / ' + tex0 + '）' };
     freed = geo0 + ' 个几何、' + (tex0 - st.textures) + ' 张贴图';
   }
-  return { ok: true, status: js.S.status, people: js.S.people.size, calls: stats && stats.calls, triangles: stats && stats.triangles, detail: notice.hidden ? 'done' : notice.textContent, freed };
+  return { ok: true, status: js.S.status, people: js.S.people.size, calls: stats && stats.calls, triangles: stats && stats.triangles, detail: notice.hidden ? 'done' : notice.textContent, freed, rebuilt };
 })()`);
 if (!result?.ok) fail((result?.why || '页面里的检查没有跑完') + (errors.length ? '\n  ' + [...new Set(errors)].slice(0, 10).join('\n  ') : ''));
 if (errors.length) fail('有未处理的例外：\n  ' + [...new Set(errors)].slice(0, 10).join('\n  '));
 if (!(result.calls > 0)) fail('入寺了但没有画任何东西（draw calls = ' + result.calls + '）');
-console.log(`✔ 冒烟通过：${result.status}、${result.people} 个人、${result.calls} 次 draw、${result.triangles} 个三角面，细节 ${result.detail}，${result.freed ? '拆掉时放掉 ' + result.freed + '，' : ''}没有例外`);
+console.log(`✔ 冒烟通过：${result.status}、${result.people} 个人、${result.calls} 次 draw、${result.triangles} 个三角面，细节 ${result.detail}，${result.rebuilt ? '重建一次 ' + result.rebuilt + '，' : ''}${result.freed ? '拆掉时放掉 ' + result.freed + '，' : ''}没有例外`);
 cleanup(); process.exit(0);

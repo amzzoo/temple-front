@@ -59,7 +59,9 @@ export function createScene3D(cv, opts) {
   const FX = { entered: false, veil: 0, meLabelUntil: 0 };
   let W = 1, H = 1;
 
-  const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: !lowPower, powerPreference: 'low-power' });
+  // opts.renderer：沿用上一个画面的（#414 换地图）。renderer 自己的占位、查表贴图要 WebGL context 消失才会放，所以不要每次新建
+  const ownRenderer = !opts.renderer;
+  const renderer = opts.renderer || new THREE.WebGLRenderer({ canvas: cv, antialias: !lowPower, powerPreference: 'low-power' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, lowPower ? 1 : 1.5));
@@ -465,6 +467,7 @@ export function createScene3D(cv, opts) {
     // 整个拆掉（#414 换地图）：停回圈、拿掉事件、各模块自己的 dispose，最后把场景里剩下的几何、材质、贴图都放掉。
     // 之后晚到的非同步载入（贴图、人物资料）就算挂进这个场景也不会再画、不会上传到 GPU（renderer 已经 dispose）。可以重复呼叫
     get disposed() { return disposed; },
+    get renderer() { return renderer; },
     dispose() {
       if (disposed) return; disposed = true;
       cancelAnimationFrame(raf); life.abort();
@@ -484,7 +487,7 @@ export function createScene3D(cv, opts) {
       for (const t of [scene.background, scene.environment]) if (t && t.isTexture) t.dispose();
       for (const m of [effects, people, crowd, garden, carry, bricks, sweepPiles, circuitMark, birds, lectureStage, clouds, rain, templeLights, sunShadows]) try { m?.dispose?.(); } catch (e) { console.warn('[3d] dispose', e); }
       scene.clear();
-      renderer.renderLists.dispose(); renderer.dispose();
+      renderer.renderLists.dispose(); if (ownRenderer) renderer.dispose(); // 借来的 renderer 留给下一个画面
     },
     debug: { cushionHits: () => ({ ...cushionHits }), stats: () => ({calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,dpr:renderer.getPixelRatio(),initMs,timings:[...timings],clouds:clouds.count(),sunShadow:sunShadows.active(),shadowResolution:sunShadows.resolution(),lampShadow:templeLights.shadowActive()}), lecture: () => lectureStage.debug(), cam, me: () => ({ x: me.position.x, z: me.position.z, ry: me.rotation.y, visible: me.visible }), tapAt, objectAt, target: () => selRing.visible, sky: () => ({ h: lastSkyH, weather: lastWeather, ...palette, monkLight, rainVisible: rain.mesh.visible, rainCount: rain.count }), people: () => people.count(), crowd: () => crowd.count, monkLod: () => ({vat:people.vat.count,atlas:people.impostors.count,atlasState:people.impostors.state}), seatOf: (id) => { const p = S.people.get(id); return p ? seat(p) : null; }, screenOf: (key) => { const o = WORLD.objects[key]; if (!o) return null; v3.set(o.x, 1.0, o.z).project(camera); return { x: ((v3.x + 1) / 2) * W, y: ((1 - v3.y) / 2) * H }; } },
   };
