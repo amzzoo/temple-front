@@ -45,11 +45,14 @@ const COL = {
 
 export function createScene3D(cv, opts) {
   const initAt = performance.now();
+  // 拆掉（dispose，#414 换地图）：所有事件都挂在 life 上，abort 一次全部拿掉；disposed 以后画面回圈不再排下一帧
+  const life = new AbortController(); let disposed = false, raf = 0;
+  const on = (target, type, fn, opt) => target.addEventListener(type, fn, { ...(typeof opt === 'object' ? opt : {}), signal: life.signal });
   const timings = [], intervals=[], rafIntervals=[], submissions=[];
   let longTasks=null;
   if(globalThis.PerformanceObserver?.supportedEntryTypes?.includes('longtask')){
     longTasks=0;
-    new PerformanceObserver(list=>{longTasks+=list.getEntries().length;}).observe({type:'longtask'});
+    const longObserver=new PerformanceObserver(list=>{longTasks+=list.getEntries().length;});longObserver.observe({type:'longtask'});life.signal.addEventListener('abort',()=>longObserver.disconnect());
   }
   const { S, fps, lowPower, walkTo, tapPerson, tapObject, tapCushion, tapMat, hour, weather = () => 'clear', selected,
     onFirstFrame, onLoad, renderTest } = opts;
@@ -183,18 +186,18 @@ export function createScene3D(cv, opts) {
   // ---------- 操作：左键拖动转视角、点一下走过去；右键拖动转视角并转身；滚轮 / 双指缩放 ----------
   const ptrs = new Map(); let pinch = null,lastInput=-Infinity,lastMove=-Infinity;
   for(const type of ['pointerdown','pointermove','wheel']){
-    cv.addEventListener(type,event=>{
+    on(cv,type,event=>{
       if(type!=='pointermove'||event.buttons||event.pointerType==='touch')lastInput=performance.now();
     },{passive:true});
   }
   const spread = () => { const [a, b] = [...ptrs.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
-  cv.addEventListener('pointerdown', (e) => {
+  on(cv, 'pointerdown', (e) => {
     if (!FX.entered) return;
     try { cv.setPointerCapture(e.pointerId); } catch { /* 合成事件 */ }
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, button: e.button, moved: 0, pinched: false });
     if (ptrs.size === 2) { for (const p of ptrs.values()) p.pinched = true; pinch = { d0: spread(), dist0: cam.dist }; }
   });
-  cv.addEventListener('pointermove', (e) => {
+  on(cv, 'pointermove', (e) => {
     const p = ptrs.get(e.pointerId); if (!p) return;
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
     p.x = e.clientX; p.y = e.clientY; p.moved = Math.max(p.moved, Math.hypot(p.x - p.x0, p.y - p.y0));
@@ -209,9 +212,9 @@ export function createScene3D(cv, opts) {
     ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null;
     if (e.type === 'pointerup' && isTap(p)) tapAt(e.clientX, e.clientY);
   };
-  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-  cv.addEventListener('contextmenu', (e) => e.preventDefault());
-  cv.addEventListener('wheel', (e) => { e.preventDefault(); cam.dist = clamp(cam.dist * Math.exp(e.deltaY * 0.0012), CAM.min, CAM.max); }, { passive: false });
+  on(cv, 'pointerup', up); on(cv, 'pointercancel', up);
+  on(cv, 'contextmenu', (e) => e.preventDefault());
+  on(cv, 'wheel', (e) => { e.preventDefault(); cam.dist = clamp(cam.dist * Math.exp(e.deltaY * 0.0012), CAM.min, CAM.max); }, { passive: false });
 
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
   function aim(x, y) {
@@ -370,7 +373,8 @@ export function createScene3D(cv, opts) {
   }
   let last = 0, lastRAF=0,firstFrame=true;
   function frame(tms) {
-    requestAnimationFrame(frame);
+    if (disposed) return;
+    raf = requestAnimationFrame(frame);
     const frameGap=tms-lastRAF;
     if(lastRAF&&!document.hidden&&frameGap<1000){rafIntervals.push(frameGap);if(rafIntervals.length>60)rafIntervals.shift();}
     lastRAF=tms;
@@ -391,14 +395,14 @@ export function createScene3D(cv, opts) {
     }
   }
   function resize() { W = innerWidth; H = innerHeight; renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix(); }
-  addEventListener('resize', resize);
+  on(globalThis, 'resize', resize);
   if(renderTest){
     setTestView('entrance');
-    document.addEventListener('visibilitychange',resetTestSample);
+    on(document,'visibilitychange',resetTestSample);
   }
   resize(); placeCamera();
   const initMs = performance.now()-initAt;
-  requestAnimationFrame(frame);
+  raf = requestAnimationFrame(frame);
 
   // 人物在画面上的位置（选人的小框用）；在镜头后面就放到画面外
   const v3 = new THREE.Vector3();
@@ -458,6 +462,30 @@ export function createScene3D(cv, opts) {
     invalidate() {}, ring() {}, flare() {}, arc,
     get width() { return W; },
     camYaw: () => cam.yaw, // WASD 走路用：前后左右照镜头的方向
+    // 整个拆掉（#414 换地图）：停回圈、拿掉事件、各模块自己的 dispose，最后把场景里剩下的几何、材质、贴图都放掉。
+    // 之后晚到的非同步载入（贴图、人物资料）就算挂进这个场景也不会再画、不会上传到 GPU（renderer 已经 dispose）。可以重复呼叫
+    get disposed() { return disposed; },
+    dispose() {
+      if (disposed) return; disposed = true;
+      cancelAnimationFrame(raf); life.abort();
+      // 先把场景里现在挂着的都放掉（几何、材质、贴图、灯的阴影），再叫各模块自己的 dispose（会把自己的 mesh 拿出场景，
+      // 放掉不在场景里的东西：worker、快取、还在载入的）。顺序反过来的话，被模块先拿出去的 mesh 上的贴图就漏掉了
+      const seen = new Set();
+      scene.traverse((o) => {
+        if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
+        for (const m of [].concat(o.material || [])) if (!seen.has(m)) {
+          seen.add(m);
+          for (const v of [...Object.values(m), ...Object.values(m.uniforms || {}).map((u) => u && u.value)]) if (v && v.isTexture && !seen.has(v)) { seen.add(v); v.dispose(); } // 人物 VAT 之类的贴图在 uniforms 里
+          m.dispose();
+        }
+        if (o.isInstancedMesh) o.dispose();
+        if (o.isLight) o.dispose?.(); // 灯的阴影贴图（shadow.map）不在任何材质上，要灯自己放
+      });
+      for (const t of [scene.background, scene.environment]) if (t && t.isTexture) t.dispose();
+      for (const m of [effects, people, crowd, garden, carry, bricks, sweepPiles, circuitMark, birds, lectureStage, clouds, rain, templeLights, sunShadows]) try { m?.dispose?.(); } catch (e) { console.warn('[3d] dispose', e); }
+      scene.clear();
+      renderer.renderLists.dispose(); renderer.dispose();
+    },
     debug: { cushionHits: () => ({ ...cushionHits }), stats: () => ({calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,dpr:renderer.getPixelRatio(),initMs,timings:[...timings],clouds:clouds.count(),sunShadow:sunShadows.active(),shadowResolution:sunShadows.resolution(),lampShadow:templeLights.shadowActive()}), lecture: () => lectureStage.debug(), cam, me: () => ({ x: me.position.x, z: me.position.z, ry: me.rotation.y, visible: me.visible }), tapAt, objectAt, target: () => selRing.visible, sky: () => ({ h: lastSkyH, weather: lastWeather, ...palette, monkLight, rainVisible: rain.mesh.visible, rainCount: rain.count }), people: () => people.count(), crowd: () => crowd.count, monkLod: () => ({vat:people.vat.count,atlas:people.impostors.count,atlasState:people.impostors.state}), seatOf: (id) => { const p = S.people.get(id); return p ? seat(p) : null; }, screenOf: (key) => { const o = WORLD.objects[key]; if (!o) return null; v3.set(o.x, 1.0, o.z).project(camera); return { x: ((v3.x + 1) / 2) * W, y: ((1 - v3.y) / 2) * H }; } },
   };
 }

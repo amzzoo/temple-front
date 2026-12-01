@@ -236,5 +236,7 @@ export function createPeople(scene, S, appearance={on:false,detail:1}, vatOption
   testStats:()=>renderTest&&({visible:testVisible.length,culled:Math.max(0,renderTest.count-testVisible.length),
     vatState:vat.ready?'ready':vat.state==='ready'?'off':vat.state,atlasState:impostors.state,...drawn,
     self:Number(testSelf),vatOther:Math.max(0,drawn.vat-Number(testSelfVat))}),
-  vat,impostors,count:()=>shown.size,get geo(){return geo;},get flatShading(){return solid.flatShading;}};
+  vat,impostors,count:()=>shown.size,
+  dispose(){for(const id of [...shown.keys()])drop(id);vat.dispose?.();impostors.dispose?.();}, // #414 换地图：VAT、远景图集、每个人的材质都放掉
+  get geo(){return geo;},get flatShading(){return solid.flatShading;}};
 }

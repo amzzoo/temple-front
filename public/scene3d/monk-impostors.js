@@ -63,6 +63,7 @@ export function createMonkImpostors(scene, loadImage=defaultLoad, onDraw) {
     state='loading';
     try{
       atlas=await loadMonkAtlas(loadImage);
+      if(state==='disposed')return; // 载入中被拆掉了（#414）
       material=new THREE.MeshBasicMaterial({map:atlas,alphaTest:.40,toneMapped:false});
       material.onBeforeCompile=shader=>{
         shader.uniforms.monkTintColor=toneUniform;
@@ -89,6 +90,8 @@ export function createMonkImpostors(scene, loadImage=defaultLoad, onDraw) {
   }
   return {
     load,
+    // 拆掉（#414 换地图）：图集是整页共用的（loadMonkAtlas 有快取），这里只放掉 GPU 上那份，下一个画面用到会再上传、不用再下载
+    dispose(){state='disposed';if(mesh){scene.remove(mesh);mesh.dispose();mesh.geometry.dispose();mesh=null;}material?.dispose();atlas?.dispose();},
     get ready(){return state==='ready';},
     get count(){return count;},
     get state(){return state;},
