@@ -81,9 +81,9 @@ export function buildWorld({ courts = COURTS } = {}) {
   // 没有院落时照 #415 以前的位置（H.z1 + 12）：第一排北墙往北移了以后，0 个院落的钟和佛塔会贴着大殿南墙，绕塔的圈撞墙（temple-front#45 审计）
   const zCourtEnd = rows ? zTop + rows * (C.d + C.gap) - C.gap : H.z1 + 12;
   const zBell = zCourtEnd + 6;
-  objects.bell = { x: -16, z: zBell, reach: 3.6 };
-  blocks.bell = box(-16, zBell, 2.2, 2.2);
-  blocks.stupa = ring(16, zBell, 2.6, 2.6, 12);
+  // 钟楼搬到东边（原来佛塔的位置）；佛塔搬到西南（#73 第 2 步，见下面）
+  objects.bell = { x: 16, z: zBell, reach: 3.6 };
+  blocks.bell = box(16, zBell, 2.2, 2.2);
   const zRail = zBell + 6, xSite = C.x0 + C.w + 6;          // 寺的东西边界
   add('railW', wallZ(zRail, -xSite, -AVENUE));
   add('railE', wallZ(zRail, AVENUE, xSite));
@@ -95,6 +95,9 @@ export function buildWorld({ courts = COURTS } = {}) {
   // 公共菜园（#366）：说法场东边的空地（x 28..40，不进说法场），两排菜畦、中间走道，北头一口水缸。
   // 布局是 ChatGPT 在 #366 用这几个函数实际跑过的（courts 0..12 都从山门走得到、点对点都有路）
   const zG = zA + 5;
+  // 西南主塔（#73 第 2 步，参考那烂陀 Temple No. 3）：说法场西边、砖堆以西，12 m 见方（画面是约 18 m 高的阶梯砖塔，temple-front#55）。
+  // 绕塔的圈半径照占地推（约 9.7 m），院落数 0–12 都整圈可走、从山门走得到（#73 量过）
+  blocks.stupa = box(-48, zA + 14, 6, 6);
   for (let i = 0; i < GARDEN.plots; i++) {
     const x = i % 2 ? 36.2 : 31.8, z = zG + 7 + 6 * (i >> 1);
     objects[`plot${i}`] = { x, z, reach: 2.6 };
@@ -114,8 +117,8 @@ export function buildWorld({ courts = COURTS } = {}) {
   objects.bricksite = { x: -34, z: zG + 20, reach: 2.4 };
   blocks.bricksite = box(-34, zG + 20, 1.6, 1.2);
   const zS = zA + A.d + 6;                                   // 寺的南边界（山门）
-  blocks.gateL = box(-3, zS - 0.6, 0.45, 0.45);
-  blocks.gateR = box(3, zS - 0.6, 0.45, 0.45);
+  blocks.gateL = box(-4.8, zS - 0.6, 0.45, 0.45); // 塔门 9.6 m 宽（#73 第 2 步，原型）
+  blocks.gateR = box(4.8, zS - 0.6, 0.45, 0.45);
   // 大道两旁的石灯笼（每 16 米一对）
   for (let z = H.z1 + 14, k = 1; z < zRail - 2; z += 16, k++) { blocks[`lanternL${k}`] = box(-AVENUE + 0.6, z, 0.35, 0.35); blocks[`lanternR${k}`] = box(AVENUE - 0.6, z, 0.35, 0.35); }
 
