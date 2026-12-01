@@ -46,3 +46,27 @@ export function cushionAt(world, x, z) {
   if (!idx) { idx = new Map(); for (const r of cushionLayout(world)) for (const p of r.points) idx.set(p.key, p); indexes.set(world, idx); }
   return idx.get(cushionKey(x, z)) ?? null;
 }
+
+// 佛前礼拜垫（#359 维护者 2026-12-01：首版 3 个；佛像不能点，垫子可以点）：大殿中间走道的尽头、佛座正前方并排，面向佛像。
+// 离佛座正面 MAT_GAP 米，留给三拜往前伏下；两边离最近的蒲团（x ±3）还有空隙。站在垫子上礼拜就占着它，礼拜做完自然放掉（Room.act）
+export const MAT_SPACING = 1.9, MAT_GAP = 2.6, MAT_SIZE = Object.freeze({ w: 0.8, d: 1.5 });
+const mats = new WeakMap();
+export function matLayout(world) {
+  let out = mats.get(world);
+  if (out) return out;
+  const a = world.blocks?.altar;
+  out = [];
+  if (a) {
+    const xs = a.map((p) => p[0]), zs = a.map((p) => p[1]), cx = (Math.min(...xs) + Math.max(...xs)) / 2, z = cm(Math.max(...zs) + MAT_GAP) / 100;
+    for (const i of [-1, 0, 1]) { const x = cm(cx + i * MAT_SPACING) / 100; out.push({ key: 'mat:' + cushionKey(x, z), x, z, yaw: Math.atan2(0, -1), room: 'hall', n: i + 2 }); }
+  }
+  Object.freeze(out);
+  mats.set(world, out);
+  return out;
+}
+// 正好站在某个礼拜垫上（公分一样）就回那个垫子，不然 null
+export function matAt(world, x, z) {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+  const k = 'mat:' + cushionKey(x, z);
+  return matLayout(world).find((m) => m.key === k) ?? null;
+}

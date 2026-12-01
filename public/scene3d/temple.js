@@ -7,7 +7,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { WORLD } from '../shared/rules.js';
 import { posAt } from '../shared/room.js';
 import { facing } from './geom.js';
-import { cushionLayout, CUSHION_RADIUS } from '../shared/cushions.js';
+import { cushionLayout, CUSHION_RADIUS, matLayout, MAT_SIZE } from '../shared/cushions.js';
 import { part, merge, flatMaterial } from './build.js';
 import { beveledBox } from './bevel.js';
 import { worldUV } from './materials.js';
@@ -351,9 +351,19 @@ export function createCushions(scene,world){
     mesh.computeBoundingSphere();mesh.receiveShadow=true;mesh.castShadow=false;
     scene.add(mesh);meshes.push(mesh);
   }
-  return {layout,meshes,dispose(){
+  // 佛前礼拜垫（amzzoo/temple#359）：3 个长方形的垫子，比蒲团深一点的赭红，分得出是礼拜用的；点到第几个（instanceId）就是 matLayout 的第几个
+  const matPoints=matLayout(world),matGeo=new THREE.BoxGeometry(MAT_SIZE.w,.05,MAT_SIZE.d),matMaterial=new THREE.MeshLambertMaterial({color:0x8e4a32});
+  const matMesh=matPoints.length?new THREE.InstancedMesh(matGeo,matMaterial,matPoints.length):null;
+  if(matMesh){
+    matMesh.name='Worship mats';matMesh.userData.mats=matPoints;matMesh.userData.room='hall';
+    for(const [i,m] of matPoints.entries()){matrix.makeRotationY(m.yaw).setPosition(m.x,.045,m.z);matMesh.setMatrixAt(i,matrix);}
+    matMesh.instanceMatrix.needsUpdate=true;matMesh.computeBoundingSphere();matMesh.receiveShadow=true;matMesh.castShadow=false;
+    scene.add(matMesh);
+  }
+  return {layout,meshes,mats:matMesh,dispose(){
     for(const mesh of meshes){scene.remove(mesh);mesh.dispose();}
-    geo.dispose();material.dispose();
+    if(matMesh){scene.remove(matMesh);matMesh.dispose();}
+    geo.dispose();material.dispose();matGeo.dispose();matMaterial.dispose();
   }};
 }
 
