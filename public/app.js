@@ -95,7 +95,7 @@ const Med = { on: false, end: 0, mins: 0, timer: 0, lock: null, bows: 0, standMo
 // 3D 画面（#30）。浏览器不支持 WebGL 就不画，入寺画面如实请访客换浏览器（不进寺、不连线）
 // 建画面失败（例如显卡驱动拒绝建立 WebGL 2）也一样：如实提示，不让整个页面停住
 const sceneOpts = {
-  S, hour: hourNow, weather: () => environment.weather, label: (k) => t(k), selected: () => Sel.p, lowPower,
+  S, hour: hourNow, birdsNear: (near, dn) => { Sound.near = near; if (dn) { Sound.day = dn.day; Sound.night = dn.night; } }, // #382：画面告诉声音鸟多近、白天还是夜里 weather: () => environment.weather, label: (k) => t(k), selected: () => Sel.p, lowPower,
   onLoad(load){detailLoad=load;renderLoading();},
   onFirstFrame(){
     firstFrameMs=performance.mark('temple-first-frame').startTime;
