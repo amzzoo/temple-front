@@ -16,7 +16,7 @@ import { BODHI_CROWNS, createBodhiCards } from './foliage.js';
 export const STONE = {
   brick: 0x9c5038, brickDark: 0x763a29, sand: 0xc4a57a, sandDark: 0x9a7f5a, white: 0xe9e3d3,
   bronze: 0x6f5a3a, wood: 0x6a4a2e, roof: 0x5b3a2a, dark: 0x2c2420, leaf: 0x4f7a3a, leafDark: 0x3b5f2c,
-  flag: 0xa59a86, water: 0x46606c, flame: 0xf3c36b,
+  flag: 0xa59a86, water: 0x46606c, flame: 0xf3c36b, soil: 0x6b4a32, soilDark: 0x553a27,
 };
 
 let style = null;
@@ -77,6 +77,18 @@ const lantern = () => merge([
 ]);
 for (const k of Object.keys(WORLD.blocks)) if (k.startsWith('lantern')) MODELS[k] = lantern;
 
+// 公共菜园（amzzoo/temple#366）：土畦照占地画（低低的土台、四边一圈压实的土埂），菜在 scene3d/garden.js 另外画；
+// 水缸：砖砌的圆缸，水面也在 garden.js 照存水的多少升降
+const soilBed = (poly) => () => { const { w, d } = extent(poly); return merge([
+  part(box(w - 0.1, 0.18, d - 0.1), STONE.soilDark, { y: 0.09 }),
+  part(box(w - 0.5, 0.06, d - 0.5), STONE.soil, { y: 0.21 }),
+]); };
+const waterTank = () => merge([
+  part(cyl(0.72, 0.62, 0.85, 12), STONE.brick, { y: 0.43 }),
+  part(new THREE.TorusGeometry(0.7, 0.06, 4, 14), STONE.brickDark, { y: 0.86, rx: Math.PI / 2 }),
+  part(cyl(0.6, 0.6, 0.04, 12), STONE.dark, { y: 0.14 }),
+]);
+
 // ---------- 照占地画的（#73 新地图：墙、台、栏杆、佛塔、菩提树）：以占地的中心为原点 ----------
 // 墙的长短、方向每一段都不一样，所以每个障碍各有一个照它的占地做的样子。先用简单的形状，#73 第 2 步换成真的建筑
 const extent = (poly) => { const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]); return { w: Math.max(...xs) - Math.min(...xs), d: Math.max(...zs) - Math.min(...zs) }; };
@@ -104,6 +116,7 @@ const SHAPES = [
   [/^altar$/, platform(1.0, STONE.sandDark)], // 佛座（佛像在 #74）
   [/^dais$/, platform(0.8)],                  // 说法场的讲座
   [/^rail[WE]/, railing],                     // 石栏
+  [/^plot\d+$/, soilBed],                     // 菜园的土畦（#366）
 ];
 // 照现在的 WORLD 做（院落数是后台设定，地图可能在载入之后才换，#73）：照占地做的样子会被换掉，手工做的（香炉、钟……）不动
 export function fitModels(world = WORLD) {
@@ -114,6 +127,7 @@ export function fitModels(world = WORLD) {
   }
   if (world.blocks.stupa) MODELS.stupa = () => MODELS.pagoda().scale(1.45, 1.45, 1.45); // 佛塔：石塔的样子放大
   if (world.blocks.bodhi) MODELS.bodhi = bodhi;
+  if (world.blocks.tank) MODELS.tank = waterTank; // 菜园的水缸（#366）
   for (const k of Object.keys(world.blocks)) if (k.startsWith('lantern')) MODELS[k] = lantern;
 }
 fitModels();

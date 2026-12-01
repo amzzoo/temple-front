@@ -74,7 +74,7 @@ renderLoading();
 // ---------- 状态 ----------
 // status: idle（未入寺） connecting live offline demo stopped
 const W = watchState(); // 观礼（#116）：还没真的入寺、连上时要观礼
-const S = { crowd: { s: 2, cells: new Map() }, me: null, people: new Map(), offerings: { incense: [], lamp: [] }, offset: 0, status: 'idle' };
+const S = { crowd: { s: 2, cells: new Map() }, me: null, people: new Map(), offerings: { incense: [], lamp: [] }, garden: null, offset: 0, status: 'idle' };
 let framed = false; try { framed = window.top !== window.self; } catch { framed = true; }
 const RENDER_TEST=qp.has('render-test');
 const DEMO = RENDER_TEST || qp.has('demo') || framed;
@@ -112,7 +112,7 @@ const sceneOpts = {
   // 点到一个人（拖动镜头不算）：打开他的名牌（可以鞠躬）；点到自己就说明这是自己
   tapPerson: (p) => { if (p.id === S.me) { hidePop(); return toast(t('my_cushion')); } select(p, false); },
   // 点到香炉、钟、灯台（拖动镜头不算）：和按动作栏一样，走过去再做
-  tapObject: (a) => { hidePop(); Act[a]?.(); },
+  tapObject: (a) => { hidePop(); if (/^plot\d+$/.test(a)) return tend(Number(a.slice(4))); if (a === 'tank') return tankInfo(); Act[a]?.(); }, // 菜园的土畦、水缸（#366）
   // 点到蒲团（#344）：看得到有人坐着就说有人（最后由服务器裁决）；不然走到蒲团正上方，到了再选静坐时长
   tapCushion: (c) => {
     hidePop();
@@ -218,6 +218,7 @@ const SLOW = { incense: 'slow_incense', bell: 'slow_bell', worship: 'slow_worshi
 const REASON = {
   cooldown: (a) => SLOW[a] || 'slow_wait', room: () => 'slow_bell', target: () => 'gone', pair: () => 'pair_bow',
   mine: (a) => 'mine_' + a, full: (a) => 'full_' + a, far: () => 'far',
+  changed: () => 'garden_changed', growing: () => 'garden_growing', dry: () => 'garden_dry', // 菜园（#366）
 };
 
 // ---------- 动作：发出请求，等服务器确认 ----------
@@ -234,6 +235,22 @@ function doAct(a, extra = {}) {
   if (ACTIONS[a]?.cooldown) setCool(a, cdOf(a));
   send({ t: 'do', a, ...extra });
 }
+// 公共菜园（amzzoo/temple#366）：点一块土畦 → 走到旁边 → 照它此刻的样子做一下（空地播种、要浇水就浇、成熟就收），带上看到的状态 s。
+// 别人刚做了（状态不一样）服务器回 changed；在长的不用走过去，直接说还要多久；结果等服务器的 ev:garden 回来才说（诚实原则 3）
+const GARDEN_DUR = 2500; // 弯腰劳动的动画长度（和 shared/garden.js 的 GARDEN.dur 一样）
+function plotStage(n) {
+  const g = S.garden, p = g?.plots?.[n]; if (!p) return null;
+  return p[0] === 2 && Date.now() + S.offset - p[1] >= g.grow ? 3 : p[0];
+}
+function tend(n) {
+  if (!canAct()) return toast(t('offline_act'));
+  const s = plotStage(n); if (s === null) return;
+  if (s === 2) { const p = S.garden.plots[n]; return toast(t('garden_growing', { m: Math.max(1, Math.ceil((p[1] + S.garden.grow - Date.now() - S.offset) / 60000)) })); }
+  if (s === 1 && S.garden.tank <= 0) return toast(t('garden_dry'));
+  walker.toObject('plot' + n, () => { const now = plotStage(n); if (now !== null && canAct()) send({ t: 'do', a: 'garden', n, s: now }); },
+    (r) => { if (r !== 'rate') toast(t(r === 'offline' ? 'offline_act' : 'blocked')); });
+}
+function tankInfo() { if (S.garden && canAct()) toast(t('garden_tank', { n: S.garden.tank, c: S.garden.cap })); }
 const Act = {
   incense: () => walkThen('burner', 'incense'),
   bell: () => walkThen('bell', 'bell'),
@@ -529,7 +546,7 @@ function startAct(p, a, t0, to) {
 // 有动画长度（ACTIONS[a].dur）的动作都有动画：三拜、鞠躬、合掌、敲木鱼、上香、点灯、敲钟（姿势在 scene3d/anim.js）。
 // t0 是本地 performance 时间：后进来的人从正确的进度开始。鞠躬朝向对象（to）；对象不在画面上时照样鞠躬，只是不转身。
 function animFor(a, p, q, t0) {
-  const dur = ACTIONS[a]?.dur;
+  const dur = a === 'garden' ? GARDEN_DUR : ACTIONS[a]?.dur;
   if (!dur) return null;
   return { type: a, t0, dur, to: q ? q.id : null };
 }
@@ -573,6 +590,7 @@ function handle(m) {
       for (const p of m.people) addPerson(p, !known.has(p.id));
       for (const p of m.people) restoreAct(p); // 只恢复画面，不重播声音、不再提示"有人向你鞠躬"
       S.offerings = { incense: [], lamp: [], ...m.offerings };
+      S.garden = m.garden || null; // 菜园（#366）：服务器没有（旧版、演示模式）就不画菜
       S.count = typeof m.count === 'number' ? m.count : undefined;
       if (!m.http) { HW.entering = false; HW.lease = null; S.http = false; } // 连上了（入寺或实时观礼）：租约交给这条连线了
       if (m.watch) { S.free = m.free | 0; if (!m.http) setTurn(m); setStatus('watch'); watchBanner(); } // 普通观礼的候补位置看租约（renewLease）
@@ -620,6 +638,12 @@ function ev(m) {
   // 有动画时长的动作：这个人的当前动作换成它
   if (ACTIONS[m.a]?.dur) { const p = S.people.get(m.by ?? m.item?.by); if (p) startAct(p, m.a, m.t0, m.to); }
   switch (m.a) {
+    case 'garden': { // 菜园（#366）：大家看到同一块畦的同一个样子；做的人弯腰；是自己做的才说做了什么
+      if (S.garden?.plots && Number.isInteger(m.n) && m.n < S.garden.plots.length) { S.garden.plots[m.n] = m.plot; S.garden.tank = m.tank; }
+      const p = S.people.get(m.by); if (p) startAct(p, 'garden', m.t0);
+      if (m.by === me) toast(t('garden_' + m.step));
+      break;
+    }
     case 'join': addPerson(m.l ? { ...m.p, l: m.l } : m.p, true); restoreAct(m.p); break; // l：名单外的哪一层（#137：1 远处、2 更远，只收到位置和状态，看不到他的动作）
     case 'tier': { const p = S.people.get(m.id); if (p) p.l = m.l | 0; break; }               // 看得到的人换了层（#137）
     case 'leave': { chaseLost(m.id, 'gone'); const p = S.people.get(m.id); if (p) { p.leaving = now; setTimeout(() => { if (S.people.get(m.id) === p) S.people.delete(m.id); if (Sel.p === p) hidePop(); }, 1500); } break; }

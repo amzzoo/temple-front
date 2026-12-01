@@ -1,0 +1,53 @@
+// 公共菜园的画面（amzzoo/temple#366）：土畦、水缸有样子；菜照服务器时间长；只画服务器给的状态，看不到大家时不画
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import './_browser-paths.js';
+import * as THREE from '../public/vendor/three.module.min.js';
+import { box, ring } from '../shared/world.js';
+
+const { stageAt, createGarden } = await import('../public/scene3d/garden.js');
+const T = await import('../public/scene3d/temple.js');
+const { poseAt } = await import('../public/scene3d/anim.js');
+
+// 私有仓库 shared/world.js 的菜园（这里的 shared/ 同步过来之前先照它的样子造一份）
+const world = { blocks: { plot0: box(31.8, 50, 1.25, 2.1), plot1: box(36.2, 50, 1.25, 2.1), tank: ring(34, 73, 0.8, 0.8, 10) }, objects: { plot0: { x: 31.8, z: 50, reach: 2.6 }, plot1: { x: 36.2, z: 50, reach: 2.6 }, tank: { x: 34, z: 73, reach: 2.2 } } };
+
+test('土畦、水缸照占地画：有顶点颜色、没有贴图座标（和其他障碍一样）', () => {
+  T.fitModels(world);
+  for (const k of ['plot0', 'plot1', 'tank']) {
+    assert.ok(T.MODELS[k], `${k} 有样子`);
+    const g = T.MODELS[k]();
+    assert.ok(g.attributes.color); assert.equal(g.attributes.uv, undefined);
+  }
+});
+
+test('菜照服务器时间长：浇过水后 grow 毫秒成熟，不用服务器再发', () => {
+  assert.deepEqual(stageAt([0, 0, 0], 99, 100), { s: 0, k: 0 });
+  assert.deepEqual(stageAt([1, 10, 2], 99, 100), { s: 1, k: 0 });
+  assert.deepEqual(stageAt([2, 0, 1], 50, 100), { s: 2, k: 0.5 });
+  assert.deepEqual(stageAt([2, 0, 1], 100, 100), { s: 3, k: 1 });
+});
+
+test('画面：只画服务器给的状态；看不到大家时（null）一株都不画、水面收起来', () => {
+  const scene = new THREE.Scene(), g = createGarden(scene, world);
+  assert.equal(g.plots(), 2);
+  const inst = () => scene.children.filter((c) => c.isInstancedMesh).reduce((n, m) => n + m.count, 0);
+  const water = scene.children.find((c) => c.isMesh && !c.isInstancedMesh);
+  g.update({ plots: [[3, 0, 1], [1, 0, 0]], tank: 4, cap: 8, grow: 1000 }, 5000, 0);
+  assert.equal(inst(), 16, '一块成熟的、一块播了种：各 8 株');
+  assert.ok(water.visible);
+  g.update(null, 5000, 10);
+  assert.equal(inst(), 0); assert.equal(water.visible, false);
+  g.update({ plots: [[0, 0, 0], [0, 0, 0]], tank: 0, cap: 8, grow: 1000 }, 5000, 20);
+  assert.equal(inst(), 0, '空地不画菜'); assert.equal(water.visible, false, '没水不画水面');
+});
+
+test('弯腰劳动的姿势；app.js 照 ev:garden 更新、自己做的才说结果，点土畦带上看到的状态', () => {
+  const p = poseAt({ type: 'garden', t0: 0, dur: 2500 }, 1250);
+  assert.ok(p.tilt > 0.8 && p.drop > 0.1);
+  const app = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(app, /case 'garden':/);
+  assert.match(app, /send\(\{ t: 'do', a: 'garden', n, s: now \}\)/);
+  assert.match(app, /if \(m\.by === me\) toast\(t\('garden_' \+ m\.step\)\)/);
+});
