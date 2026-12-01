@@ -9,13 +9,14 @@ export const CROWD_ACTS = new Set(['worship', 'bow']); // 远处看得出来的�
 const key = (cx, cz) => cx + ',' + cz;
 export const cellOf = (x, z, s) => [Math.floor(x / s), Math.floor(z / s)];
 
-// people：Map(id -> 人)；只算在线的（和全寺人数 count 同一个标准）、不在任何区域里的。回传 Map("cx,cz" -> [cx, cz, n, a])
-export function crowdCells(people, t, s) {
+// people：Map(id -> 人)（或人的阵列）；只算在线的（和全寺人数 count 同一个标准）、不在任何区域里的。回传 Map("cx,cz" -> [cx, cz, n, a])
+// w：这些人所在的地图（#414：每张图各算各的；不给就是 WORLD）
+export function crowdCells(people, t, s, w) {
   const out = new Map();
   for (const p of people.values()) {
     if (!p.online) continue;
     const q = posAt(p, t);
-    if (regionAt(q.x, q.z)) continue;
+    if (regionAt(q.x, q.z, w)) continue;
     const [cx, cz] = cellOf(q.x, q.z, s), k = key(cx, cz);
     let c = out.get(k); if (!c) out.set(k, (c = [cx, cz, 0, 0]));
     c[2]++;
