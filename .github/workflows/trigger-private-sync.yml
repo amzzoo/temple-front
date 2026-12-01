@@ -38,11 +38,22 @@ jobs:
           when=$(jq -r .commit.committer.date <<<"$c")
           other=$(jq '[.files[].filename | select(startswith("shared/") | not)] | length' <<<"$c")
           if [[ "$when" > "$STARTED" ]] && [ "$other" -gt 0 ]; then echo go=1 >> "$GITHUB_OUTPUT"; else echo "main 这一轮没有新的提交（或只改 shared/）：不触发"; fi
-      - name: 触发私有仓库的 Front sync
+      # 钥匙自己查（#64 审计）：旧式 token（标头列出 scope、对整个帐号有权限）、或读得到私有仓库的档案，就失败、不触发。换钥匙换错了也会当场红
+      - name: 钥匙的权限不能超过「触发 workflow」
         if: github.event_name == 'push' || steps.changed.outputs.go == '1'
         env:
           GH_TOKEN: ${{ secrets.TEMPLE_SYNC_TRIGGER }}
         run: |
           [ -n "$GH_TOKEN" ] || { echo "::error::没有 Secret TEMPLE_SYNC_TRIGGER"; exit 1; }
+          # 旧式 token 会在回应的标头里列出 scope；细粒度 token 没有这一行
+          if gh api -i user 2>/dev/null | grep -qi '^x-oauth-scopes: *[a-z]'; then echo "::error::TEMPLE_SYNC_TRIGGER 是旧式 token（权限太大），请换成只选 amzzoo/temple、只有 Actions 读写的细粒度 token"; exit 1; fi
+          # 读不到私有仓库的档案才对
+          if gh api repos/amzzoo/temple/contents/package.json >/dev/null 2>&1; then echo "::error::TEMPLE_SYNC_TRIGGER 读得到私有仓库的档案（权限太大）"; exit 1; fi
+          echo "钥匙检查通过：细粒度、读不到私有仓库的档案"
+      - name: 触发私有仓库的 Front sync
+        if: github.event_name == 'push' || steps.changed.outputs.go == '1'
+        env:
+          GH_TOKEN: ${{ secrets.TEMPLE_SYNC_TRIGGER }}
+        run: |
           gh workflow run front-sync.yml -R amzzoo/temple --ref main
           echo "已触发 amzzoo/temple 的 Front sync（$GITHUB_EVENT_NAME，main ${GITHUB_SHA:0:7}）"
