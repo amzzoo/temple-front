@@ -29,7 +29,9 @@ if (!base) {
 }
 
 const dport = 9300 + Math.floor(Math.random() * 600), profile = mkdtempSync(join(tmpdir(), 'smoke-')); dirs.push(profile);
-kids.push(spawn(chromePath, ['--headless=new', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-first-run', '--no-default-browser-check', `--remote-debugging-port=${dport}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' }));
+const flags = ['--headless=new', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-first-run', '--no-default-browser-check', `--remote-debugging-port=${dport}`, `--user-data-dir=${profile}`];
+if (process.env.CI) flags.push('--no-sandbox', '--disable-dev-shm-usage'); // CI 的容器里 Chrome 的沙箱常常起不来
+kids.push(spawn(chromePath, [...flags, 'about:blank'], { stdio: 'ignore' }));
 let target;
 for (let i = 0; i < 75 && !target; i++) { await sleep(200); try { target = (await (await fetch(`http://127.0.0.1:${dport}/json`)).json()).find((t) => t.type === 'page'); } catch {} }
 if (!target) fail('Chrome 没有起来（' + chromePath + '）');
