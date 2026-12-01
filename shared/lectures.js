@@ -32,7 +32,14 @@ export function normalizeProgram(raw) {
     for (let i=1;i<cues.length;i++) if (cues[i].start < cues[i-1].end) fail('字幕重叠');
     return { id:e.id, kind:e.kind, title:e.title.trim(), speaker:typeof e.speaker === 'string' ? e.speaker : '', source:typeof e.source === 'string' ? e.source : '', duration:e.duration, src, ...(e.file ? {file:e.file} : {}), cues };
   });
-  return { version:1, firstDay, episodes };
+  // 外部收听（#76 维护者 2026-12-01：没有明确授权转载的开示，先只放外链、不抓取转存）：只收 https、最多 20 条，浏览器新分页打开，不预载、不嵌入
+  if (raw.links !== undefined && !Array.isArray(raw.links)) fail('外部链接格式不对');
+  const links = (raw.links || []).slice(0, 20).map((l) => {
+    if (!l || typeof l.title !== 'string' || !l.title.trim() || l.title.length > 80 || typeof l.url !== 'string' || l.url.length > 300 || !/^https:\/\/[^\s"'<>]+$/.test(l.url)) fail('外部链接不对');
+    let host; try { host = new URL(l.url).host; } catch { fail('外部链接不对'); }
+    return { title: l.title.trim(), url: l.url, host, speaker: typeof l.speaker === 'string' ? l.speaker.slice(0, 80) : '', source: typeof l.source === 'string' ? l.source.slice(0, 200) : '' };
+  });
+  return { version:1, firstDay, episodes, ...(links.length ? { links } : {}) };
 }
 
 export function playingAt(serverNow, program, cfg = {}) {

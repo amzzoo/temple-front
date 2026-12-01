@@ -69,9 +69,22 @@ export function createLecturePlayer({ root, media, t, now, config, connected, en
     button.setAttribute('aria-pressed',String(want||listening));
     onFrame({active,episode,listening,time:frame.position||0,media,label:t('lecture_recorded'),connected:connected()});
   }
+  // 外部收听（amzzoo/temple#76）：没有授权转载的开示只放外链。新分页打开、不带来源（noopener noreferrer），不预载、不嵌入；写明会去哪个网站
+  const linksEl=root.querySelector('[data-lecture="links"]');
+  function renderLinks(list){
+    if(!linksEl||typeof linksEl.querySelector!=='function'||typeof document==='undefined')return;
+    const ul=linksEl.querySelector('ul');if(!ul)return;
+    ul.replaceChildren(...(list||[]).map((l)=>{
+      const li=document.createElement('li'),a=document.createElement('a'),note=document.createElement('small');
+      a.href=l.url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=l.title;
+      note.textContent=' · '+[l.speaker,l.source,l.host].filter(Boolean).join(' · ');
+      li.append(a,note);return li;
+    }));
+    linksEl.hidden=!(list&&list.length);
+  }
   async function refresh(){
     try{const r=await fetchProgram();if(!r.ok)throw new Error('节目单不可用');const next=normalizeProgram(await r.json());if(disposed)return;
-      if(JSON.stringify(next)!==JSON.stringify(program)){generation++;release();failed=false;program=next;}
+      if(JSON.stringify(next)!==JSON.stringify(program)){generation++;release();failed=false;program=next;renderLinks(next.links);}
       loadFailed=false;
     }catch{if(!disposed){loadFailed=true;media.pause();}}
     update();
