@@ -78,15 +78,30 @@ export function lectureGain(position, places) {
   return gain;
 }
 
+// 播放地点（#76 维护者 2026-12-01：首版两个地点，同一节目、同一进度）：一间室内讲堂（编号最小的那间）+ 露天说法场（WORLD.blocks.dais）。
+// 只是画面和音量：不改服务器的区域、身份、人数；浏览器只放一路声音，地点再多也不多下载。
+const lectureNo = (id) => { const m = /^lecture(\d+)$/.exec(id); return m ? +m[1] : Infinity; };
+export const DAIS_TOP = 0.88; // 说法场讲座的高度（temple.js 的 platform(0.8)：0.8 的台子 + 0.08 的台面）
+// 露天说法场：讲经人物站在讲座上面向南边的听众（+z），不放幕布；听讲的范围是讲座前面到说法场（zones.assembly）的南边
+function daisPlace(world) {
+  const b = world.blocks?.dais; if (!b) return [];
+  const xs = b.map((p) => p[0]), zs = b.map((p) => p[1]), a = world.zones?.assembly;
+  const x0 = Math.min(a?.x0 ?? Infinity, Math.min(...xs) - 6), x1 = Math.max(a?.x1 ?? -Infinity, Math.max(...xs) + 6);
+  const z0 = Math.min(...zs) - 1, z1 = Math.max(a?.z1 ?? -Infinity, Math.max(...zs) + 12);
+  return [{ id: 'dais', poly: [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2, y: DAIS_TOP, yaw: 0, builtInPlatform: true, screen: false }];
+}
 // 优先使用区域显式锚点；现地图由讲坛占地与门朝向定位，不在大殿佛座上放录播人物。
 export function lecturePlaces(world) {
-  if (world.regions) return Object.entries(world.regions).flatMap(([id,r])=>{
+  if (world.regions) return [...lectureRooms(world).sort((a, b) => lectureNo(a.id) - lectureNo(b.id)).slice(0, 1), ...daisPlace(world)];
+  const xs=world.walk.map(p=>p[0]),zs=world.walk.map(p=>p[1]);
+  return [{id:'hall',x:(Math.min(...xs)+Math.max(...xs))/2,z:Math.min(...zs)-0.7,y:0,yaw:0}];
+}
+function lectureRooms(world) {
+  return Object.entries(world.regions).flatMap(([id,r])=>{
     if(r.lecture&&Number.isFinite(r.lecture.x)&&Number.isFinite(r.lecture.z))return [{id,poly:r.poly,...r.lecture,builtInPlatform:!!world.blocks?.[`${id}Seat`]}];
     const seat=world.blocks?.[`${id}Seat`],door=r.door;
     if(!seat||!door)return [];
     return [{id,poly:r.poly,x:seat.reduce((n,p)=>n+p[0],0)/seat.length,z:seat.reduce((n,p)=>n+p[1],0)/seat.length,
       y:0.7,yaw:Math.atan2(door.nx,door.nz),builtInPlatform:true}];
   });
-  const xs=world.walk.map(p=>p[0]),zs=world.walk.map(p=>p[1]);
-  return [{id:'hall',x:(Math.min(...xs)+Math.max(...xs))/2,z:Math.min(...zs)-0.7,y:0,yaw:0}];
 }

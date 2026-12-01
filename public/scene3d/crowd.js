@@ -109,7 +109,7 @@ export function createCrowd(scene, S, relief = () => ({ key: '', at: () => 0 }),
     }, (error) => { atlasState = 'failed'; console.warn('远处人群图集载入失败，照旧画简化小人', error); });
   }
   const growAtlas = (n) => {
-    if (n <= aCap) return aMesh;
+    if (n <= aCap && aMesh) return aMesh; // 还没建过（例如格子里的人都已经一个一个画出来、一个都不剩）也要建一个空的，不能回 null
     if (aMesh) { scene.remove(aMesh); aMesh.geometry.dispose(); aMesh.dispose(); }
     aCap = Math.max(256, 1 << Math.ceil(Math.log2(n)));
     const g = new THREE.PlaneGeometry(1, 1);
