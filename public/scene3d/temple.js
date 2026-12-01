@@ -149,12 +149,15 @@ const bodhi = () => merge([...bodhiBase(),...bodhiLeaves()]);
 // 这几个在模组载入时就会被 fitModels 用到，中心和乱数在这里自己算（不靠后面才定义的 center，TDZ 同 temple-front#40）
 const polyMid = (poly) => ({ x: poly.reduce((s, p) => s + p[0], 0) / poly.length, z: poly.reduce((s, p) => s + p[1], 0) / poly.length });
 const bambooClump = (poly) => () => {
-  const c = polyMid(poly), r = Math.max(0.6, extent(poly).w / 2 - 0.25), n = Math.max(6, Math.round(r * r * 5)), ps = [];
+  // 密一点（每平方米约 9 根）、竿子粗一点，三种绿；每根竿子顶上一团、中段偶尔再一团叶子，看起来是一丛而不是几根棍子
+  const c = polyMid(poly), r = Math.max(0.6, extent(poly).w / 2 - 0.25), n = Math.max(10, Math.round(r * r * 9)), ps = [];
   let seed = Math.abs(Math.round(c.x * 73 + c.z * 131)) + 1; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const greens = [STONE.leaf, STONE.leafDark, 0x6f8f45];
   for (let i = 0; i < n; i++) {
-    const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * r, x = Math.cos(a) * d, z = Math.sin(a) * d, h = 5 + rnd() * 4;
-    ps.push(part(cyl(0.035, 0.05, h, 5), rnd() < 0.5 ? STONE.leaf : STONE.leafDark, { x, z, y: h / 2, rx: (rnd() - 0.5) * 0.12, rz: (rnd() - 0.5) * 0.12 }));
-    if (i % 2 === 0) ps.push(part(new THREE.IcosahedronGeometry(0.7 + rnd() * 0.5, 0), STONE.leaf, { x: x * 1.1, z: z * 1.1, y: h - 0.6, sy: 1.6 }));
+    const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * r, x = Math.cos(a) * d, z = Math.sin(a) * d, h = 5.5 + rnd() * 4.5;
+    ps.push(part(cyl(0.045, 0.065, h, 5), greens[i % 3], { x, z, y: h / 2, rx: (rnd() - 0.5) * 0.14, rz: (rnd() - 0.5) * 0.14 }));
+    ps.push(part(new THREE.IcosahedronGeometry(0.5 + rnd() * 0.4, 0), greens[(i + 1) % 3], { x: x * 1.12, z: z * 1.12, y: h - 0.5, sy: 1.7 }));
+    if (i % 3 === 0) ps.push(part(new THREE.IcosahedronGeometry(0.35 + rnd() * 0.3, 0), greens[(i + 2) % 3], { x: x * 1.18, z: z * 1.18, y: h * (0.55 + rnd() * 0.15), sy: 1.4 }));
   }
   return merge(ps);
 };
