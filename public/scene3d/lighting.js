@@ -1,13 +1,8 @@
 import {PointLight, Vector3} from '../vendor/three.module.min.js';
+import { lampFlames } from './lamps.js';
 
 export function createTempleLights(scene, world, limit) {
-  const lanterns = Object.entries(world.blocks)
-    .filter(([key]) => key.startsWith('lantern'))
-    .map(([,poly]) => ({
-      x: poly.reduce((sum, p) => sum + p[0], 0) / poly.length,
-      z: poly.reduce((sum, p) => sum + p[1], 0) / poly.length,
-      y: 1.22,
-    }));
+  const lanterns = lampFlames(world); // 石柱油灯的火焰（#73 第 3 步）：大道两旁的、墙顶和栏柱上的；照样只点亮离镜头最近的 limit 盏
   const stand = world.objects.lampstand;
   const pool = Array.from({length:limit}, () => new PointLight(0xffb874,0,7,2));
   const shadowLight=pool[0];
