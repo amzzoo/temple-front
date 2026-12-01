@@ -635,6 +635,9 @@ setInterval(() => {
   const el = $('#door'); if (!el) return;
   const me = S.people.get(S.me), live = S.status === 'live' || S.status === 'demo';
   const c = me && live ? posAt(me, Date.now()) : null, near = c ? doorNear(c.x, c.z, 4) : null;
+  // 往别张地图的入口（带 to 的物件，#414）：4 米内显示那张图的真实人数（服务器的 mc）
+  const portal = c && !near ? Object.values(WORLD.objects).find((o) => o.to && Math.hypot(o.x - c.x, o.z - c.z) < 4) : null;
+  if (portal) { const pn = S.mc?.[portal.to]; if (Number.isInteger(pn)) { el.textContent = t('portal_in', { place: t('map_' + portal.to), n: pn }); el.classList.add('on'); } else el.classList.remove('on'); return; }
   if (!near || regionAt(c.x, c.z) === near.id) { el.classList.remove('on'); return; }
   let n = S.rc?.[near.id];
   if (S.status === 'demo') { n = 0; for (const p of S.people.values()) { const q = posAt(p, Date.now()); if (regionAt(q.x, q.z) === near.id) n++; } }
@@ -650,6 +653,7 @@ function handle(m) {
     case 'snapshot': {
       setCfg(m.cfg && typeof m.cfg === 'object' ? m.cfg : {});
       S.rc = m.rc && typeof m.rc === 'object' ? m.rc : {}; // 每个区域（殿、讲堂）里有几个人（#75）
+      S.mc = m.mc && typeof m.mc === 'object' ? m.mc : null; // 每张地图在场人数（#414 第 4 步）：没有（旧服务器、演示模式）就不显示
       S.crowd = { s: m.crowd?.s || 2, cells: applyCrowd(new Map(), Array.isArray(m.crowd?.c) ? m.crowd.c : []) }; // 远处人群（#116）：完整的一份，之后只收变化
       // 服务器的院落数和画面用的地图不一样（例如后台改了、服务重启）：重新载入一次，换成新的地图。同一个值只重载一次，不会一直重载
       const store = (() => { try { return sessionStorage; } catch { return null; } })() || { getItem() { throw 0; }, setItem() { throw 0; }, removeItem() { throw 0; } };
@@ -689,7 +693,7 @@ function handle(m) {
       break;
     }
     case 'ev': ev(m); break;
-    case 'count': S.count = m.n | 0; updOnline(); break;
+    case 'count': S.count = m.n | 0; if (m.m && typeof m.m === 'object') S.mc = m.m; updOnline(); break; // m：每张地图在场人数（#414 第 4 步）
     case 'crowd': if (m.full) S.crowd.cells.clear(); S.crowd.s = m.s || S.crowd.s; applyCrowd(S.crowd.cells, Array.isArray(m.c) ? m.c : []); S.crowd.v = (S.crowd.v | 0) + 1; break; // 远处人群：有变化的格子（#116）
     case 'cfg': if (m.cfg && typeof m.cfg === 'object') setCfg({ ...CFG, ...m.cfg }); break; // 后台改了马上生效的设定（#139，例如冷却、鞠躬距离）：在寺里的人马上换上
     case 'watch': S.free = m.free | 0; if (S.status === 'watch' && !S.http) watchBanner(); break; // 观礼中：寺里有几个空位（#116）；能不能入寺看 wq；横幅照实说有没有空位

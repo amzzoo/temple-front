@@ -4,6 +4,7 @@
 
 export const I18N = {
   zh: {
+    portal_in: "前往{place}，那里有 {n} 人", // 走近传送入口时那张图的真实人数（amzzoo/temple#414 第 4 步）
     map_nalanda: "那烂陀寺", map_bamboo: "竹林精舍", go_to: "前往{place}", go_going: "正在前往{place}…", go_target: "这里去不了", go_wait: "刚传送过，请稍候再走", go_worship: "礼拜中，拜完再走", go_busy: "山门人多，{s} 秒后再试", // 多地图传送（amzzoo/temple#414）
     lecture_title: "讲堂", lecture_start: "开始听", lecture_stop: "停止听", lecture_retry: "重试", lecture_offline: "连接中，请稍候再听", lecture_error: "媒体暂时无法播放，请重试",
     lecture_wait: "下次开讲：{t}", lecture_listening: "正在收听，与讲堂同步", lecture_loading: "正在接入讲堂…", lecture_join: "点击开始听，接上当前进度", lecture_empty: "暂无节目", lecture_recorded: "录播", lecture_far: "走近讲堂或露天说法场就听得到", lecture_links: "外部收听（会离开本站，新分页打开）", lecture_unlock: "启用声音", lecture_unlock_hint: "浏览器还没让这页播放声音：点「启用声音」就听得到", lecture_stopped: "已停止，点「开始听」再听",
@@ -32,6 +33,7 @@ export const I18N = {
     parts: ['深夜', '黎明前', '清晨', '上午', '正午', '午后', '黄昏', '夜', '深夜'], sc: '{z}时 · {d}',
   },
   'zh-Hant': {
+    portal_in: "前往{place}，那裡有 {n} 人", // 走近传送入口时那张图的真实人数（amzzoo/temple#414 第 4 步）
     map_nalanda: "那爛陀寺", map_bamboo: "竹林精舍", go_to: "前往{place}", go_going: "正在前往{place}…", go_target: "這裡去不了", go_wait: "剛傳送過，請稍候再走", go_worship: "禮拜中，拜完再走", go_busy: "山門人多，{s} 秒後再試", // 多地图传送（amzzoo/temple#414）
     lecture_title: "講堂", lecture_start: "開始聽", lecture_stop: "停止聽", lecture_retry: "重試", lecture_offline: "連線中，請稍候再聽", lecture_error: "媒體暫時無法播放，請重試",
     lecture_wait: "下次開講：{t}", lecture_listening: "正在收聽，與講堂同步", lecture_loading: "正在接入講堂…", lecture_join: "點擊開始聽，接上目前進度", lecture_empty: "暫無節目", lecture_recorded: "錄播", lecture_far: "走近講堂或露天說法場就聽得到", lecture_links: "外部收聽（會離開本站，新分頁打開）", lecture_unlock: "啟用聲音", lecture_unlock_hint: "瀏覽器還沒讓這頁播放聲音：點「啟用聲音」就聽得到", lecture_stopped: "已停止，點「開始聽」再聽",
@@ -60,6 +62,7 @@ export const I18N = {
     parts: ['深夜', '黎明前', '清晨', '上午', '正午', '午後', '黃昏', '夜', '深夜'], sc: '{z}時 · {d}',
   },
   en: {
+    portal_in: "{place}: {n} here now", // 走近传送入口时那张图的真实人数（amzzoo/temple#414 第 4 步）
     map_nalanda: "Nalanda", map_bamboo: "Bamboo Grove", go_to: "Go to {place}", go_going: "Going to {place}…", go_target: "You can't go there from here", go_wait: "You just travelled. Please wait a moment", go_worship: "Finish your bows first", go_busy: "The gate is busy. Try again in {s} s", // 多地图传送（amzzoo/temple#414）
     lecture_title: "Lecture hall", lecture_start: "Start listening", lecture_stop: "Stop listening", lecture_retry: "Retry", lecture_offline: "Connecting. Please wait.", lecture_error: "Unable to play this recording. Please retry.",
     lecture_wait: "Next session: {t}", lecture_listening: "Listening in sync with the hall", lecture_loading: "Joining the session…", lecture_join: "Start listening to join the current session", lecture_empty: "No program scheduled", lecture_recorded: "Recorded", lecture_far: "Walk near the lecture hall or the open-air teaching ground to hear it", lecture_links: "Listen elsewhere (leaves this site, opens a new tab)", lecture_unlock: "Turn on sound", lecture_unlock_hint: "The browser has not allowed sound on this page yet. Press “Turn on sound” to listen", lecture_stopped: "Stopped. Press “Start listening” to hear it again",
@@ -88,6 +91,7 @@ export const I18N = {
     parts: ['Late night', 'Before dawn', 'Early morning', 'Morning', 'Midday', 'Afternoon', 'Dusk', 'Night', 'Late night'], sc: '{d}',
   },
   th: {
+    portal_in: "ไป{place} ตอนนี้มี {n} คน", // 走近传送入口时那张图的真实人数（amzzoo/temple#414 第 4 步）
     map_nalanda: "นาลันทา", map_bamboo: "เวฬุวัน", go_to: "ไปยัง{place}", go_going: "กำลังไป{place}…", go_target: "ไปที่นั่นจากที่นี่ไม่ได้", go_wait: "เพิ่งเดินทางมา โปรดรอสักครู่", go_worship: "กราบให้เสร็จก่อน", go_busy: "ประตูคนแน่น ลองใหม่ใน {s} วินาที", // 多地图传送（amzzoo/temple#414）
     lecture_title: "หอบรรยายธรรม", lecture_start: "เริ่มฟัง", lecture_stop: "หยุดฟัง", lecture_retry: "ลองอีกครั้ง", lecture_offline: "กำลังเชื่อมต่อ โปรดรอสักครู่", lecture_error: "ยังเล่นสื่อนี้ไม่ได้ โปรดลองอีกครั้ง",
     lecture_wait: "ครั้งถัดไป: {t}", lecture_listening: "กำลังฟังพร้อมกับหอบรรยาย", lecture_loading: "กำลังเข้าร่วม…", lecture_join: "กดเริ่มฟังเพื่อเข้าร่วมช่วงที่กำลังบรรยาย", lecture_empty: "ยังไม่มีกำหนดการ", lecture_recorded: "บันทึกไว้", lecture_far: "เดินเข้าใกล้ศาลาเทศน์หรือลานแสดงธรรมกลางแจ้งก็จะได้ยิน", lecture_links: "ฟังที่เว็บไซต์อื่น (ออกจากเว็บนี้ เปิดแท็บใหม่)", lecture_unlock: "เปิดเสียง", lecture_unlock_hint: "เบราว์เซอร์ยังไม่อนุญาตให้หน้านี้เล่นเสียง กด “เปิดเสียง” เพื่อฟัง", lecture_stopped: "หยุดแล้ว กด “เริ่มฟัง” เพื่อฟังอีกครั้ง",
@@ -116,6 +120,7 @@ export const I18N = {
     parts: ['ดึก', 'ก่อนรุ่งสาง', 'เช้าตรู่', 'ช่วงเช้า', 'เที่ยง', 'บ่าย', 'พลบค่ำ', 'กลางคืน', 'ดึก'], sc: '{d}',
   },
   vi: {
+    portal_in: "Đến {place}: hiện có {n} người", // 走近传送入口时那张图的真实人数（amzzoo/temple#414 第 4 步）
     map_nalanda: "Nalanda", map_bamboo: "Trúc Lâm Tinh Xá", go_to: "Đến {place}", go_going: "Đang đến {place}…", go_target: "Không thể đi đến đó từ đây", go_wait: "Bạn vừa di chuyển, xin đợi một chút", go_worship: "Lạy xong rồi hãy đi", go_busy: "Cổng đang đông, thử lại sau {s} giây", // 多地图传送（amzzoo/temple#414）
     lecture_title: "Giảng đường", lecture_start: "Bắt đầu nghe", lecture_stop: "Dừng nghe", lecture_retry: "Thử lại", lecture_offline: "Đang kết nối. Xin chờ.", lecture_error: "Chưa phát được bản ghi. Vui lòng thử lại.",
     lecture_wait: "Buổi tiếp theo: {t}", lecture_listening: "Đang nghe đồng bộ với giảng đường", lecture_loading: "Đang tham gia…", lecture_join: "Bắt đầu nghe để theo buổi giảng hiện tại", lecture_empty: "Chưa có chương trình", lecture_recorded: "Bản ghi", lecture_far: "Đến gần giảng đường hoặc pháp đường ngoài trời là nghe được", lecture_links: "Nghe ở trang khác (rời trang này, mở thẻ mới)", lecture_unlock: "Bật âm thanh", lecture_unlock_hint: "Trình duyệt chưa cho trang này phát âm thanh. Bấm “Bật âm thanh” để nghe", lecture_stopped: "Đã dừng. Bấm “Bắt đầu nghe” để nghe lại",
@@ -144,6 +149,7 @@ export const I18N = {
     parts: ['Khuya', 'Trước bình minh', 'Sáng sớm', 'Buổi sáng', 'Giữa trưa', 'Buổi chiều', 'Hoàng hôn', 'Buổi tối', 'Khuya'], sc: '{d}',
   },
   ja: {
+    portal_in: "{place}へ（いま {n} 人）", // 走近传送入口时那张图的真实人数（amzzoo/temple#414 第 4 步）
     map_nalanda: "ナーランダー", map_bamboo: "竹林精舎", go_to: "{place}へ", go_going: "{place}へ向かっています…", go_target: "ここからは行けません", go_wait: "移動したばかりです。少しお待ちください", go_worship: "礼拝が終わってから行きましょう", go_busy: "山門が混んでいます。{s} 秒後にもう一度", // 多地图传送（amzzoo/temple#414）
     lecture_title: "講堂", lecture_start: "聴き始める", lecture_stop: "聴くのをやめる", lecture_retry: "再試行", lecture_offline: "接続中です。お待ちください。", lecture_error: "再生できません。もう一度お試しください。",
     lecture_wait: "次の講話：{t}", lecture_listening: "講堂と同じ進行で再生中", lecture_loading: "講話に参加しています…", lecture_join: "聴き始めると現在の進行に合流します", lecture_empty: "予定された講話はありません", lecture_recorded: "録画・録音", lecture_far: "講堂や屋外の説法場に近づくと聞こえます", lecture_links: "外部サイトで聞く（このサイトを離れ、新しいタブで開きます）", lecture_unlock: "音を出す", lecture_unlock_hint: "ブラウザがまだこのページの音声再生を許可していません。「音を出す」を押すと聞こえます", lecture_stopped: "停止しました。「聴き始める」を押すとまた聞けます",
@@ -172,6 +178,7 @@ export const I18N = {
     parts: ['深夜', '夜明け前', '早朝', '午前', '正午', '午後', '夕暮れ', '夜', '深夜'], sc: '{z}の刻 · {d}',
   },
   ko: {
+    portal_in: "{place}(으)로 · 지금 {n}명", // 走近传送入口时那张图的真实人数（amzzoo/temple#414 第 4 步）
     map_nalanda: "날란다", map_bamboo: "죽림정사", go_to: "{place}(으)로", go_going: "{place}(으)로 가는 중…", go_target: "여기서는 갈 수 없어요", go_wait: "방금 이동했어요. 잠시 후에 가세요", go_worship: "절을 마치고 가세요", go_busy: "산문이 붐벼요. {s}초 후에 다시", // 多地图传送（amzzoo/temple#414）
     lecture_title: "강당", lecture_start: "듣기 시작", lecture_stop: "듣기 중지", lecture_retry: "다시 시도", lecture_offline: "연결 중입니다. 잠시 기다려 주세요.", lecture_error: "재생할 수 없습니다. 다시 시도해 주세요.",
     lecture_wait: "다음 강의: {t}", lecture_listening: "강당과 같은 진행으로 듣는 중", lecture_loading: "강의에 참여하는 중…", lecture_join: "듣기를 시작하면 현재 진행에 맞춰집니다", lecture_empty: "예정된 강의가 없습니다", lecture_recorded: "녹화·녹음", lecture_far: "강당이나 야외 설법장에 가까이 가면 들려요", lecture_links: "다른 사이트에서 듣기 (이 사이트를 떠나 새 탭에서 열려요)", lecture_unlock: "소리 켜기", lecture_unlock_hint: "브라우저가 아직 이 페이지의 소리 재생을 허용하지 않았어요. 「소리 켜기」를 누르면 들려요", lecture_stopped: "멈췄어요. 「듣기 시작」을 누르면 다시 들어요",
