@@ -548,11 +548,25 @@ for(const [lang,words] of Object.entries(monkLodWords)){
   [I18N[lang].fx_monkLod,I18N[lang].fx_nearLimit]=words;
 }
 
+// 远处人群的画法（amzzoo/temple#333 第 3 步）：用图集（和远景人物同一张）或简化小人；"淡一点"让人看得出是大概的位置
+const crowdWords={
+  zh:['远处人群用图集（关掉是简化小人）','淡一点'],
+  'zh-Hant':['遠處人群用圖集（關掉是簡化小人）','淡一點'],
+  en:['Distant crowd from character atlas (off: simple figures)','Fainter'],
+  ja:['遠くの人々をアトラスで描く（オフは簡易な人形）','薄さ'],
+  ko:['먼 군중을 아틀라스로 그리기 (끄면 단순한 인형)','흐리게'],
+  vi:['Đám đông ở xa dùng atlas nhân vật (tắt: hình người đơn giản)','Mờ hơn'],
+  th:['ฝูงชนระยะไกลใช้แผนที่ภาพตัวละคร (ปิด: หุ่นแบบง่าย)','จางลง'],
+};
+for(const [lang,words] of Object.entries(crowdWords)){
+  [I18N[lang].fx_crowdAtlas,I18N[lang].fx_faint]=words;
+}
+
 const renderTestKeys=["banner", "title", "count", "entrance", "plaza", "exit", "loading", "model_off", "assets_failed", "unavailable", "population", "wait_population", "scene", "actors"];
 const renderTestWords={
-  "zh": ["模拟渲染测试 · 人群仅在此浏览器生成", "人物渲染测试", "模拟他人", "山门视角", "广场视角", "退出测试", "场景资源仍在准备，性能读数会变化", "动画人物模型已关闭", "人物资源载入失败", "模拟渲染测试无法启动", "模拟 {count} · 视锥内 {visible} · 剔除 {culled} · VAT {vatOther} · 图集 {atlas} · 自己 {self} · 远处人群 {crowdDrawn} / {crowd} · 人群上传 {crowdKB} KB/帧", "模拟 {count} · 自己 {self} · 远处人群 {crowd}", "全场景 {fps} FPS · 帧时间 {ms} / P95 {p95} ms · {frames} 帧 · DPR {dpr} · 绘制 {calls} · 三角形 {triangles} · 几何 {geometries} · 纹理 {textures} · GPU 利用率未知", "人物颜色绘制（含自己）{calls} 次 · 三角形 {triangles} · 使用几何 {geometries} / 纹理 {textures}"],
-  "zh-Hant": ["模擬渲染測試 · 人群僅在此瀏覽器產生", "人物渲染測試", "模擬他人", "山門視角", "廣場視角", "退出測試", "場景資源仍在準備，效能讀數會變化", "動畫人物模型已關閉", "人物資源載入失敗", "模擬渲染測試無法啟動", "模擬 {count} · 視錐內 {visible} · 剔除 {culled} · VAT {vatOther} · 圖集 {atlas} · 自己 {self} · 遠處人群 {crowdDrawn} / {crowd} · 人群上傳 {crowdKB} KB/幀", "模擬 {count} · 自己 {self} · 遠處人群 {crowd}", "全場景 {fps} FPS · 幀時間 {ms} / P95 {p95} ms · {frames} 幀 · DPR {dpr} · 繪製 {calls} · 三角形 {triangles} · 幾何 {geometries} · 紋理 {textures} · GPU 使用率未知", "人物顏色繪製（含自己）{calls} 次 · 三角形 {triangles} · 使用幾何 {geometries} / 紋理 {textures}"],
-  "en": ["Simulated rendering test · Crowd runs only in this browser", "Character rendering test", "Simulated guests", "Gate view", "Plaza view", "Exit test", "Scene assets are still loading; measurements may change", "Animated character models are off", "Character assets failed to load", "The rendering test could not start", "Simulated {count} · in view {visible} · culled {culled} · VAT {vatOther} · atlas {atlas} · self {self} · far crowd {crowdDrawn} / {crowd} · crowd upload {crowdKB} KB/frame", "Simulated {count} · self {self} · far crowd {crowd}", "Scene {fps} FPS · frame {ms} / P95 {p95} ms · {frames} frames · DPR {dpr} · draws {calls} · triangles {triangles} · geometries {geometries} · textures {textures} · GPU utilization unknown", "Character color draws (including yourself) {calls} · triangles {triangles} · active geometries {geometries} / textures {textures}"],
+  "zh": ["模拟渲染测试 · 人群仅在此浏览器生成", "人物渲染测试", "模拟他人", "山门视角", "广场视角", "退出测试", "场景资源仍在准备，性能读数会变化", "动画人物模型已关闭", "人物资源载入失败", "模拟渲染测试无法启动", "模拟 {count} · 视锥内 {visible} · 剔除 {culled} · VAT {vatOther} · 图集 {atlas} · 自己 {self} · 远处人群 {crowdDrawn} / {crowd}（{crowdMode}） · 人群上传 {crowdKB} KB/帧", "模拟 {count} · 自己 {self} · 远处人群 {crowd}", "全场景 {fps} FPS · 帧时间 {ms} / P95 {p95} ms · {frames} 帧 · DPR {dpr} · 绘制 {calls} · 三角形 {triangles} · 几何 {geometries} · 纹理 {textures} · GPU 利用率未知", "人物颜色绘制（含自己）{calls} 次 · 三角形 {triangles} · 使用几何 {geometries} / 纹理 {textures}"],
+  "zh-Hant": ["模擬渲染測試 · 人群僅在此瀏覽器產生", "人物渲染測試", "模擬他人", "山門視角", "廣場視角", "退出測試", "場景資源仍在準備，效能讀數會變化", "動畫人物模型已關閉", "人物資源載入失敗", "模擬渲染測試無法啟動", "模擬 {count} · 視錐內 {visible} · 剔除 {culled} · VAT {vatOther} · 圖集 {atlas} · 自己 {self} · 遠處人群 {crowdDrawn} / {crowd}（{crowdMode}） · 人群上傳 {crowdKB} KB/幀", "模擬 {count} · 自己 {self} · 遠處人群 {crowd}", "全場景 {fps} FPS · 幀時間 {ms} / P95 {p95} ms · {frames} 幀 · DPR {dpr} · 繪製 {calls} · 三角形 {triangles} · 幾何 {geometries} · 紋理 {textures} · GPU 使用率未知", "人物顏色繪製（含自己）{calls} 次 · 三角形 {triangles} · 使用幾何 {geometries} / 紋理 {textures}"],
+  "en": ["Simulated rendering test · Crowd runs only in this browser", "Character rendering test", "Simulated guests", "Gate view", "Plaza view", "Exit test", "Scene assets are still loading; measurements may change", "Animated character models are off", "Character assets failed to load", "The rendering test could not start", "Simulated {count} · in view {visible} · culled {culled} · VAT {vatOther} · atlas {atlas} · self {self} · far crowd {crowdDrawn} / {crowd} ({crowdMode}) · crowd upload {crowdKB} KB/frame", "Simulated {count} · self {self} · far crowd {crowd}", "Scene {fps} FPS · frame {ms} / P95 {p95} ms · {frames} frames · DPR {dpr} · draws {calls} · triangles {triangles} · geometries {geometries} · textures {textures} · GPU utilization unknown", "Character color draws (including yourself) {calls} · triangles {triangles} · active geometries {geometries} / textures {textures}"],
 };
 for(const [lang,dict] of Object.entries(I18N)){
   const words=renderTestWords[lang]??renderTestWords.en;

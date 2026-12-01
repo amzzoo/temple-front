@@ -122,6 +122,7 @@ export function createScene3D(cv, opts) {
   const gy = effects.heightAt; // 地势起伏（#73）：脚下地面的高度（关掉是 0）
   const people = createPeople(scene,S,effects.monkAppearance,undefined,gy,renderTest); // 别人（人物低模用默认选项）
   const crowd = createCrowd(scene, S, () => effects.relief, renderTest); // 远处人群（#116）：名单外的真人，格子人数，大概位置；渲染测试只画模拟的格子（#333）
+  if (effects.crowdOn && effects.crowdLook.atlas) crowd.preload(); // R5（#333 第 3 步）：图集先载，人群出现时已经在了（和远景人物共用一份，只下载一次）
   // 自己：和大家一样的僧人，脚下一圈淡淡的光（认得出哪一个是自己）
   const me = new THREE.Group();
   const meBody = new THREE.Mesh(people.geo.selfStand,new THREE.MeshLambertMaterial({vertexColors:true,flatShading:people.flatShading}));
@@ -262,7 +263,7 @@ export function createScene3D(cv, opts) {
         focus.y += (CAM.height + ground - focus.y) * 0.2;
       }
     } else me.visible = false;
-    crowd.update(Date.now(), tms, effects.crowdOn);
+    crowd.update(Date.now(), tms, effects.crowdOn, { ...effects.crowdLook, brightness: monkLight?.brightness ?? 1, light: monkLight }); // 画法、淡一点、此刻的光线（和远景人物同一种亮度）
     lectureStage.update(tms);
     // 目标框跟着选中的人（他离开、或看不到大家时就收起来）
     const sp = selected?.(), live = S.status === 'live' || S.status === 'demo';
@@ -386,7 +387,7 @@ export function createScene3D(cv, opts) {
       setView:setTestView,
       clear(){renderTest.clear();resetTestSample();},
       stats:()=>({count:renderTest.count,lod:renderTest.lod,view:renderTest.view,dpr:renderer.getPixelRatio(),...people.testStats(),
-        crowd:renderTest.crowd?.n??0,crowdDrawn:crowd.count,crowdKB:(crowd.uploadBytes/1024).toFixed(1)}),
+        crowd:renderTest.crowd?.n??0,crowdDrawn:crowd.count,crowdKB:(crowd.uploadBytes/1024).toFixed(1),crowdMode:crowd.mode,crowdLayouts:crowd.layouts}),
     }:null,
     setLecture: (frame) => lectureStage.setFrame(frame),
     lectureVolume: (position) => lectureStage.volumeAt(position),
