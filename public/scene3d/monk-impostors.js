@@ -35,7 +35,26 @@ void main() {
   return {vertex,fragment};
 }
 
-export function createMonkImpostors(scene, loadImage=url=>new THREE.TextureLoader().loadAsync(url), onDraw) {
+// 远景人物和远处人群（amzzoo/temple#333 第 3 步）共用同一张图集：同一个载入函数只下载、上传一次；R5：先叫一次就是预载
+const defaultLoad=url=>new THREE.TextureLoader().loadAsync(url);
+const atlasLoads=new WeakMap();
+export function loadMonkAtlas(loadImage=defaultLoad){
+  let p=atlasLoads.get(loadImage);
+  if(!p){
+    p=Promise.resolve().then(()=>loadImage(ATLAS_URL)).then(image=>{
+      if(image.image?.width!==MONK_ATLAS.width||image.image?.height!==MONK_ATLAS.height){
+        image.dispose?.();throw new Error('Monk atlas dimensions');
+      }
+      image.flipY=false;image.colorSpace=THREE.SRGBColorSpace;
+      image.generateMipmaps=false;image.minFilter=THREE.LinearFilter;image.needsUpdate=true;
+      return image;
+    });
+    atlasLoads.set(loadImage,p);
+  }
+  return p;
+}
+
+export function createMonkImpostors(scene, loadImage=defaultLoad, onDraw) {
   const matrix=new THREE.Matrix4();
   const toneUniform={value:new THREE.Vector3(1,1,1)};
   let state='idle',mesh,material,atlas,capacity=0,count=0;
@@ -43,13 +62,7 @@ export function createMonkImpostors(scene, loadImage=url=>new THREE.TextureLoade
     if(state!=='idle')return;
     state='loading';
     try{
-      const image=await loadImage(ATLAS_URL);
-      if(image.image?.width!==MONK_ATLAS.width||image.image?.height!==MONK_ATLAS.height){
-        image.dispose();throw new Error('Monk atlas dimensions');
-      }
-      atlas=image;
-      atlas.flipY=false;atlas.colorSpace=THREE.SRGBColorSpace;
-      atlas.generateMipmaps=false;atlas.minFilter=THREE.LinearFilter;atlas.needsUpdate=true;
+      atlas=await loadMonkAtlas(loadImage);
       material=new THREE.MeshBasicMaterial({map:atlas,alphaTest:.40,toneMapped:false});
       material.onBeforeCompile=shader=>{
         shader.uniforms.monkTintColor=toneUniform;
