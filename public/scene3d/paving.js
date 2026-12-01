@@ -55,7 +55,7 @@ export function createPaving(scene,world,material,options,heightAt=()=>0){
   function configure(o){
     dispose();
     const start=north+.04,length=area.z1-1-start;
-    if(!o.on||length<=0)return;
+    if(!o.on||length<=0||!world.regions?.hall)return; // 中轴（殿前到山门）只有那烂陀寺有；竹林精舍（#414）没有大殿，不画
     const random=seeded(731),parts=[];
     const rows=Math.ceil(length/o.size),rowLength=length/rows,columnWidth=ROAD_WIDTH/COLUMNS;
     const rotation=new THREE.Quaternion(),normal=new THREE.Vector3();

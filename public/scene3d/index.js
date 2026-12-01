@@ -233,7 +233,7 @@ export function createScene3D(cv, opts) {
     return h.object === meBody ? S.people.get(S.me) || null : S.people.get(h.object.userData.id) || null;
   }
   // 光线碰到的物件（香炉、钟、灯台）→ 对应的动作（规则表里 near 是这个物件的那个）；菜园的土畦、水缸（#366）不在动作表，回物件的名字，app.js 的 tapObject 照名字处理
-  const actionOf = (key) => Object.entries(ACTIONS).find(([, r]) => r.near === key)?.[0] || (/^plot\d+$|^tank$|^well$|^brickpile$|^bricksite$/.test(key) ? key : null);
+  const actionOf = (key) => Object.entries(ACTIONS).find(([, r]) => r.near === key)?.[0] || (/^plot\d+$|^tank$|^well$|^brickpile$|^bricksite$/.test(key) ? key : null) || (WORLD.objects[key]?.to ? key : null); // 带 to 的是往别张地图的入口（#414）
   function objectAt(x, y) {
     if (S.status !== 'live' && S.status !== 'demo') return null;
     aim(x, y);

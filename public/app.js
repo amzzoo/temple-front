@@ -75,7 +75,7 @@ renderLoading();
 // ---------- 状态 ----------
 // status: idle（未入寺） connecting live offline demo stopped
 const W = watchState(); // 观礼（#116）：还没真的入寺、连上时要观礼
-const S = { crowd: { s: 2, cells: new Map() }, me: null, people: new Map(), offerings: { incense: [], lamp: [] }, garden: null, leaves: null, offset: 0, status: 'idle' };
+const S = { crowd: { s: 2, cells: new Map() }, me: null, people: new Map(), offerings: { incense: [], lamp: [] }, garden: null, leaves: null, offset: 0, status: 'idle', map: 'nalanda' }; // map：画面现在是哪一张地图（#414），快照的 map 不一样就换
 let framed = false; try { framed = window.top !== window.self; } catch { framed = true; }
 const RENDER_TEST=qp.has('render-test');
 const DEMO = RENDER_TEST || qp.has('demo') || framed;
@@ -113,7 +113,7 @@ const sceneOpts = {
   // 点到一个人（拖动镜头不算）：打开他的名牌（可以鞠躬）；点到自己就说明这是自己
   tapPerson: (p) => { if (p.id === S.me) { hidePop(); return toast(t('my_cushion')); } select(p, false); },
   // 点到香炉、钟、灯台（拖动镜头不算）：和按动作栏一样，走过去再做
-  tapObject: (a) => { hidePop(); if (/^plot\d+$/.test(a)) return tend(Number(a.slice(4))); if (a === 'tank') return tankTap(); if (a === 'well') return wellTap(); if (a === 'brickpile' || a === 'bricksite') return brickTap(a); if (/^leaf\d+$/.test(a)) return sweepAt(Number(a.slice(4))); if (a === 'circuit') return circuitTap(); Act[a]?.(); }, // 菜园的土畦、水缸（#366）、水井（#369）
+  tapObject: (a) => { hidePop(); if (WORLD.objects[a]?.to) return goTap(a); if (/^plot\d+$/.test(a)) return tend(Number(a.slice(4))); if (a === 'tank') return tankTap(); if (a === 'well') return wellTap(); if (a === 'brickpile' || a === 'bricksite') return brickTap(a); if (/^leaf\d+$/.test(a)) return sweepAt(Number(a.slice(4))); if (a === 'circuit') return circuitTap(); Act[a]?.(); }, // 菜园的土畦、水缸（#366）、水井（#369）
   // 点到蒲团（#344）：看得到有人坐着就说有人（最后由服务器裁决）；不然走到蒲团正上方，到了再选静坐时长
   // 点到佛前礼拜垫（#359）：看得到有人正在那个垫子上拜就说有人（最后由服务器裁决）；不然走到垫子正上方，到了就礼拜（佛像不能点）
   tapMat: (m) => {
@@ -236,6 +236,7 @@ setInterval(() => {
     const a = b.dataset.act, left = cool(a);
     b.style.setProperty('--p', left ? (left / CD[a].dur).toFixed(3) : '0'); // 魔兽式的扇形遮罩：剩下的比例（ARCHITECTURE §4）
     b.classList.toggle('wait', !!left);
+    const near = ACTIONS[a]?.near; b.hidden = !!(near && !WORLD.objects[near]); // 这张地图没有那个物件（竹林精舍没有香炉、钟、灯台，#414）就不放那个按钮
   });
 }, 200);
 const SLOW = { incense: 'slow_incense', bell: 'slow_bell', worship: 'slow_worship', lamp: 'slow_lamp' };
@@ -301,6 +302,12 @@ function circuitGo(laps) {
 document.querySelectorAll('#ovCircuit .chips button').forEach((b) => b.addEventListener('click', () => { closeOv('#ovCircuit'); circuitGo(Number(b.dataset.laps)); }));
 // 搬砖（amzzoo/temple#367）：点砖堆 → 走过去抱一块（抱着再点砖堆是放回去）；点工地 → 走过去放下。抱没抱着、工地几块都照服务器
 const holdingBrick = () => (S.people.get(S.me)?.b | 0) > 0;
+// 传送（amzzoo/temple#414）：点入口的石碑 → 走到旁边 → 送 go{map}。真的换过去要等服务器回新地图的快照（诚实原则 3）；拒绝照 no{a:'go'} 的原因说
+function goTap(key) {
+  if (!canAct()) return toast(t('offline_act'));
+  const to = WORLD.objects[key].to, place = t('map_' + to);
+  walker.toObject(key, () => { if (canAct()) { send({ t: 'go', map: to }); toast(t('go_going', { place })); } }, (r) => { if (r !== 'rate') toast(t(r === 'offline' ? 'offline_act' : 'blocked')); });
+}
 function brickTap(key) {
   if (!canAct()) return toast(t('offline_act'));
   if (!S.bricks) return;
@@ -646,7 +653,11 @@ function handle(m) {
       S.crowd = { s: m.crowd?.s || 2, cells: applyCrowd(new Map(), Array.isArray(m.crowd?.c) ? m.crowd.c : []) }; // 远处人群（#116）：完整的一份，之后只收变化
       // 服务器的院落数和画面用的地图不一样（例如后台改了、服务重启）：重新载入一次，换成新的地图。同一个值只重载一次，不会一直重载
       const store = (() => { try { return sessionStorage; } catch { return null; } })() || { getItem() { throw 0; }, setItem() { throw 0; }, removeItem() { throw 0; } };
-      if (Number.isInteger(CFG.courts) && CFG.courts !== WORLD.courts) {
+      // 换地图（#414）：快照的 map 和画面现在的不一样（传送过去了、或重新整理时人在别张图）。先换 WORLD，再在同一条连线上重建画面；
+      // 快照里的人（下面照常放进 S.people）就是新地图的人，旧地图的人不会留在画面上（诚实原则 1、2）
+      const map = typeof m.map === 'string' ? m.map : 'nalanda';
+      if (map !== S.map) { setWorld({ map, courts: CFG.courts }); S.map = map; S.switchMs = rebuildScene(); }
+      if (map === 'nalanda' && Number.isInteger(CFG.courts) && CFG.courts !== WORLD.courts) { // 院落数只有那烂陀寺有
         // 记下"这个值已经重载过"（public/reload-mark.js）：同一个值只自动重载一次，不会一直重载（#97）
         if (!reloadedFor(store, location, CFG.courts)) { markReload(store, location, CFG.courts); location.reload(); return; }
         // 重载过了还是对不上（例如 /cfg.json 又超时，画面用了默认的地图）：不进入在线，请访客刷新（#157）。
@@ -693,6 +704,7 @@ function handle(m) {
         toast(t(m.reason === 'taken' ? 'cushion_taken' : 'slow_wait'));
         break;
       }
+      if (m.a === 'go') { toast(t({ far: 'far', cooldown: 'go_wait', worship: 'go_worship', busy: 'go_busy' }[m.reason] || 'go_target', { s: Math.max(1, Math.ceil((m.wait || 0) / 1000)) })); break; } // 传送被拒（#414）
       if (m.a === 'hello') { if (S.status === 'watch') { S.turn = 0; watchBanner(); toast(t('watch_full')); } break; } // 观礼中想入寺，还是满的、或还没轮到（#116）
       if (m.a === 'move') { // 服务器不接受这一步：改回服务器认为的位置
         afterReject(S.people.get(S.me), m, Date.now()); // 只改此刻的位置，服务器那边原来的目的地还在走（#70 评审）
