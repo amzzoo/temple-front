@@ -4,6 +4,9 @@
 
 import { SEATS, GRACE_MS, TOLERANCE_MS, BOW_BACK_MS, ACTIONS, WORLD, WALK_SPEED, MOVE_PER_SEC, REACH_SLACK, NAME_ADJ, NAME_NOUN } from './rules.js';
 import { cushionAt, matAt } from './cushions.js';
+import { Garden, GARDEN } from './garden.js';
+import { Leaves, SWEEP } from './sweep.js';
+import { Bricks, BRICKS } from './bricks.js';
 
 // ---------- 地图几何（纯函数：服务器检查、画面寻路、测试都用这一份） ----------
 // 几何的回圈都用索引取值，不用解构（[a, b] = …）：服务器每次 move 都要检查，#72 第二十次的分配取样里 clearPath 占主线程 6%
@@ -193,6 +196,9 @@ export class Room {
     for (const [a, r] of Object.entries(this.actions)) if (r.kind === 'offering') this.offerings[a] = [];
     this.roomLast = {};        // 全寺共享冷却（例如只有一口钟）
     this.bows = new Map();     // 'from>to' -> { at, answered }
+    this.leaves = new Leaves(); // 落叶（#368）：几处固定的落叶，照服务器时间落回来，不计时
+    this.garden = new Garden(); // 公共菜园和水缸（#366）：全寺共用一份，状态照服务器时间算，不计时
+    this.bricks = new Bricks(); // 搬砖（#367）：工地上有几块砖（全寺共用、存档）
     this.cushions = new Map(); // 蒲团（#344）：cushion key -> 坐在上面的人的 id（服务器说了算：一个蒲团同时只有一个人）
     this.mats = new Map();     // 佛前礼拜垫（#359）：mat key -> { id, t0 } 最近在上面礼拜的人（拜完自然失效）
   }
@@ -211,6 +217,8 @@ export class Room {
     const o = { id: p.id, seat: p.seat, color: p.color, n: p.n, sitting: p.sitting, away: p.away || !p.online, x: r2(c.x), z: r2(c.z), dx: p.dx, dz: p.dz };
     const act = withAct && this.actOf(p);
     if (act) o.act = act;
+    if (p.carry) o.w = p.carry; // 挑着水（#369）：没挑的人不写，紧凑的 join 记录照旧
+    if (p.brick) o.b = 1;       // 抱着一块砖（#367）：没抱的人不写
     return o;
   }
   // 进行中的动作：{a, t0, to?}（t0 是服务器时间）；动画已经结束、或之后走动了，就没有
@@ -253,6 +261,9 @@ export class Room {
       t: 'snapshot', you, now: this.now(), count: this.presentCount(),
       people: list.map((p) => this.pub(p)),
       offerings: this.offerings,
+      garden: this.garden.pub(this.now()),
+      leaves: this.leaves.pub(),
+      bricks: this.bricks.pub(),
     };
   }
 
@@ -299,6 +310,8 @@ export class Room {
     const p = this.people.get(id);
     if (!p || !p.online) return { events: [] };
     p.online = false; p.leftAt = this.now(); this.present--;
+    p.carry = 0; // 挑着的水（#369）：断线就倒回井里，不会凭空进缸
+    p.brick = 0; // 抱着的砖（#367）：断线就放回砖堆，工地不会凭空多
     return { events: [this.stateEv(p)] };
   }
 
@@ -326,7 +339,7 @@ export class Room {
     return { events: [{ t: 'ev', a: 'leave', id }] };
   }
 
-  stateEv(p) { return { t: 'ev', a: 'state', id: p.id, sitting: p.sitting, away: p.away || !p.online }; }
+  stateEv(p) { const e = { t: 'ev', a: 'state', id: p.id, sitting: p.sitting, away: p.away || !p.online }; if (p.carry) e.w = p.carry; if (p.brick) e.b = 1; return e; } // w：挑着几份水（#369）；b：抱着砖（#367）；没有就不写
 
   // 只有状态真的变了才广播（防止"出定"广播风暴）
   // 要坐下（sitting: true）一定回请求者一条（#344，有界：一个请求一条）：ok{a:'state', sitting} 坐下了；no{a:'state', reason:'taken'} 蒲团已经有人
@@ -381,6 +394,10 @@ export class Room {
 
   // ---------- 动作 ----------
   act(id, a, arg = {}) {
+    if (a === 'garden') return this.work(id, arg);
+    if (a === 'water') return this.haul(id);
+    if (a === 'sweep') return this.sweep(id, arg);
+    if (a === 'brick') return this.carryBrick(id);
     const p = this.people.get(id);
     const r = Object.prototype.hasOwnProperty.call(this.actions, a) ? this.actions[a] : null;
     if (!p || !p.online || !r) return { events: [], reply: [] };
@@ -448,6 +465,100 @@ export class Room {
     return { events: [ev], reply: [] };
   }
 
+  // 菜园劳动（#366）：do{a:'garden', n: 第几块畦, s: 访客看到的状态}。要站在那块畦旁边，每人 GARDEN.cooldown 一次；
+  // 做了什么（播种、浇水、收）由畦现在的状态决定，结果发给所有人（ev{a:'garden', by, t0, n, step, plot, tank}）
+  work(id, arg) {
+    const p = this.people.get(id);
+    if (!p || !p.online) return { events: [], reply: [] };
+    const t = this.now(), a = 'garden';
+    const no = (reason, wait) => ({ events: [], reply: [{ t: 'no', a, reason, ...(wait ? { wait: Math.ceil(wait) } : {}) }] });
+    const n = arg.n;
+    if (!Number.isInteger(n) || n < 0 || n >= this.garden.plots.length) return no('target');
+    const wait = GARDEN.cooldown - TOLERANCE_MS - (t - (p.last[a] || 0));
+    if (wait > 0) return no('cooldown', wait + TOLERANCE_MS);
+    if (!nearObject(`plot${n}`, posAt(p, t))) return no('far');
+    const r = this.garden.work(n, arg.s, t, this.rand);
+    if (r.reason) return no(r.reason);
+    p.last[a] = t;
+    const ev = { t: 'ev', a, by: id, t0: t, n, step: r.step, plot: r.plot, tank: this.garden.tank };
+    return this.halt(p, t) ? { events: [this.moveEv(p), ev], reply: [] } : { events: [ev], reply: [] }; // 先停下来，再弯腰
+  }
+
+  // 挑水（#369）：do{a:'water'}，做什么看站在哪里：
+  //   井边、没挑着 → 打两桶（p.carry = GARDEN.carry）；井边、挑着 → 倒回井里（不想挑了）；
+  //   缸边、挑着 → 倒进缸里（满了回 full、照样挑着；缸只剩一份就倒一份、另一份照样挑着）；缸边、没挑着 → empty；都不在 → far。
+  // 挑着的状态跟着 ev:state 走（w），只有看得到他的人收到；缸里的水变了是 ev:garden（pour）发给所有人（倒水的次数有缸的上限管着）。
+  // 断线、离寺、重启都不留着（不存档）：水回到井里，缸里不会凭空多
+  haul(id) {
+    const p = this.people.get(id);
+    if (!p || !p.online) return { events: [], reply: [] };
+    const t = this.now(), a = 'water';
+    const no = (reason, wait) => ({ events: [], reply: [{ t: 'no', a, reason, ...(wait ? { wait: Math.ceil(wait) } : {}) }] });
+    const wait = GARDEN.cooldown - TOLERANCE_MS - (t - (p.last[a] || 0));
+    if (wait > 0) return no('cooldown', wait + TOLERANCE_MS);
+    const at = posAt(p, t), well = nearObject('well', at), tank = nearObject('tank', at);
+    const events = [];
+    if (well) {
+      p.carry = p.carry ? 0 : GARDEN.carry;
+    } else if (tank) {
+      if (!p.carry) return no('empty');
+      const k = this.garden.fill(p.carry);
+      if (!k) return no('full');
+      p.carry -= k;
+      events.push({ t: 'ev', a: 'garden', by: id, t0: t, step: 'pour', tank: this.garden.tank });
+    } else return no('far');
+    p.last[a] = t;
+    if (this.halt(p, t)) events.unshift(this.moveEv(p)); // 先停下来
+    events.unshift(this.stateEv(p));
+    return { events, reply: [] };
+  }
+
+  // 打扫（#368）：do{a:'sweep', n: 第几处, s: 访客看到的堆数}。要站在那处旁边，每人 SWEEP.cooldown 一次；
+  // 扫掉一堆发给所有人（ev{a:'sweep', by, t0, n, spot:[n0, t0]}）：次数受落回来的速度管着
+  sweep(id, arg) {
+    const p = this.people.get(id);
+    if (!p || !p.online) return { events: [], reply: [] };
+    const t = this.now(), a = 'sweep';
+    const no = (reason, wait) => ({ events: [], reply: [{ t: 'no', a, reason, ...(wait ? { wait: Math.ceil(wait) } : {}) }] });
+    const n = arg.n;
+    if (!Number.isInteger(n) || n < 0 || n >= this.leaves.spots.length) return no('target');
+    const wait = SWEEP.cooldown - TOLERANCE_MS - (t - (p.last[a] || 0));
+    if (wait > 0) return no('cooldown', wait + TOLERANCE_MS);
+    if (!nearObject(`leaf${n}`, posAt(p, t))) return no('far');
+    const r = this.leaves.sweep(n, arg.s, t);
+    if (r.reason) return no(r.reason);
+    p.last[a] = t;
+    const ev = { t: 'ev', a, by: id, t0: t, n, spot: r.spot };
+    return this.halt(p, t) ? { events: [this.moveEv(p), ev], reply: [] } : { events: [ev], reply: [] };
+  }
+
+  // 搬砖（#367）：do{a:'brick'}，做什么看站在哪里：
+  //   砖堆旁、没抱着 → 抱一块（p.brick = 1）；砖堆旁、抱着 → 放回去（不想搬了）；
+  //   工地旁、抱着 → 放下，工地多一块（满了回 full、照样抱着）；工地旁、没抱着 → empty；都不在 → far。
+  // 抱着的状态跟着 ev:state 走（b），只有看得到他的人收到；工地的砖数变了是 ev{a:'brick', step:'put', count} 发给所有人（次数有工地的上限管着）。
+  // 断线、离寺、重启都不留着（不存档）：砖回到砖堆，工地只因为真的放下而多
+  carryBrick(id) {
+    const p = this.people.get(id);
+    if (!p || !p.online) return { events: [], reply: [] };
+    const t = this.now(), a = 'brick';
+    const no = (reason, wait) => ({ events: [], reply: [{ t: 'no', a, reason, ...(wait ? { wait: Math.ceil(wait) } : {}) }] });
+    const wait = BRICKS.cooldown - TOLERANCE_MS - (t - (p.last[a] || 0));
+    if (wait > 0) return no('cooldown', wait + TOLERANCE_MS);
+    const at = posAt(p, t), pile = nearObject('brickpile', at), site = nearObject('bricksite', at);
+    const events = [];
+    if (pile) p.brick = p.brick ? 0 : 1;
+    else if (site) {
+      if (!p.brick) return no('empty');
+      if (!this.bricks.put()) return no('full');
+      p.brick = 0;
+      events.push({ t: 'ev', a, by: id, t0: t, step: 'put', count: this.bricks.count });
+    } else return no('far');
+    p.last[a] = t;
+    if (this.halt(p, t)) events.unshift(this.moveEv(p)); // 先停下来
+    events.unshift(this.stateEv(p));
+    return { events, reply: [] };
+  }
+
   // ---------- 定时：每秒调用一次 ----------
   tick() {
     const t = this.now();
@@ -480,6 +591,9 @@ export class Room {
         return o;
       }),
       offerings: this.offerings,
+      garden: this.garden.toJSON(),
+      leaves: this.leaves.toJSON(),
+      bricks: this.bricks.toJSON(),
     };
   }
 
@@ -512,6 +626,9 @@ export class Room {
       if (this.cushions.has(c.key)) { p.sitting = false; continue; }
       this.cushions.set(c.key, p.id); p.cushion = c.key;
     }
+    this.garden.restore(d.garden, t); // 菜照原来的时间接着长（停机的时间也算），水量照存档
+    this.leaves.restore(d.leaves, t); // 落叶照原来的时间接着落（#368）
+    this.bricks.restore(d.bricks);    // 工地的砖数照存档（#367）
     for (const a of Object.keys(this.offerings)) {
       // 已经供上的照原来的寿命、原来的位置留着（承诺由规则保证，后台改了也一样）；
       // 旧存档没有 ttl，那时的寿命就是规则表的值
