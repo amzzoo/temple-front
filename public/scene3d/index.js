@@ -23,6 +23,7 @@ import { createClouds } from './clouds.js';
 import { createLectureStage } from './lecture.js';
 import { createGarden } from './garden.js';
 import { createCarry } from './carry.js';
+import { createSweep } from './sweep.js';
 import { createSunShadows, createTempleLights } from './lighting.js';
 
 // 浏览器能不能用 WebGL 2（three.js 0.185 只用 WebGL 2；不能就请访客换浏览器）
@@ -94,7 +95,8 @@ export function createScene3D(cv, opts) {
   const ground = flat(WORLD.walk, 0, COL.court);ground.receiveShadow=true;scene.add(ground); // 可走的庭院
   const lectureStage = createLectureStage(scene, WORLD);
   const garden = createGarden(scene, WORLD, (x, z) => gy(x, z));
-  const carry = createCarry(scene, S, (x, z) => gy(x, z)); // 挑水的扁担和水桶（#369）：只画服务器说挑着水的人 // 菜园的菜和水面（#366）：只画服务器确认过的状态
+  const carry = createCarry(scene, S, (x, z) => gy(x, z));
+  const sweepPiles = createSweep(scene, WORLD, (x, z) => gy(x, z)); // 要打扫的落叶（#368）：只画服务器确认过的堆数 // 挑水的扁担和水桶（#369）：只画服务器说挑着水的人 // 菜园的菜和水面（#366）：只画服务器确认过的状态
   const effects = createEffects(scene, WORLD, mobile,
     ground, renderer.capabilities.getMaxAnisotropy(),COL.outside,onLoad,texture=>renderer.initTexture(texture),{persist:!renderTest}); // 每个障碍画在它的占地上
   const clouds = createClouds(scene);
@@ -230,6 +232,14 @@ export function createScene3D(cv, opts) {
   // 画面上看得到的蒲团都点得到（维护者 2026-12-01 09:38），不论自己在不在那座殿里；之后照真实寻路走过去（app.js tapCushion）。
   // 不隔墙误选：打到蒲团之后，同一条光线在蒲团前面先碰到现在显示着的墙、柱、屋顶（temple.occluders）就不算。只在点击、滑鼠指到时算，不是每帧
   const cushionHits = { n: 0, raw: 0, ok: 0, ms: 0, max: 0 }; // 读数：算了几次、打到蒲团几次、没被挡住几次、最近一次和最长花多少毫秒（debug.cushionHits）
+  // 光线碰到的落叶堆（#368）：回第几处，没碰到是 null。只在点击时算
+  function leafAt(x, y) {
+    if (S.status !== 'live' && S.status !== 'demo') return null;
+    if (!sweepPiles.count()) return null;
+    aim(x, y);
+    const h = ray.intersectObject(sweepPiles.mesh, false)[0];
+    return h && Number.isInteger(h.instanceId) ? sweepPiles.mesh.userData.spots[h.instanceId] ?? null : null;
+  }
   function cushionHit(x, y) {
     if (S.status !== 'live' && S.status !== 'demo') return null;
     const meshes = effects.temple.cushions?.meshes; if (!meshes?.length) return null;
@@ -249,6 +259,8 @@ export function createScene3D(cv, opts) {
     if (who) { tapPerson?.(who); return; }
     const act = objectAt(x, y);
     if (act) { tapObject?.(act); return; }
+    const leaf = leafAt(x, y); // 落叶堆（#368）：交给 app.js 照物件的名字处理
+    if (leaf !== null) { tapObject?.('leaf' + leaf); return; }
     const cushion = cushionHit(x, y);
     if (cushion && tapCushion) { tapCushion(cushion); return; }
     aim(x, y);
@@ -290,6 +302,7 @@ export function createScene3D(cv, opts) {
     lectureStage.update(tms);
     garden.update(S.status === 'live' || S.status === 'demo' ? S.garden : null, Date.now() + (S.offset || 0), tms);
     carry.update(Date.now());
+    sweepPiles.update(S.status === 'live' || S.status === 'demo' ? S.leaves : null, Date.now() + (S.offset || 0), tms);
     // 目标框跟着选中的人（他离开、或看不到大家时就收起来）
     const sp = selected?.(), live = S.status === 'live' || S.status === 'demo';
     const sq = sp && live && !sp.leaving ? S.people.get(sp.id) : null;
