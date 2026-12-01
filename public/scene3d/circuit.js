@@ -15,8 +15,14 @@ export function stupaCenter(world) {
   return { x: poly.reduce((s, p) => s + p[0], 0) / poly.length, z: poly.reduce((s, p) => s + p[1], 0) / poly.length };
 }
 
+// 圈的半径照佛塔的占地推（#73 第 2 步的西南主塔有 12 m 见方）：离占地最远的角再留 1.2 m，至少 CIRCUIT.r。
+// 原来的小佛塔（半径 2.6 m）算出来是 3.8，照旧用 4.2；段数照周长加，每段不超过约 2.5 m（至少 CIRCUIT.seg）
+export function circuitRadius(world) {
+  const c = stupaCenter(world); if (!c) return CIRCUIT.r;
+  return cm(Math.max(CIRCUIT.r, Math.max(...world.blocks.stupa.map((p) => Math.hypot(p[0] - c.x, p[1] - c.z))) + 1.2));
+}
 // 一圈的点（第 0 点是起点，在佛塔西边）；走不了就是 null
-export function circuitPoints(world, { r = CIRCUIT.r, seg = CIRCUIT.seg } = {}) {
+export function circuitPoints(world, { r = circuitRadius(world), seg = Math.max(CIRCUIT.seg, Math.ceil((2 * Math.PI * r) / 2.5)) } = {}) {
   const c = stupaCenter(world); if (!c) return null;
   const pts = Array.from({ length: seg }, (_, i) => { const a = Math.PI + (2 * Math.PI * i) / seg; return { x: cm(c.x + r * Math.cos(a)), z: cm(c.z + r * Math.sin(a)) }; });
   for (let i = 0; i < seg; i++) if (!walkable(pts[i].x, pts[i].z) || !clearPath(pts[i], pts[(i + 1) % seg])) return null;
