@@ -22,6 +22,7 @@ import { createRain } from './weather.js';
 import { createClouds } from './clouds.js';
 import { createLectureStage } from './lecture.js';
 import { createGarden } from './garden.js';
+import { createCarry } from './carry.js';
 import { createSunShadows, createTempleLights } from './lighting.js';
 
 // 浏览器能不能用 WebGL 2（three.js 0.185 只用 WebGL 2；不能就请访客换浏览器）
@@ -92,7 +93,8 @@ export function createScene3D(cv, opts) {
   outside.material.depthWrite = false; outside.renderOrder = -1;
   const ground = flat(WORLD.walk, 0, COL.court);ground.receiveShadow=true;scene.add(ground); // 可走的庭院
   const lectureStage = createLectureStage(scene, WORLD);
-  const garden = createGarden(scene, WORLD, (x, z) => gy(x, z)); // 菜园的菜和水面（#366）：只画服务器确认过的状态
+  const garden = createGarden(scene, WORLD, (x, z) => gy(x, z));
+  const carry = createCarry(scene, S, (x, z) => gy(x, z)); // 挑水的扁担和水桶（#369）：只画服务器说挑着水的人 // 菜园的菜和水面（#366）：只画服务器确认过的状态
   const effects = createEffects(scene, WORLD, mobile,
     ground, renderer.capabilities.getMaxAnisotropy(),COL.outside,onLoad,texture=>renderer.initTexture(texture),{persist:!renderTest}); // 每个障碍画在它的占地上
   const clouds = createClouds(scene);
@@ -217,7 +219,7 @@ export function createScene3D(cv, opts) {
     return h.object === meBody ? S.people.get(S.me) || null : S.people.get(h.object.userData.id) || null;
   }
   // 光线碰到的物件（香炉、钟、灯台）→ 对应的动作（规则表里 near 是这个物件的那个）；菜园的土畦、水缸（#366）不在动作表，回物件的名字，app.js 的 tapObject 照名字处理
-  const actionOf = (key) => Object.entries(ACTIONS).find(([, r]) => r.near === key)?.[0] || (/^plot\d+$|^tank$/.test(key) ? key : null);
+  const actionOf = (key) => Object.entries(ACTIONS).find(([, r]) => r.near === key)?.[0] || (/^plot\d+$|^tank$|^well$/.test(key) ? key : null);
   function objectAt(x, y) {
     if (S.status !== 'live' && S.status !== 'demo') return null;
     aim(x, y);
@@ -287,6 +289,7 @@ export function createScene3D(cv, opts) {
     crowd.update(Date.now(), tms, effects.crowdOn, { ...effects.crowdLook, brightness: monkLight?.brightness ?? 1, light: monkLight }); // 画法、淡一点、此刻的光线（和远景人物同一种亮度）
     lectureStage.update(tms);
     garden.update(S.status === 'live' || S.status === 'demo' ? S.garden : null, Date.now() + (S.offset || 0), tms);
+    carry.update(Date.now());
     // 目标框跟着选中的人（他离开、或看不到大家时就收起来）
     const sp = selected?.(), live = S.status === 'live' || S.status === 'demo';
     const sq = sp && live && !sp.leaving ? S.people.get(sp.id) : null;

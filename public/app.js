@@ -112,7 +112,7 @@ const sceneOpts = {
   // 点到一个人（拖动镜头不算）：打开他的名牌（可以鞠躬）；点到自己就说明这是自己
   tapPerson: (p) => { if (p.id === S.me) { hidePop(); return toast(t('my_cushion')); } select(p, false); },
   // 点到香炉、钟、灯台（拖动镜头不算）：和按动作栏一样，走过去再做
-  tapObject: (a) => { hidePop(); if (/^plot\d+$/.test(a)) return tend(Number(a.slice(4))); if (a === 'tank') return tankInfo(); Act[a]?.(); }, // 菜园的土畦、水缸（#366）
+  tapObject: (a) => { hidePop(); if (/^plot\d+$/.test(a)) return tend(Number(a.slice(4))); if (a === 'tank') return tankTap(); if (a === 'well') return wellTap(); Act[a]?.(); }, // 菜园的土畦、水缸（#366）、水井（#369）
   // 点到蒲团（#344）：看得到有人坐着就说有人（最后由服务器裁决）；不然走到蒲团正上方，到了再选静坐时长
   tapCushion: (c) => {
     hidePop();
@@ -218,7 +218,7 @@ const SLOW = { incense: 'slow_incense', bell: 'slow_bell', worship: 'slow_worshi
 const REASON = {
   cooldown: (a) => SLOW[a] || 'slow_wait', room: () => 'slow_bell', target: () => 'gone', pair: () => 'pair_bow',
   mine: (a) => 'mine_' + a, full: (a) => 'full_' + a, far: () => 'far',
-  changed: () => 'garden_changed', growing: () => 'garden_growing', dry: () => 'garden_dry', // 菜园（#366）
+  changed: () => 'garden_changed', growing: () => 'garden_growing', dry: () => 'garden_dry', empty: () => 'water_empty', // 菜园（#366）、挑水（#369）
 };
 
 // ---------- 动作：发出请求，等服务器确认 ----------
@@ -251,6 +251,21 @@ function tend(n) {
     (r) => { if (r !== 'rate') toast(t(r === 'offline' ? 'offline_act' : 'blocked')); });
 }
 function tankInfo() { if (S.garden && canAct()) toast(t('garden_tank', { n: S.garden.tank, c: S.garden.cap })); }
+// 挑水（amzzoo/temple#369）：点水井 → 走过去打两桶（挑着的话是倒回井里）；挑着水点水缸 → 走过去倒进去。挑着没挑着照服务器的 w
+const Haul = { back: false };
+const carrying = () => (S.people.get(S.me)?.w | 0) > 0;
+function haulAt(key) {
+  if (!canAct()) return toast(t('offline_act'));
+  walker.toObject(key, () => { if (canAct()) { Haul.back = key === 'well' && carrying(); send({ t: 'do', a: 'water' }); } },
+    (r) => { if (r !== 'rate') toast(t(r === 'offline' ? 'offline_act' : 'blocked')); });
+}
+function wellTap() { if (S.garden) haulAt('well'); }
+function tankTap() {
+  if (!S.garden) return;
+  if (!carrying()) return tankInfo();
+  if (S.garden.tank >= S.garden.cap) return toast(t('full_water'));
+  haulAt('tank');
+}
 const Act = {
   incense: () => walkThen('burner', 'incense'),
   bell: () => walkThen('bell', 'bell'),
@@ -639,7 +654,8 @@ function ev(m) {
   if (ACTIONS[m.a]?.dur) { const p = S.people.get(m.by ?? m.item?.by); if (p) startAct(p, m.a, m.t0, m.to); }
   switch (m.a) {
     case 'garden': { // 菜园（#366）：大家看到同一块畦的同一个样子；做的人弯腰；是自己做的才说做了什么
-      if (S.garden?.plots && Number.isInteger(m.n) && m.n < S.garden.plots.length) { S.garden.plots[m.n] = m.plot; S.garden.tank = m.tank; }
+      if (S.garden?.plots && Number.isInteger(m.n) && m.n < S.garden.plots.length) S.garden.plots[m.n] = m.plot;
+      if (S.garden && Number.isInteger(m.tank)) S.garden.tank = m.tank; // 倒水（#369，step 'pour'）只改缸里的水
       const p = S.people.get(m.by); if (p) startAct(p, 'garden', m.t0);
       if (m.by === me) toast(t('garden_' + m.step));
       break;
@@ -667,6 +683,9 @@ function ev(m) {
         if (m.sitting) p.riseAt = undefined;
         else if (p.sitting) p.riseAt = now;
         p.sitting = m.sitting; p.away = m.away;
+        const w = m.w | 0; // 挑着几份水（#369）：服务器说了才画扁担；自己的才说
+        if (m.id === me) { if (w > 0 && !(p.w > 0)) toast(t('water_fetch')); else if (!w && p.w > 0 && Haul.back) toast(t('water_back')); Haul.back = false; }
+        p.w = w;
       }
       if (m.away) chaseLost(m.id, 'away_target');
       break;
