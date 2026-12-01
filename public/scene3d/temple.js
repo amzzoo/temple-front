@@ -5,7 +5,9 @@
 // - 香炉、钟、灯台（WORLD.objects）可以点：objects 回传每个物件的 mesh，index.js 用它判断点到什么。
 import * as THREE from '../vendor/three.module.min.js';
 import { WORLD } from '../shared/rules.js';
-import { cushionLayout, CUSHION_RADIUS } from '../shared/cushions.js';
+import { posAt } from '../shared/room.js';
+import { facing } from './geom.js';
+import { cushionLayout, CUSHION_RADIUS, matLayout, MAT_SIZE } from '../shared/cushions.js';
 import { part, merge, flatMaterial } from './build.js';
 import { beveledBox } from './bevel.js';
 import { worldUV } from './materials.js';
@@ -100,6 +102,15 @@ const well = () => merge([
   part(cyl(0.12, 0.1, 0.18, 8), STONE.wood, { y: 1.2 }),
 ]);
 
+// 搬砖（amzzoo/temple#367）：砖堆是错缝叠起来的几层砖；工地是一块矮石台，四角木桩。砖都是同一种尺寸（BRICK），
+// 工地上的砖照真实的块数一块一块叠（createBricks），抱着的砖在胸前（双手抱一块）
+export const BRICK = Object.freeze({ l: 0.24, h: 0.06, w: 0.11 });
+const brickPile = () => { const ps = []; for (let y = 0; y < 4; y++) for (let i = 0; i < 4 - (y >> 1); i++) for (let j = 0; j < 3; j++) ps.push(part(box(BRICK.l, BRICK.h, BRICK.w), (i + j + y) % 3 ? STONE.brick : STONE.brickDark, { x: (i - 1.5 + (y % 2) * 0.5) * (BRICK.l + 0.01), y: BRICK.h / 2 + y * (BRICK.h + 0.005), z: (j - 1) * (BRICK.w + 0.06) })); return merge(ps); };
+const brickSite = () => merge([
+  part(box(1.6, 0.12, 1.2), STONE.sandDark, { y: 0.06 }),
+  ...[[-0.78, -0.58], [0.78, -0.58], [-0.78, 0.58], [0.78, 0.58]].map(([x, z]) => part(box(0.07, 0.5, 0.07), STONE.wood, { x, y: 0.25, z })),
+]);
+
 // ---------- 照占地画的（#73 新地图：墙、台、栏杆、佛塔、菩提树）：以占地的中心为原点 ----------
 // 墙的长短、方向每一段都不一样，所以每个障碍各有一个照它的占地做的样子。先用简单的形状，#73 第 2 步换成真的建筑
 const extent = (poly) => { const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]); return { w: Math.max(...xs) - Math.min(...xs), d: Math.max(...zs) - Math.min(...zs) }; };
@@ -140,6 +151,8 @@ export function fitModels(world = WORLD) {
   if (world.blocks.bodhi) MODELS.bodhi = bodhi;
   if (world.blocks.tank) MODELS.tank = waterTank; // 菜园的水缸（#366）
   if (world.blocks.well) MODELS.well = well;       // 水井（#369）
+  if (world.blocks.brickpile) MODELS.brickpile = brickPile; // 砖堆（#367）
+  if (world.blocks.bricksite) MODELS.bricksite = brickSite; // 工地（#367）
   for (const k of Object.keys(world.blocks)) if (k.startsWith('lantern')) MODELS[k] = lantern;
 }
 fitModels();
@@ -338,9 +351,19 @@ export function createCushions(scene,world){
     mesh.computeBoundingSphere();mesh.receiveShadow=true;mesh.castShadow=false;
     scene.add(mesh);meshes.push(mesh);
   }
-  return {layout,meshes,dispose(){
+  // 佛前礼拜垫（amzzoo/temple#359）：3 个长方形的垫子，比蒲团深一点的赭红，分得出是礼拜用的；点到第几个（instanceId）就是 matLayout 的第几个
+  const matPoints=matLayout(world),matGeo=new THREE.BoxGeometry(MAT_SIZE.w,.05,MAT_SIZE.d),matMaterial=new THREE.MeshLambertMaterial({color:0x8e4a32});
+  const matMesh=matPoints.length?new THREE.InstancedMesh(matGeo,matMaterial,matPoints.length):null;
+  if(matMesh){
+    matMesh.name='Worship mats';matMesh.userData.mats=matPoints;matMesh.userData.room='hall';
+    for(const [i,m] of matPoints.entries()){matrix.makeRotationY(m.yaw).setPosition(m.x,.045,m.z);matMesh.setMatrixAt(i,matrix);}
+    matMesh.instanceMatrix.needsUpdate=true;matMesh.computeBoundingSphere();matMesh.receiveShadow=true;matMesh.castShadow=false;
+    scene.add(matMesh);
+  }
+  return {layout,meshes,mats:matMesh,dispose(){
     for(const mesh of meshes){scene.remove(mesh);mesh.dispose();}
-    geo.dispose();material.dispose();
+    if(matMesh){scene.remove(matMesh);matMesh.dispose();}
+    geo.dispose();material.dispose();matGeo.dispose();matMaterial.dispose();
   }};
 }
 
@@ -462,4 +485,45 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
       if(!surfaces)mat.dispose();
     },
   };
+}
+
+// 搬砖（amzzoo/temple#367）：工地上的砖照服务器的真实块数（S.bricks.count）一块一块叠：每层 6 × 10，最多 S.bricks.cap 块；
+// 抱着砖的人（p.b，服务器说了才算）胸前画一块。都是一个 InstancedMesh，只有数目变了、或有人抱着走动才更新
+export function createBricks(scene, S, world, heightAt = () => 0) {
+  const geo = box(BRICK.l, BRICK.h, BRICK.w), mat = new THREE.MeshLambertMaterial({ color: STONE.brick });
+  const CAP = 300, CARRY = 256, PER_ROW = 6, PER_LAYER = 60;
+  const stack = new THREE.InstancedMesh(geo, mat, CAP), held = new THREE.InstancedMesh(geo, mat, CARRY);
+  for (const m of [stack, held]) { m.count = 0; m.frustumCulled = false; m.castShadow = true; scene.add(m); }
+  stack.name = 'Brick site stack'; held.name = 'Carried bricks';
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0), yaw = new Map();
+  let shown = -1;
+  function layStack() {
+    const site = world.objects?.bricksite, n = site ? Math.min(CAP, S.bricks?.count | 0) : 0;
+    if (n === shown) return; shown = n;
+    const y0 = (site ? heightAt(site.x, site.z) : 0) + 0.12;
+    for (let k = 0; k < n; k++) {
+      const layer = Math.floor(k / PER_LAYER), r = k % PER_LAYER, i = r % PER_ROW, j = Math.floor(r / PER_ROW);
+      const x = site.x + (i - (PER_ROW - 1) / 2) * (BRICK.l + 0.01), z = site.z + (j - 4.5) * (BRICK.w + 0.005);
+      m4.compose(v.set(x, y0 + BRICK.h / 2 + layer * (BRICK.h + 0.004), z), q.identity(), one); stack.setMatrixAt(k, m4);
+    }
+    stack.count = n; stack.instanceMatrix.needsUpdate = true;
+  }
+  function update(now) {
+    layStack();
+    const visible = S.status === 'live' || S.status === 'demo' || S.status === 'watch';
+    let n = 0;
+    if (visible) for (const [id, p] of S.people) {
+      if (!(p.b > 0) || p.leaving || p.sitting || n >= CARRY) { if (!(p.b > 0)) yaw.delete(id); continue; }
+      const c = posAt(p, now), ex = p.dx - c.x, ez = p.dz - c.z;
+      if (Math.hypot(ex, ez) > 0.02) yaw.set(id, facing(ex, ez));
+      const a = yaw.get(id) ?? 0;
+      q.setFromAxisAngle(up, a);
+      m4.compose(v.set(c.x + Math.sin(a) * 0.3, heightAt(c.x, c.z) + 0.82, c.z + Math.cos(a) * 0.3), q, one); // 胸前、双手的高度
+      held.setMatrixAt(n++, m4);
+    }
+    if (n !== held.count || n) { held.count = n; held.instanceMatrix.needsUpdate = true; }
+    if (yaw.size > S.people.size * 2) for (const id of yaw.keys()) if (!S.people.has(id)) yaw.delete(id);
+    return { stack: stack.count, held: n };
+  }
+  return { update, dispose() { for (const m of [stack, held]) { scene.remove(m); m.dispose(); } geo.dispose(); mat.dispose(); } };
 }

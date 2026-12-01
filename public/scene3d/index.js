@@ -9,12 +9,12 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { WORLD, ACTIONS } from '../shared/rules.js';
 import { posAt } from '../shared/room.js';
-import { cushionAt } from '../shared/cushions.js';
+import { cushionAt, matAt } from '../shared/cushions.js';
 import { CAM, clamp, orbit, facing, cameraFacing, groundHit, isTap, blockList } from './geom.js';
 import { createPeople, HEAD_Y, applyPose } from './people.js';
 import {monkSceneLight} from './monk-vat.js';
 import { createCrowd } from './crowd.js';
-import { MODELS } from './temple.js';
+import { MODELS, createBricks } from './temple.js';
 import { createEffects } from './effects.js';
 import { sunDir, mix } from './sky.js';
 import { DISTANT_MIST, MIST_OFF, environmentAt, mistAt } from './environment.js';
@@ -50,7 +50,7 @@ export function createScene3D(cv, opts) {
     longTasks=0;
     new PerformanceObserver(list=>{longTasks+=list.getEntries().length;}).observe({type:'longtask'});
   }
-  const { S, fps, lowPower, walkTo, tapPerson, tapObject, tapCushion, hour, weather = () => 'clear', selected,
+  const { S, fps, lowPower, walkTo, tapPerson, tapObject, tapCushion, tapMat, hour, weather = () => 'clear', selected,
     onFirstFrame, onLoad, renderTest } = opts;
   const FX = { entered: false, veil: 0, meLabelUntil: 0 };
   let W = 1, H = 1;
@@ -97,9 +97,10 @@ export function createScene3D(cv, opts) {
   const lectureStage = createLectureStage(scene, WORLD);
   const garden = createGarden(scene, WORLD, (x, z) => gy(x, z));
   const carry = createCarry(scene, S, (x, z) => gy(x, z));
-  const sweepPiles = createSweep(scene, WORLD, (x, z) => gy(x, z));
+  const bricks = createBricks(scene, S, WORLD, (x, z) => gy(x, z)); // 搬砖（#367）：工地上叠的砖、抱着的砖
+  const sweepPiles = createSweep(scene, WORLD, (x, z) => gy(x, z)); // 要打扫的落叶（#368）：只画服务器确认过的堆数 // 挑水的扁担和水桶（#369）：只画服务器说挑着水的人 // 菜园的菜和水面（#366）：只画服务器确认过的状态
   const birds = createBirds(scene, WORLD); // 鸟（#382）：画面的装饰，不是访客
-  let earAt = 0; // 要打扫的落叶（#368）：只画服务器确认过的堆数 // 挑水的扁担和水桶（#369）：只画服务器说挑着水的人 // 菜园的菜和水面（#366）：只画服务器确认过的状态
+  let earAt = 0;
   const effects = createEffects(scene, WORLD, mobile,
     ground, renderer.capabilities.getMaxAnisotropy(),COL.outside,onLoad,texture=>renderer.initTexture(texture),{persist:!renderTest}); // 每个障碍画在它的占地上
   const clouds = createClouds(scene);
@@ -224,7 +225,7 @@ export function createScene3D(cv, opts) {
     return h.object === meBody ? S.people.get(S.me) || null : S.people.get(h.object.userData.id) || null;
   }
   // 光线碰到的物件（香炉、钟、灯台）→ 对应的动作（规则表里 near 是这个物件的那个）；菜园的土畦、水缸（#366）不在动作表，回物件的名字，app.js 的 tapObject 照名字处理
-  const actionOf = (key) => Object.entries(ACTIONS).find(([, r]) => r.near === key)?.[0] || (/^plot\d+$|^tank$|^well$/.test(key) ? key : null);
+  const actionOf = (key) => Object.entries(ACTIONS).find(([, r]) => r.near === key)?.[0] || (/^plot\d+$|^tank$|^well$|^brickpile$|^bricksite$/.test(key) ? key : null);
   function objectAt(x, y) {
     if (S.status !== 'live' && S.status !== 'demo') return null;
     aim(x, y);
@@ -235,6 +236,17 @@ export function createScene3D(cv, opts) {
   // 画面上看得到的蒲团都点得到（维护者 2026-12-01 09:38），不论自己在不在那座殿里；之后照真实寻路走过去（app.js tapCushion）。
   // 不隔墙误选：打到蒲团之后，同一条光线在蒲团前面先碰到现在显示着的墙、柱、屋顶（temple.occluders）就不算。只在点击、滑鼠指到时算，不是每帧
   const cushionHits = { n: 0, raw: 0, ok: 0, ms: 0, max: 0 }; // 读数：算了几次、打到蒲团几次、没被挡住几次、最近一次和最长花多少毫秒（debug.cushionHits）
+  // 礼拜垫（amzzoo/temple#359）照蒲团同一套：看得到就点得到，被墙挡住不算
+  function matHit(x, y) {
+    if (S.status !== 'live' && S.status !== 'demo') return null;
+    const mesh = effects.temple.cushions?.mats; if (!mesh) return null;
+    aim(x, y);
+    const h = ray.intersectObject(mesh, false)[0];
+    const m = h && Number.isInteger(h.instanceId) ? mesh.userData.mats?.[h.instanceId] ?? null : null;
+    if (!m) return null;
+    const far = ray.far; ray.far = Math.max(0, h.distance - 0.05); const blocked = ray.intersectObjects(effects.temple.occluders(), false).length > 0; ray.far = far;
+    return blocked ? null : m;
+  }
   // 光线碰到的落叶堆（#368）：回第几处，没碰到是 null。只在点击时算
   function leafAt(x, y) {
     if (S.status !== 'live' && S.status !== 'demo') return null;
@@ -266,6 +278,8 @@ export function createScene3D(cv, opts) {
     if (leaf !== null) { tapObject?.('leaf' + leaf); return; }
     const cushion = cushionHit(x, y);
     if (cushion && tapCushion) { tapCushion(cushion); return; }
+    const mat = matHit(x, y);
+    if (mat && tapMat) { tapMat(mat); return; }
     aim(x, y);
     const h = groundHit(ray.ray.origin, ray.ray.direction, effects.relief.on ? gy : null, effects.relief.max, effects.relief.box); if (!h) return;
     const g = { x: Math.round(h.x * 100) / 100, z: Math.round(h.z * 100) / 100 }; // 和协议一样到公分
@@ -292,7 +306,7 @@ export function createScene3D(cv, opts) {
       if(Math.hypot(ex,ez)>0.02){
         lastInput=lastMove=tms;faceYaw=facing(ex,ez);
         if(testAnchor){testAnchor=null;renderTest.manualView();}
-      } else if (p.sitting) { const cz = cushionAt(WORLD, c.x, c.z); if (cz) faceYaw = cz.yaw; } // 坐在蒲团上：面向佛座 / 讲坛（#344）
+      } else { const cz = p.sitting ? cushionAt(WORLD, c.x, c.z) : matAt(WORLD, c.x, c.z); if (cz) faceYaw = cz.yaw; } // 坐在蒲团上：面向佛座 / 讲坛（#344）；站在礼拜垫上：面向佛像（#359）
       const ground = gy(c.x, c.z); me.visible = true; me.position.set(c.x, ground, c.z);
       const face = applyPose(meBody, p, tms, S, Date.now()); if (face !== null) faceYaw = face; // 动作的姿势；鞠躬时转向对象
       let d = faceYaw - me.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); me.rotation.y += d * 0.25;
@@ -305,7 +319,7 @@ export function createScene3D(cv, opts) {
     lectureStage.update(tms);
     { const near = birds.update(tms, effects.birds, focus); if (tms - earAt > 1000) { earAt = tms; opts.birdsNear?.(near, hour ? dayNight(hour()) : null); } } // 一秒告诉声音一次：最近的鸟多近、现在白天还是夜里
     garden.update(S.status === 'live' || S.status === 'demo' ? S.garden : null, Date.now() + (S.offset || 0), tms);
-    carry.update(Date.now());
+    carry.update(Date.now()); bricks.update(Date.now());
     sweepPiles.update(S.status === 'live' || S.status === 'demo' ? S.leaves : null, Date.now() + (S.offset || 0), tms);
     // 目标框跟着选中的人（他离开、或看不到大家时就收起来）
     const sp = selected?.(), live = S.status === 'live' || S.status === 'demo';
@@ -434,7 +448,7 @@ export function createScene3D(cv, opts) {
     setLecture: (frame) => lectureStage.setFrame(frame),
     lectureVolume: (position) => lectureStage.volumeAt(position),
     // 滑鼠移到人身上时变成手指（选人是在"点一下"时，见 tapAt；按下去时还不知道是不是拖动镜头）
-    hit: (x, y) => { const p = personAt(x, y); if (p) return { kind: 'person', p }; const a = objectAt(x, y); if (a) return { kind: a }; const c = cushionHit(x, y); return c ? { kind: 'cushion', c } : null; },
+    hit: (x, y) => { const p = personAt(x, y); if (p) return { kind: 'person', p }; const a = objectAt(x, y); if (a) return { kind: a }; const c = cushionHit(x, y); if (c) return { kind: 'cushion', c }; const m = matHit(x, y); return m ? { kind: 'mat', m } : null; },
     palette: () => null,
     seat,
     invalidate() {}, ring() {}, flare() {}, arc,

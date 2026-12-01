@@ -50,3 +50,17 @@ test('演示模式：坐下回 ok（和服务器一样），只改暂离不回',
 test('"蒲团已经有人"七种语言都有', () => {
   for (const [lang, d] of Object.entries(I18N)) assert.ok(d.cushion_taken && d.cushion_taken !== d.my_cushion, lang);
 });
+
+test('amzzoo/temple#359 佛前礼拜垫：画 3 个，位置就是共享的 matLayout；点到第几个就是那个垫子；"礼拜垫有人"七种语言', async () => {
+  const { matLayout, matAt } = await import('../shared/cushions.js');
+  const scene = new THREE.Scene(), c = createCushions(scene, WORLD), mats = matLayout(WORLD);
+  assert.ok(c.mats?.isInstancedMesh); assert.equal(c.mats.count, 3); assert.equal(c.mats.userData.mats, mats);
+  const m = new THREE.Matrix4(), v = new THREE.Vector3();
+  for (let i = 0; i < 3; i++) { c.mats.getMatrixAt(i, m); v.setFromMatrixPosition(m); assert.ok(Math.abs(v.x - mats[i].x) < 1e-4 && Math.abs(v.z - mats[i].z) < 1e-4); assert.equal(matAt(WORLD, mats[i].x, mats[i].z), mats[i]); }
+  scene.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster(new THREE.Vector3(mats[2].x, 5, mats[2].z), new THREE.Vector3(0, -1, 0));
+  const h = ray.intersectObject(c.mats, false)[0];
+  assert.equal(h.object.userData.mats[h.instanceId], mats[2]);
+  c.dispose(); assert.equal(scene.children.length, 0);
+  for (const [lang, d] of Object.entries(I18N)) assert.ok(d.mat_taken && d.mat_taken !== d.cushion_taken, lang);
+});
