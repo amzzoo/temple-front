@@ -43,6 +43,22 @@ test('画面：只画服务器给的状态；看不到大家时（null）一株�
   assert.equal(inst(), 0, '空地不画菜'); assert.equal(water.visible, false, '没水不画水面');
 });
 
+test('挑水（#369）：只给服务器说挑着水的人画扁担；看不到大家时不画；坐着、正在离开的不画；水井有样子', async () => {
+  const { createCarry, carryGeometry } = await import('../public/scene3d/carry.js');
+  assert.ok(carryGeometry().attributes.color);
+  T.fitModels({ ...world, blocks: { ...world.blocks, well: ring(34, 51.5, 0.9, 0.9, 10) } });
+  assert.ok(T.MODELS.well().attributes.color, '水井有样子');
+  const at = { x: 34, z: 60, dx: 34, dz: 60, mt: 0, sitting: false };
+  const S = { status: 'live', people: new Map([['a', { ...at, w: 2 }], ['b', { ...at }], ['c', { ...at, w: 2, sitting: true }], ['d', { ...at, w: 1, leaving: 1 }]]) };
+  const c = createCarry(new THREE.Scene(), S);
+  assert.equal(c.update(1000), 1, '只有 a');
+  S.status = 'connecting';
+  assert.equal(c.update(1000), 0, '看不到大家时不画');
+  const app = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(app, /p\.w = w;/, 'ev:state 的 w 决定挑没挑着');
+  assert.match(app, /send\(\{ t: 'do', a: 'water' \}\)/);
+});
+
 test('弯腰劳动的姿势；app.js 照 ev:garden 更新、自己做的才说结果，点土畦带上看到的状态', () => {
   const p = poseAt({ type: 'garden', t0: 0, dur: 2500 }, 1250);
   assert.ok(p.tilt > 0.8 && p.drop > 0.1);
