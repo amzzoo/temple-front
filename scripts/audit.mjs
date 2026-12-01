@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root = new URL('../', import.meta.url);
 const cwd = fileURLToPath(root);
 const outside = new Set(['.gitattributes', '.github/workflows/ci.yml', '.github/workflows/auto-merge.yml', '.github/workflows/pages.yml', '.gitignore', 'README.md', 'LICENSE', 'package.json', 'docs/AUDIT.md', 'docs/PUBLIC-FILES.tsv', 'docs/SOURCE.md', 'scripts/audit.mjs', 'scripts/auto-merge.mjs', 'scripts/serve.mjs', 'scripts/smoke-browser.mjs', 'test/_browser-paths.js']);
-const shared = /^shared\/(?:crowd|cushions|garden|lectures|perf|room|rules|settings|sweep|wire|world)\.js$/;
+const shared = /^shared\/(?:bricks|crowd|cushions|garden|lectures|perf|room|rules|settings|sweep|wire|world)\.js$/;
 const allowed = /^public\/(?:[a-z0-9-]+\.(?:js|json|html|svg|webmanifest)|models\/(?:README\.md|monk-(?:vat\.bin|uv\.bin|index\.bin|color\.jpg|impostor-atlas\.png))|scene-data\/(?:manifest\.json|[a-f0-9]{64}\.bin)|scene3d\/[a-z0-9-]+\.js|textures\/(?:README\.md|(?:brick|ground|stone|paving|wood)-(?:color|normal|rough|ao)\.webp)|vendor\/(?:README\.md|three\.(?:module\.min\.js|core\.min\.js|LICENSE))|lecture-media\/(?:README\.md|lotus\/(?:README\.md|cbeta-header\.xml|lotus-text\.json)))$/;
 const files = new Set();
 for (const entry of execFileSync('git', ['ls-files', '--stage', '-z'], { cwd, encoding: 'utf8', maxBuffer: 4*1024*1024 }).split('\0').filter(Boolean)) {
