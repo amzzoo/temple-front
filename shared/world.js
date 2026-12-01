@@ -13,6 +13,9 @@
 //
 // blocks：走不进去的地方（已经含人物半径的余量），画面在每个障碍的占地上画东西（scene3d/temple.js）。
 // regions：殿和讲堂的范围和门（#75 区域化用）：{ poly, door: { x, z, w, nx, nz } }，(nx, nz) 是门朝外的方向。
+import { GARDEN } from './garden.js';
+import { SWEEP } from './sweep.js';
+
 export const box = (x, z, hx, hz) => [[x - hx, z - hz], [x + hx, z - hz], [x + hx, z + hz], [x - hx, z + hz]];
 export const ring = (x, z, rx, rz, n) => Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2; return [+(x + Math.cos(a) * rx).toFixed(2), +(z + Math.sin(a) * rz).toFixed(2)]; });
 const rect = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
@@ -21,7 +24,7 @@ export const COURTS = 4;      // 院落数的默认值（后台设定 courts）
 const WALL = 0.4;             // 墙的半宽（含人物半径的余量）
 export const HALL = { x0: -21, x1: 21, z0: -74, z1: -46, door: 12 };
 export const AVENUE = 8;      // 大道的半宽
-export const COURT = { w: 24, d: 26, gap: 6, door: 6, lecture: 8, lectureDoor: 5, x0: 10 }; // x0：院落离中轴最近的那面墙
+export const COURT = { w: 24, d: 26, gap: 5, door: 6, lecture: 8, lectureDoor: 5, x0: 28 }; // x0：院落离中轴最近的那面墙
 const ASSEMBLY = { hw: 28, d: 40 };
 
 // 一面直墙（x 或 z 固定），中间可以留一个门：gaps = [[from, to], ...]
@@ -54,7 +57,7 @@ export function buildWorld({ courts = COURTS } = {}) {
   blocks.lampstand = box(-7, H.z1 + 6, 1.7, 0.7);
 
   // 院落：西、东、西、东……；第 r 排的北墙在 zTop + r × (d + gap)
-  const C = COURT, rows = Math.ceil(courts / 2), zTop = H.z1 + 12;
+  const C = COURT, rows = Math.ceil(courts / 2), zTop = H.z1 - 2; // 第一排北墙（#73 第 1 步：三排中心 z −35 / −4 / 27，照那烂陀原型）
   for (let i = 0; i < courts; i++) {
     const side = i % 2 === 0 ? -1 : 1, row = Math.floor(i / 2);
     const z0 = zTop + row * (C.d + C.gap), z1 = z0 + C.d, zc = (z0 + z1) / 2;
@@ -75,7 +78,8 @@ export function buildWorld({ courts = COURTS } = {}) {
   }
 
   // 院落南边：钟楼（西）、佛塔（东）；再往南是石栏
-  const zCourtEnd = rows ? zTop + rows * (C.d + C.gap) - C.gap : zTop;
+  // 没有院落时照 #415 以前的位置（H.z1 + 12）：第一排北墙往北移了以后，0 个院落的钟和佛塔会贴着大殿南墙，绕塔的圈撞墙（temple-front#45 审计）
+  const zCourtEnd = rows ? zTop + rows * (C.d + C.gap) - C.gap : H.z1 + 12;
   const zBell = zCourtEnd + 6;
   objects.bell = { x: -16, z: zBell, reach: 3.6 };
   blocks.bell = box(-16, zBell, 2.2, 2.2);
@@ -88,6 +92,27 @@ export function buildWorld({ courts = COURTS } = {}) {
   const A = ASSEMBLY, zA = zRail + 2;
   blocks.dais = box(0, zA + 2.5, 4, 1.8);
   blocks.bodhi = ring(-8, zA + 2.5, 1.0, 1.0, 8);           // 菩提树的树干和树下的小石栏
+  // 公共菜园（#366）：说法场东边的空地（x 28..40，不进说法场），两排菜畦、中间走道，北头一口水缸。
+  // 布局是 ChatGPT 在 #366 用这几个函数实际跑过的（courts 0..12 都从山门走得到、点对点都有路）
+  const zG = zA + 5;
+  for (let i = 0; i < GARDEN.plots; i++) {
+    const x = i % 2 ? 36.2 : 31.8, z = zG + 7 + 6 * (i >> 1);
+    objects[`plot${i}`] = { x, z, reach: 2.6 };
+    blocks[`plot${i}`] = box(x, z, 1.25, 2.1);
+  }
+  objects.well = { x: 34, z: zG + 1.5, reach: 2.2 };          // 水井（#369）：菜园南头，到水缸约 28 米
+  blocks.well = ring(34, zG + 1.5, 0.9, 0.9, 10);
+  objects.tank = { x: 34, z: zG + 30, reach: 2.2 };
+  blocks.tank = ring(34, zG + 30, 0.8, 0.8, 10);
+  // 打扫落叶（#368）：几处固定的落叶，都在本来就走得到的地上（不是障碍，不改能不能走）：
+  // 菩提树西边、南边，大殿门前两边，钟楼和佛塔的南边。院落数不管多少都是这 6 处
+  [[-11.5, zA + 2.5], [-8, zA + 6], [-4.5, H.z1 + 5], [4.5, H.z1 + 5], [-12, zBell + 4.5], [12, zBell + 4.5]].slice(0, SWEEP.spots)
+    .forEach(([x, z], i) => { objects[`leaf${i}`] = { x, z, reach: 2.2 }; });
+  // 搬砖（#367）：说法场西边、和东边的菜园分开（ChatGPT 在 #367 01:26 实测的位置，courts 0..12 都走得到）。砖堆和工地都是矮的障碍
+  objects.brickpile = { x: -34, z: zG + 4.5, reach: 2.2 };
+  blocks.brickpile = box(-34, zG + 4.5, 1.0, 0.7);
+  objects.bricksite = { x: -34, z: zG + 20, reach: 2.4 };
+  blocks.bricksite = box(-34, zG + 20, 1.6, 1.2);
   const zS = zA + A.d + 6;                                   // 寺的南边界（山门）
   blocks.gateL = box(-3, zS - 0.6, 0.45, 0.45);
   blocks.gateR = box(3, zS - 0.6, 0.45, 0.45);
