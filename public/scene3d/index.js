@@ -8,7 +8,7 @@
 // 给 app.js 的接口：FX、hit、seat、ring、flare、arc、invalidate、width。这个文件夹只依赖 shared/ 和 vendor/。
 import * as THREE from '../vendor/three.module.min.js';
 import { WORLD, ACTIONS } from '../shared/rules.js';
-import { posAt, regionAt } from '../shared/room.js';
+import { posAt } from '../shared/room.js';
 import { cushionAt } from '../shared/cushions.js';
 import { CAM, clamp, orbit, facing, cameraFacing, groundHit, isTap, blockList } from './geom.js';
 import { createPeople, HEAD_Y, applyPose } from './people.js';
@@ -223,14 +223,20 @@ export function createScene3D(cv, opts) {
     return h ? actionOf(h.object.userData.object) : null;
   }
   // 光线碰到的蒲团（#344）：InstancedMesh 的 instanceId 就是这个房间 points 的第几个；人比蒲团优先（tapAt 先看人）
-  // 只点得到自己所在的殿、讲堂里的蒲团（光线不看墙：在外面点墙不会穿过去选到里面的蒲团）
+  // 画面上看得到的蒲团都点得到（维护者 2026-12-01 09:38），不论自己在不在那座殿里；之后照真实寻路走过去（app.js tapCushion）。
+  // 不隔墙误选：打到蒲团之后，同一条光线在蒲团前面先碰到现在显示着的墙、柱、屋顶（temple.occluders）就不算。只在点击、滑鼠指到时算，不是每帧
+  const cushionHits = { n: 0, raw: 0, ok: 0, ms: 0, max: 0 }; // 读数：算了几次、打到蒲团几次、没被挡住几次、最近一次和最长花多少毫秒（debug.cushionHits）
   function cushionHit(x, y) {
     if (S.status !== 'live' && S.status !== 'demo') return null;
-    const mp = S.people.get(S.me), mc = mp && posAt(mp, Date.now()), room = mc && regionAt(mc.x, mc.z);
-    const meshes = room ? effects.temple.cushions?.meshes.filter((m) => m.userData.room === room) : null; if (!meshes?.length) return null;
+    const meshes = effects.temple.cushions?.meshes; if (!meshes?.length) return null;
+    const t0 = performance.now();
     aim(x, y);
     const h = ray.intersectObjects(meshes, false)[0];
-    return h && Number.isInteger(h.instanceId) ? h.object.userData.cushions?.[h.instanceId] ?? null : null;
+    const c = h && Number.isInteger(h.instanceId) ? h.object.userData.cushions?.[h.instanceId] ?? null : null;
+    let blocked = false;
+    if (c) { const far = ray.far; ray.far = Math.max(0, h.distance - 0.05); blocked = ray.intersectObjects(effects.temple.occluders(), false).length > 0; ray.far = far; }
+    cushionHits.n++; if (c) cushionHits.raw++; if (c && !blocked) cushionHits.ok++; cushionHits.ms = performance.now() - t0; cushionHits.max = Math.max(cushionHits.max, cushionHits.ms);
+    return c && !blocked ? c : null;
   }
   // 点一下：点到人就交给 app.js（打开名牌）；点到物件就去做那个动作；不然算出地面上的点，交给 walk.js 走过去（走不到由 app.js 提示）
   function tapAt(x, y) {
@@ -411,6 +417,6 @@ export function createScene3D(cv, opts) {
     invalidate() {}, ring() {}, flare() {}, arc,
     get width() { return W; },
     camYaw: () => cam.yaw, // WASD 走路用：前后左右照镜头的方向
-    debug: { stats: () => ({calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,dpr:renderer.getPixelRatio(),initMs,timings:[...timings],clouds:clouds.count(),sunShadow:sunShadows.active(),shadowResolution:sunShadows.resolution(),lampShadow:templeLights.shadowActive()}), lecture: () => lectureStage.debug(), cam, me: () => ({ x: me.position.x, z: me.position.z, ry: me.rotation.y, visible: me.visible }), tapAt, objectAt, target: () => selRing.visible, sky: () => ({ h: lastSkyH, weather: lastWeather, ...palette, monkLight, rainVisible: rain.mesh.visible, rainCount: rain.count }), people: () => people.count(), crowd: () => crowd.count, monkLod: () => ({vat:people.vat.count,atlas:people.impostors.count,atlasState:people.impostors.state}), seatOf: (id) => { const p = S.people.get(id); return p ? seat(p) : null; }, screenOf: (key) => { const o = WORLD.objects[key]; if (!o) return null; v3.set(o.x, 1.0, o.z).project(camera); return { x: ((v3.x + 1) / 2) * W, y: ((1 - v3.y) / 2) * H }; } },
+    debug: { cushionHits: () => ({ ...cushionHits }), stats: () => ({calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,dpr:renderer.getPixelRatio(),initMs,timings:[...timings],clouds:clouds.count(),sunShadow:sunShadows.active(),shadowResolution:sunShadows.resolution(),lampShadow:templeLights.shadowActive()}), lecture: () => lectureStage.debug(), cam, me: () => ({ x: me.position.x, z: me.position.z, ry: me.rotation.y, visible: me.visible }), tapAt, objectAt, target: () => selRing.visible, sky: () => ({ h: lastSkyH, weather: lastWeather, ...palette, monkLight, rainVisible: rain.mesh.visible, rainCount: rain.count }), people: () => people.count(), crowd: () => crowd.count, monkLod: () => ({vat:people.vat.count,atlas:people.impostors.count,atlasState:people.impostors.state}), seatOf: (id) => { const p = S.people.get(id); return p ? seat(p) : null; }, screenOf: (key) => { const o = WORLD.objects[key]; if (!o) return null; v3.set(o.x, 1.0, o.z).project(camera); return { x: ((v3.x + 1) / 2) * W, y: ((1 - v3.y) / 2) * H }; } },
   };
 }
