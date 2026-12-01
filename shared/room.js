@@ -3,7 +3,7 @@
 // 所有方法都返回要发出去的消息：{ events: [...广播], reply: [...只回给本人] }
 
 import { SEATS, GRACE_MS, TOLERANCE_MS, BOW_BACK_MS, ACTIONS, WORLD, WALK_SPEED, MOVE_PER_SEC, REACH_SLACK, NAME_ADJ, NAME_NOUN } from './rules.js';
-import { cushionAt } from './cushions.js';
+import { cushionAt, matAt } from './cushions.js';
 
 // ---------- 地图几何（纯函数：服务器检查、画面寻路、测试都用这一份） ----------
 // 几何的回圈都用索引取值，不用解构（[a, b] = …）：服务器每次 move 都要检查，#72 第二十次的分配取样里 clearPath 占主线程 6%
@@ -194,6 +194,7 @@ export class Room {
     this.roomLast = {};        // 全寺共享冷却（例如只有一口钟）
     this.bows = new Map();     // 'from>to' -> { at, answered }
     this.cushions = new Map(); // 蒲团（#344）：cushion key -> 坐在上面的人的 id（服务器说了算：一个蒲团同时只有一个人）
+    this.mats = new Map();     // 佛前礼拜垫（#359）：mat key -> { id, t0 } 最近在上面礼拜的人（拜完自然失效）
   }
 
   // 蒲团（#344）：起身（出定、走动）、离寺、被踢、宽限期到了，放掉他占的蒲团
@@ -430,8 +431,16 @@ export class Room {
     }
 
     // gesture
+    // 佛前礼拜垫（#359）：停下来正好在垫子上礼拜就占着它，这一拜做完（dur）或走开（act 清掉）自然放掉；别人正在那个垫子上拜就如实说有人
+    let mat = null;
+    if (a === 'worship') {
+      const c = posAt(p, t); mat = matAt(WORLD, r2(c.x), r2(c.z));
+      const h = mat && this.mats.get(mat.key), q = h && h.id !== id && this.people.get(h.id);
+      if (q && q.act?.a === 'worship' && q.act.t0 === h.t0 && t - h.t0 < r.dur) return no('taken');
+    }
     p.last[a] = t; if (r.roomCooldown) this.roomLast[a] = t;
     if (r.dur) p.act = to ? { a, t0: t, to } : { a, t0: t };
+    if (mat) this.mats.set(mat.key, { id, t0: t }); // 最多 3 笔（垫子数），不用另外清
     const ev = { t: 'ev', a, by: id, t0: t }; // t0：服务器时间，画面据此算动画进度（和快照里的 act.t0 同一个基准）
     if (to) { ev.to = to; ev.back = back; }
     // 先同步停下的位置，再播放礼拜。

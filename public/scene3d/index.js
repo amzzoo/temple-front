@@ -9,7 +9,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { WORLD, ACTIONS } from '../shared/rules.js';
 import { posAt } from '../shared/room.js';
-import { cushionAt } from '../shared/cushions.js';
+import { cushionAt, matAt } from '../shared/cushions.js';
 import { CAM, clamp, orbit, facing, cameraFacing, groundHit, isTap, blockList } from './geom.js';
 import { createPeople, HEAD_Y, applyPose } from './people.js';
 import {monkSceneLight} from './monk-vat.js';
@@ -50,7 +50,7 @@ export function createScene3D(cv, opts) {
     longTasks=0;
     new PerformanceObserver(list=>{longTasks+=list.getEntries().length;}).observe({type:'longtask'});
   }
-  const { S, fps, lowPower, walkTo, tapPerson, tapObject, tapCushion, hour, weather = () => 'clear', selected,
+  const { S, fps, lowPower, walkTo, tapPerson, tapObject, tapCushion, tapMat, hour, weather = () => 'clear', selected,
     onFirstFrame, onLoad, renderTest } = opts;
   const FX = { entered: false, veil: 0, meLabelUntil: 0 };
   let W = 1, H = 1;
@@ -234,6 +234,17 @@ export function createScene3D(cv, opts) {
   // 画面上看得到的蒲团都点得到（维护者 2026-12-01 09:38），不论自己在不在那座殿里；之后照真实寻路走过去（app.js tapCushion）。
   // 不隔墙误选：打到蒲团之后，同一条光线在蒲团前面先碰到现在显示着的墙、柱、屋顶（temple.occluders）就不算。只在点击、滑鼠指到时算，不是每帧
   const cushionHits = { n: 0, raw: 0, ok: 0, ms: 0, max: 0 }; // 读数：算了几次、打到蒲团几次、没被挡住几次、最近一次和最长花多少毫秒（debug.cushionHits）
+  // 礼拜垫（amzzoo/temple#359）照蒲团同一套：看得到就点得到，被墙挡住不算
+  function matHit(x, y) {
+    if (S.status !== 'live' && S.status !== 'demo') return null;
+    const mesh = effects.temple.cushions?.mats; if (!mesh) return null;
+    aim(x, y);
+    const h = ray.intersectObject(mesh, false)[0];
+    const m = h && Number.isInteger(h.instanceId) ? mesh.userData.mats?.[h.instanceId] ?? null : null;
+    if (!m) return null;
+    const far = ray.far; ray.far = Math.max(0, h.distance - 0.05); const blocked = ray.intersectObjects(effects.temple.occluders(), false).length > 0; ray.far = far;
+    return blocked ? null : m;
+  }
   // 光线碰到的落叶堆（#368）：回第几处，没碰到是 null。只在点击时算
   function leafAt(x, y) {
     if (S.status !== 'live' && S.status !== 'demo') return null;
@@ -266,6 +277,8 @@ export function createScene3D(cv, opts) {
     if (leaf !== null) { tapObject?.('leaf' + leaf); return; }
     const cushion = cushionHit(x, y);
     if (cushion && tapCushion) { tapCushion(cushion); return; }
+    const mat = matHit(x, y);
+    if (mat && tapMat) { tapMat(mat); return; }
     aim(x, y);
     const h = groundHit(ray.ray.origin, ray.ray.direction, effects.relief.on ? gy : null, effects.relief.max, effects.relief.box); if (!h) return;
     const g = { x: Math.round(h.x * 100) / 100, z: Math.round(h.z * 100) / 100 }; // 和协议一样到公分
@@ -292,7 +305,7 @@ export function createScene3D(cv, opts) {
       if(Math.hypot(ex,ez)>0.02){
         lastInput=lastMove=tms;faceYaw=facing(ex,ez);
         if(testAnchor){testAnchor=null;renderTest.manualView();}
-      } else if (p.sitting) { const cz = cushionAt(WORLD, c.x, c.z); if (cz) faceYaw = cz.yaw; } // 坐在蒲团上：面向佛座 / 讲坛（#344）
+      } else { const cz = p.sitting ? cushionAt(WORLD, c.x, c.z) : matAt(WORLD, c.x, c.z); if (cz) faceYaw = cz.yaw; } // 坐在蒲团上：面向佛座 / 讲坛（#344）；站在礼拜垫上：面向佛像（#359）
       const ground = gy(c.x, c.z); me.visible = true; me.position.set(c.x, ground, c.z);
       const face = applyPose(meBody, p, tms, S, Date.now()); if (face !== null) faceYaw = face; // 动作的姿势；鞠躬时转向对象
       let d = faceYaw - me.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); me.rotation.y += d * 0.25;
@@ -433,7 +446,7 @@ export function createScene3D(cv, opts) {
     setLecture: (frame) => lectureStage.setFrame(frame),
     lectureVolume: (position) => lectureStage.volumeAt(position),
     // 滑鼠移到人身上时变成手指（选人是在"点一下"时，见 tapAt；按下去时还不知道是不是拖动镜头）
-    hit: (x, y) => { const p = personAt(x, y); if (p) return { kind: 'person', p }; const a = objectAt(x, y); if (a) return { kind: a }; const c = cushionHit(x, y); return c ? { kind: 'cushion', c } : null; },
+    hit: (x, y) => { const p = personAt(x, y); if (p) return { kind: 'person', p }; const a = objectAt(x, y); if (a) return { kind: a }; const c = cushionHit(x, y); if (c) return { kind: 'cushion', c }; const m = matHit(x, y); return m ? { kind: 'mat', m } : null; },
     palette: () => null,
     seat,
     invalidate() {}, ring() {}, flare() {}, arc,

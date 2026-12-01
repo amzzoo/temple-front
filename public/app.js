@@ -115,6 +115,18 @@ const sceneOpts = {
   // 点到香炉、钟、灯台（拖动镜头不算）：和按动作栏一样，走过去再做
   tapObject: (a) => { hidePop(); if (/^plot\d+$/.test(a)) return tend(Number(a.slice(4))); if (a === 'tank') return tankTap(); if (a === 'well') return wellTap(); if (/^leaf\d+$/.test(a)) return sweepAt(Number(a.slice(4))); if (a === 'circuit') return circuitTap(); Act[a]?.(); }, // 菜园的土畦、水缸（#366）、水井（#369）
   // 点到蒲团（#344）：看得到有人坐着就说有人（最后由服务器裁决）；不然走到蒲团正上方，到了再选静坐时长
+  // 点到佛前礼拜垫（#359）：看得到有人正在那个垫子上拜就说有人（最后由服务器裁决）；不然走到垫子正上方，到了就礼拜（佛像不能点）
+  tapMat: (m) => {
+    hidePop();
+    if (!canAct()) return toast(t('offline_act'));
+    const now = Date.now(), mine = S.people.get(S.me);
+    if (isWorshiping(mine)) return;
+    const on = (q) => Math.round(q.x * 100) === Math.round(m.x * 100) && Math.round(q.z * 100) === Math.round(m.z * 100);
+    for (const p of S.people.values()) if (p.id !== S.me && !p.leaving && isWorshiping(p) && on(posAt(p, now))) return toast(t('mat_taken'));
+    const at = mine && posAt(mine, now);
+    if (at && on(at) && !Math.hypot(mine.dx - at.x, mine.dz - at.z)) return doAct('worship');
+    walker.to({ x: m.x, z: m.z }, () => doAct('worship'), (r) => { if (r !== 'rate' && r !== 'worship') toast(t(r === 'offline' ? 'offline_act' : 'blocked')); });
+  },
   tapCushion: (c) => {
     hidePop();
     if (!canAct()) return toast(t('offline_act'));
@@ -218,7 +230,7 @@ setInterval(() => {
 const SLOW = { incense: 'slow_incense', bell: 'slow_bell', worship: 'slow_worship', lamp: 'slow_lamp' };
 const REASON = {
   cooldown: (a) => SLOW[a] || 'slow_wait', room: () => 'slow_bell', target: () => 'gone', pair: () => 'pair_bow',
-  mine: (a) => 'mine_' + a, full: (a) => 'full_' + a, far: () => 'far',
+  mine: (a) => 'mine_' + a, full: (a) => 'full_' + a, far: () => 'far', taken: (a) => (a === 'worship' ? 'mat_taken' : 'cushion_taken'), // 礼拜垫（#359）、蒲团（#344）有人
   changed: () => 'garden_changed', growing: () => 'garden_growing', dry: () => 'garden_dry', empty: () => 'water_empty', clean: () => 'sweep_clean', // 菜园（#366）、挑水（#369）、落叶（#368）
 };
 
