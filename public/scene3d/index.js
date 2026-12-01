@@ -24,6 +24,7 @@ import { createLectureStage } from './lecture.js';
 import { createGarden } from './garden.js';
 import { createCarry } from './carry.js';
 import { createSweep } from './sweep.js';
+import { createCircuitMarker } from './circuit.js';
 import { createSunShadows, createTempleLights } from './lighting.js';
 
 // 浏览器能不能用 WebGL 2（three.js 0.185 只用 WebGL 2；不能就请访客换浏览器）
@@ -96,7 +97,8 @@ export function createScene3D(cv, opts) {
   const lectureStage = createLectureStage(scene, WORLD);
   const garden = createGarden(scene, WORLD, (x, z) => gy(x, z));
   const carry = createCarry(scene, S, (x, z) => gy(x, z));
-  const sweepPiles = createSweep(scene, WORLD, (x, z) => gy(x, z)); // 要打扫的落叶（#368）：只画服务器确认过的堆数 // 挑水的扁担和水桶（#369）：只画服务器说挑着水的人 // 菜园的菜和水面（#366）：只画服务器确认过的状态
+  const sweepPiles = createSweep(scene, WORLD, (x, z) => gy(x, z));
+  const circuitMark = createCircuitMarker(scene, WORLD, (x, z) => gy(x, z)); // 绕塔的起点（#360）：佛塔本身不能点，点这块石板 // 要打扫的落叶（#368）：只画服务器确认过的堆数 // 挑水的扁担和水桶（#369）：只画服务器说挑着水的人 // 菜园的菜和水面（#366）：只画服务器确认过的状态
   const effects = createEffects(scene, WORLD, mobile,
     ground, renderer.capabilities.getMaxAnisotropy(),COL.outside,onLoad,texture=>renderer.initTexture(texture),{persist:!renderTest}); // 每个障碍画在它的占地上
   const clouds = createClouds(scene);
@@ -259,6 +261,7 @@ export function createScene3D(cv, opts) {
     if (who) { tapPerson?.(who); return; }
     const act = objectAt(x, y);
     if (act) { tapObject?.(act); return; }
+    if (circuitMark && (S.status === 'live' || S.status === 'demo')) { aim(x, y); if (ray.intersectObject(circuitMark.mesh, false).length) { tapObject?.('circuit'); return; } }
     const leaf = leafAt(x, y); // 落叶堆（#368）：交给 app.js 照物件的名字处理
     if (leaf !== null) { tapObject?.('leaf' + leaf); return; }
     const cushion = cushionHit(x, y);
