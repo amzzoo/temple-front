@@ -48,25 +48,24 @@ export const vatOwnsPose = (anim) => bodyActions.has(anim?.type);
 export function phaseOf(id) { let h = 2166136261; for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619); return (h >>> 0) / 4294967296; }
 
 // 换掉 three.js 着色器里顶点的来源：位置、法线从 VAT 贴图取（照这个实例的 aAnim 在两帧之间内插）
-const VAT_HEAD = `
+function vatHead(format){return `
 uniform highp sampler2D vatTex;
 uniform float vatScale;
 attribute vec3 aAnim;
 attribute vec3 aFade;
 varying vec2 vMonkFade;
 varying float vMonkTint;
-vec3 vatAt(int frame, int id) { return texelFetch(vatTex, ivec2(id % ${VAT.width}, frame * 3 + id / ${VAT.width}), 0).xyz; }
-`;
+vec3 vatAt(int frame, int id) { return texelFetch(vatTex, ivec2(id % ${format.width}, frame * ${format.rowsPerFrame??3} + id / ${format.width}), 0).xyz; }
+`;}
 // 帧的位置在 main() 一开头算一次，法线、位置两段共用（深度着色器里的法线段可能被 #ifdef 拿掉）
-const oneShot=clips.filter(c=>c.oneShot).map(c=>`vatS == ${c.start}`).join(' || ');
-const VAT_FRAME = `int vatId = gl_VertexID * 2;
+function vatFrame(layout){const oneShot=layout.filter(c=>c.oneShot).map(c=>`vatS == ${c.start}`).join(' || ');return `int vatId = gl_VertexID * 2;
  int vatN = int(aAnim.y + .5), vatS = int(aAnim.x + .5);
  int vatA = int(floor(aAnim.z)) % vatN;
  int vatB = ${oneShot} ? min(vatA + 1, vatN - 1) : (vatA + 1) % vatN;
- float vatF = fract(aAnim.z);`;
-export function patchVertex(src) {
+ float vatF = fract(aAnim.z);`;}
+export function patchVertex(src, format=VAT, layout=clips) {
   return src
-    .replace('void main() {', `${VAT_HEAD}\nvoid main() {\n vMonkFade = aFade.xy; vMonkTint = aFade.z;\n ${VAT_FRAME}`)
+    .replace('void main() {', `${vatHead(format)}\nvoid main() {\n vMonkFade = aFade.xy; vMonkTint = aFade.z;\n ${vatFrame(layout)}`)
     .replace('#include <beginnormal_vertex>', `vec3 objectNormal = normalize(mix(vatAt(vatS + vatA, vatId + 1), vatAt(vatS + vatB, vatId + 1), vatF));\n#ifdef USE_TANGENT\n vec3 objectTangent = vec3(tangent.xyz);\n#endif`)
     .replace('#include <begin_vertex>', `vec3 transformed = mix(vatAt(vatS + vatA, vatId), vatAt(vatS + vatB, vatId), vatF) * vatScale;\n#ifdef USE_ALPHAHASH\n vPosition = vec3(position);\n#endif`);
 }
@@ -79,10 +78,13 @@ export function patchFragment(src, softLight=false) {
       'vec3 worldN = inverseTransformDirection(normal,viewMatrix);\n float softLight = .90 + .10 * max(worldN.y,0.) + monkLightStrength * (max(dot(worldN,monkLightDirection),0.)-.35);\n vec3 outgoingLight = monkTone(diffuseColor.rgb) * (softLight * vMonkTint * monkBrightness);');
 }
 
-export function createMonkVat(scene, { fetchBytes = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(`${u} ${r.status}`); return r.arrayBuffer(); }), loadImage = (u) => new THREE.TextureLoader().loadAsync(u), onState = () => {}, onDraw } = {}) {
+export function createMonkVat(scene, { fetchBytes = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(`${u} ${r.status}`); return r.arrayBuffer(); }), loadImage = (u) => new THREE.TextureLoader().loadAsync(u), onState = () => {}, onDraw, variant } = {}) {
+  const format=variant?.vat??VAT, layout=variant?.vat.clips??clips;
+  const files=variant?Object.fromEntries(Object.entries({vat:"vat.bin",uv:"uv.bin",index:"index.bin",color:"color.jpg"}).map(([k,v])=>[k,modelURL(variant.prefix+"-"+v)])):FILES;
+  const bytes={vat:format.width*format.rows*8,uv:format.verts*8,index:format.tris*6};
   let state = 'idle', mesh = null, cap = 0, n = 0, geo = null, mat = null, depth = null, vatTex = null, colorTex = null, enabled = true;
-  const uniforms = { vatTex: { value: null }, vatScale: { value: VAT.scale }, monkBrightness:{value:1}, monkTintColor:{value:new THREE.Vector3(1,1,1)}, monkLightDirection:{value:new THREE.Vector3(0,1,0)}, monkLightStrength:{value:0} };
-  const patch = (m) => { m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, uniforms); sh.vertexShader = patchVertex(sh.vertexShader); sh.fragmentShader = patchFragment(sh.fragmentShader,m.isMeshLambertMaterial); }; m.customProgramCacheKey = () => 'monk-vat-lod-env2'; return m; };
+  const uniforms = { vatTex: { value: null }, vatScale: { value: format.scale }, monkBrightness:{value:1}, monkTintColor:{value:new THREE.Vector3(1,1,1)}, monkLightDirection:{value:new THREE.Vector3(0,1,0)}, monkLightStrength:{value:0} };
+  const patch = (m) => { m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, uniforms); sh.vertexShader = patchVertex(sh.vertexShader,format,layout); sh.fragmentShader = patchFragment(sh.fragmentShader,m.isMeshLambertMaterial); }; m.customProgramCacheKey = () => 'monk-vat-lod-env2-'+(variant?.prefix??'original'); return m; };
   let anim = null, fade = null;
   function grow(k) {
     if (k <= cap) return;
@@ -94,22 +96,22 @@ export function createMonkVat(scene, { fetchBytes = (u) => fetch(u).then((r) => 
     geo.setAttribute('aAnim', anim); geo.setAttribute('aFade', fade);
     mesh = new THREE.InstancedMesh(geo, mat, cap); mesh.customDepthMaterial = depth; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     if (old) { mesh.instanceMatrix.array.set(old.instanceMatrix.array); anim.array.set(oldAnim.array); fade.array.set(oldFade.array); }
-    mesh.frustumCulled = false; mesh.castShadow = true; mesh.count = 0; mesh.name = 'monk-vat';
+    mesh.frustumCulled = false; mesh.castShadow = true; mesh.count = 0; mesh.name = variant?variant.prefix+'-vat':'monk-vat';
     if(onDraw)mesh.onAfterRender=()=>onDraw(mesh.count);
     scene.add(mesh);
   }
   async function load() {
     if (state !== 'idle') return; state = 'loading'; onState(state);
     try {
-      const [vat, uv, index, color] = await Promise.all([fetchBytes(FILES.vat), fetchBytes(FILES.uv), fetchBytes(FILES.index), loadImage(FILES.color)]);
-      if (vat.byteLength !== BYTES.vat || uv.byteLength !== BYTES.uv || index.byteLength !== BYTES.index) throw new Error('人物低模的资料大小不对');
-      vatTex = new THREE.DataTexture(new Uint16Array(vat), VAT.width, VAT.rows, THREE.RGBAFormat, THREE.HalfFloatType);
+      const [vat, uv, index, color] = await Promise.all([fetchBytes(files.vat), fetchBytes(files.uv), fetchBytes(files.index), loadImage(files.color)]);
+      if (vat.byteLength !== bytes.vat || uv.byteLength !== bytes.uv || index.byteLength !== bytes.index) throw new Error('人物低模的资料大小不对');
+      vatTex = new THREE.DataTexture(new Uint16Array(vat), format.width, format.rows, THREE.RGBAFormat, THREE.HalfFloatType);
       vatTex.minFilter = vatTex.magFilter = THREE.NearestFilter; vatTex.generateMipmaps = false; vatTex.flipY = false; vatTex.needsUpdate = true;
       uniforms.vatTex.value = vatTex;
       colorTex = color; colorTex.flipY = false; colorTex.colorSpace = THREE.SRGBColorSpace; colorTex.needsUpdate = true;
       geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(VAT.verts * 3), 3)); // 真的位置在 VAT 里；这个只占位
-      geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(VAT.verts * 3), 3));
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(format.verts * 3), 3)); // 真的位置在 VAT 里；这个只占位
+      geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(format.verts * 3), 3));
       geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
       geo.setIndex(new THREE.BufferAttribute(new Uint16Array(index), 1));
       geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.65, 0), 1);
