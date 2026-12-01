@@ -2,57 +2,117 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import './_browser-paths.js';
 const {createLecturePlayer}=await import('../public/lecture.js');
-class Element extends EventTarget{ textContent='';disabled=false;attrs={};setAttribute(k,v){this.attrs[k]=v;} }
+const {lectureGain,lecturePlaces,LECTURE_DOOR_M}=await import('../shared/lectures.js');
+const {buildWorld}=await import('../shared/world.js');
+class Element extends EventTarget{ textContent='';disabled=false;attrs={};setAttribute(k,v){this.attrs[k]=v;}getAttribute(k){return this.attrs[k]??null;} }
 class Media extends EventTarget{
- paused=true;ended=false;readyState=1;duration=30;currentTime=0;src='';muted=false;volume=1;blocked=false;
- load(){this.currentTime=0;this.paused=true;}
- play(){if(this.blocked)return Promise.reject(new Error('NotAllowedError'));this.readyState=2;this.paused=false;return Promise.resolve();}
+ paused=true;ended=false;readyState=1;duration=30;currentTime=0;src='';muted=false;volume=1;blocked=false;loads=0;plays=0;
+ load(){this.loads++;this.currentTime=0;this.paused=true;}
+ play(){this.plays++;if(this.blocked){const e=new Error('play() failed');e.name='NotAllowedError';return Promise.reject(e);}this.readyState=2;this.paused=false;return Promise.resolve();}
  pause(){this.paused=true;}
  removeAttribute(k){if(k==='src')this.src='';}
 }
 const wait=()=>new Promise(r=>setTimeout(r,0));
-async function setup(){
+async function setup({near=0.5,watch=false}={}){
  const nodes=new Map(),root={hidden:true,querySelector(s){if(!nodes.has(s))nodes.set(s,new Element());return nodes.get(s);}},media=new Media();
- let clock=Date.UTC(2026,10,26,12,0,8),online=true,fetchFails=false;const frames=[];
- const player=createLecturePlayer({root,media,t:k=>k,now:()=>clock,config:()=>({'lecture.mode':1}),connected:()=>online,entered:()=>true,muted:()=>false,volume:()=>0.5,onFrame:f=>frames.push(f),fetchProgram:async()=>{if(fetchFails)throw new Error('offline');return {ok:true,json:async()=>({version:1,firstDay:'2026-11-26',episodes:[{id:'a',title:'测试',kind:'audio',src:'/lecture-media/a.wav',duration:30,cues:[{start:0,end:20,text:'字幕'}]}]})};}});
+ let clock=Date.UTC(2026,10,26,12,0,8),online=true,fetchFails=false,gain=near,mute=false,positionless=watch;const frames=[];
+ const player=createLecturePlayer({root,media,t:k=>k,now:()=>clock,config:()=>({'lecture.mode':1}),connected:()=>online,entered:()=>true,muted:()=>mute,volume:()=>gain,positionless:()=>positionless,manualVolume:0.6,onFrame:f=>frames.push(f),fetchProgram:async()=>{if(fetchFails)throw new Error('offline');return {ok:true,json:async()=>({version:1,firstDay:'2026-11-26',episodes:[{id:'a',title:'测试',kind:'audio',src:'/lecture-media/a.wav',duration:30,cues:[{start:0,end:20,text:'字幕'}]}]})};}});
  await wait();
- return{player,media,root,button:root.querySelector('button'),nodes,advance:ms=>clock+=ms,online:v=>online=v,fetchFails:v=>fetchFails=v,frames};
+ const status=()=>nodes.get('[data-lecture="status"]').textContent, button=root.querySelector('button');
+ const step=async(ms=250)=>{clock+=ms;player.update();await wait();};
+ return{player,media,root,button,nodes,status,step,clock:()=>clock,gain:v=>gain=v,mute:v=>mute=v,online:v=>online=v,fetchFails:v=>fetchFails=v,watch:v=>positionless=v,frames};
 }
-test('不自动播放；点击后迟到从公共进度听，个人停止和恢复不改变排播',async()=>{
- const h=await setup();try{
-  assert.equal(h.media.src,'');assert.equal(h.media.paused,true);
-  h.button.dispatchEvent(new Event('click'));await wait();
-  assert.equal(h.media.currentTime,8);assert.equal(h.media.paused,false);
+
+test('走近就自动听，从公共进度接上；不用按"开始听"；音量渐强到位置给的值',async()=>{
+ const h=await setup({near:0.5});try{
+  await wait();
+  assert.equal(h.media.src,'/lecture-media/a.wav');assert.equal(h.media.paused,false,'走近：自动开始');
+  assert.equal(h.media.currentTime,8,'从服务器时钟的进度开始');
+  for(let i=0;i<8;i++)await h.step();
+  assert.ok(Math.abs(h.media.volume-0.5)<0.02,`渐强到 0.5（${h.media.volume}）`);
+  assert.equal(h.status(),'lecture_listening');
   assert.equal(h.nodes.get('[data-lecture="caption"]').textContent,'字幕');
-  h.button.dispatchEvent(new Event('click'));h.advance(5000);h.player.update();
-  assert.equal(h.media.paused,true);
-  h.button.dispatchEvent(new Event('click'));await wait();assert.equal(h.media.currentTime,13);
- }finally{h.player.dispose();}
-});
-test('浏览器拒播时不显示收听成功，重试可恢复；掉线停下，重连对齐进度',async()=>{
- const h=await setup();try{
-  h.media.blocked=true;h.button.dispatchEvent(new Event('click'));await wait();
-  assert.equal(h.player.debug().failed,true);assert.equal(h.player.debug().wanted,false);
-  assert.equal(h.nodes.get('[data-lecture="status"]').textContent,'lecture_error');
-  h.media.blocked=false;h.button.dispatchEvent(new Event('click'));await wait();assert.equal(h.media.paused,false);
-  h.online(false);h.player.update();assert.equal(h.media.paused,true);
-  h.advance(3000);h.online(true);h.player.update();await wait();assert.equal(h.media.currentTime,11);assert.equal(h.media.paused,false);
  }finally{h.player.dispose();}
 });
 
-test('节目单重取失败时停止媒体并撤下展示，恢复后等待用户重新开始',async()=>{
- const h=await setup();try{
-  h.button.dispatchEvent(new Event('click'));await wait();assert.equal(h.media.paused,false);
+test('离开：渐弱到 0、过一会才暂停（门口来回不反复启停），再过一阵放掉音源不再下载；再走近照进度接上',async()=>{
+ const h=await setup({near:1});try{
+  await wait();for(let i=0;i<4;i++)await h.step();
+  const plays=h.media.plays;
+  h.gain(0);await h.step();
+  assert.equal(h.media.paused,false,'刚离开：先渐弱，不马上停');
+  h.gain(0.3);await h.step();assert.equal(h.media.plays,plays,'门口又走回来：没有重新 play');
+  h.gain(0);for(let i=0;i<8;i++)await h.step();
+  assert.equal(h.media.paused,true,'到 0 一阵子之后暂停');assert.equal(h.media.volume,0);
+  assert.equal(h.media.src,'/lecture-media/a.wav','还没放掉（马上走回来不用重新载入）');
+  await h.step(10000);
+  assert.equal(h.media.src,'','过了 releaseMs：放掉音源，不再下载');
+  assert.equal(h.status(),'lecture_far');
+  h.gain(0.8);await h.step();await wait();
+  assert.equal(h.media.paused,false,'再走近：自动接上');
+  assert.ok(Math.abs(h.media.currentTime-((h.clock()-Date.UTC(2026,10,26,12,0,0))/1000)%30)<0.01,'照服务器时钟的当前进度');
+ }finally{h.player.dispose();}
+});
+
+test('访客按"停止听"就不自动开始（走近也不），再按"开始听"才恢复；全寺静音照样生效',async()=>{
+ const h=await setup({near:1});try{
+  await wait();assert.equal(h.media.paused,false);
+  h.button.dispatchEvent(new Event('click'));await h.step();
+  assert.equal(h.media.paused,true);assert.equal(h.status(),'lecture_stopped');
+  for(let i=0;i<6;i++)await h.step();assert.equal(h.media.paused,true,'走近也不自动开始');
+  h.button.dispatchEvent(new Event('click'));await h.step();await wait();assert.equal(h.media.paused,false);
+  h.mute(true);await h.step();assert.equal(h.media.muted,true,'静音照旧');
+ }finally{h.player.dispose();}
+});
+
+test('浏览器不让自动播放：只提示一次「启用声音」，不反复试；按一下（真的点击）就听得到',async()=>{
+ const h=await setup({near:0});try{
+  h.media.blocked=true;h.gain(1);await h.step();await wait();await h.step();
+  const tries=h.media.plays;
+  assert.equal(h.player.debug().blocked,true);assert.equal(h.status(),'lecture_unlock_hint');assert.equal(h.button.textContent,'lecture_unlock');
+  for(let i=0;i<8;i++)await h.step();
+  assert.equal(h.media.plays,tries,'被挡下以后不每 250 ms 再试');
+  h.media.blocked=false;h.button.dispatchEvent(new Event('click'));await wait();await h.step();
+  assert.equal(h.media.paused,false);
+ }finally{h.player.dispose();}
+});
+
+test('入寺那一下 unlock：先拿到播放许可（播一下就停），之后走近就能自动播',async()=>{
+ const h=await setup({near:0});try{
+  h.player.unlock();await wait();
+  assert.equal(h.media.plays,1);assert.equal(h.media.paused,true,'远处：拿到许可就停，不出声');
+  h.gain(0.7);await h.step();await wait();assert.equal(h.media.paused,false);
+ }finally{h.player.dispose();}
+});
+
+test('观礼（没有自己的位置）：不自动播放；自己按"开始听"才用固定音量听',async()=>{
+ const h=await setup({near:0.9,watch:true});try{
+  await wait();for(let i=0;i<4;i++)await h.step();
+  assert.equal(h.media.paused,true,'观礼不默认播放');assert.equal(h.status(),'lecture_join');
+  h.button.dispatchEvent(new Event('click'));await h.step();await wait();for(let i=0;i<8;i++)await h.step();
+  assert.equal(h.media.paused,false);assert.ok(Math.abs(h.media.volume-0.6)<0.02,`固定音量 0.6（${h.media.volume}）`);
+ }finally{h.player.dispose();}
+});
+
+test('掉线停下，重连照进度接上；节目单重取失败停止并撤下展示',async()=>{
+ const h=await setup({near:1});try{
+  await wait();assert.equal(h.media.paused,false);
+  h.online(false);for(let i=0;i<8;i++)await h.step();assert.equal(h.media.paused,true);assert.equal(h.status(),'lecture_offline');
+  h.online(true);await h.step(3000);await wait();assert.equal(h.media.paused,false);
   h.fetchFails(true);await h.player.refresh();assert.equal(h.media.paused,true);assert.equal(h.frames.at(-1).active,false);
-  h.fetchFails(false);await h.player.refresh();assert.equal(h.player.debug().loadFailed,false);assert.equal(h.media.paused,true);
+  h.fetchFails(false);await h.player.refresh();assert.equal(h.player.debug().loadFailed,false);
  }finally{h.player.dispose();}
 });
 
-test('掉线期间仍可取消收听，取消后重连不自动恢复',async()=>{
- const h=await setup();try{
-  h.button.dispatchEvent(new Event('click'));await wait();
-  h.online(false);h.player.update();assert.equal(h.button.disabled,false);
-  h.button.dispatchEvent(new Event('click'));assert.equal(h.player.debug().wanted,false);
-  h.online(true);h.player.update();await wait();assert.equal(h.media.paused,true);
- }finally{h.player.dispose();}
+test('音量：讲堂里 1、门外渐弱到 0、隔墙 0；露天说法场范围里 1、外缘渐弱到 0；远处真正 0',()=>{
+ const w=buildWorld(),P=lecturePlaces(w),[l]=P,door=l.door,a=w.zones.assembly;
+ const g=(x,z)=>lectureGain({x,z},P);
+ assert.equal(g(l.x,l.z),1);
+ assert.ok(g(door.x+door.nx*2.5,door.z+door.nz*2.5)>0.3&&g(door.x+door.nx*2.5,door.z+door.nz*2.5)<0.7,'门外 2.5 米：一半左右');
+ assert.equal(g(door.x+door.nx*(LECTURE_DOOR_M+1),door.z+door.nz*(LECTURE_DOOR_M+1)),0,'门外再远：0');
+ const xs=l.poly.map(p=>p[0]),zs=l.poly.map(p=>p[1]),back={x:door.nx>0?Math.min(...xs)-1:Math.max(...xs)+1,z:(Math.min(...zs)+Math.max(...zs))/2};
+ assert.equal(g(back.x,back.z),0,'讲堂背面墙外 1 米：隔墙不漏音');
+ assert.equal(g((a.x0+a.x1)/2,(a.z0+a.z1)/2),1,'说法场中间');
+ assert.equal(g((a.x0+a.x1)/2,a.z1+20),0,'说法场外 20 米');
+ assert.equal(g(0,-70),0,'大殿佛座前：听不到讲经');
 });
