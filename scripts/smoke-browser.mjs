@@ -31,10 +31,14 @@ if (!base) {
 const dport = 9300 + Math.floor(Math.random() * 600), profile = mkdtempSync(join(tmpdir(), 'smoke-')); dirs.push(profile);
 const flags = ['--headless=new', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-first-run', '--no-default-browser-check', `--remote-debugging-port=${dport}`, `--user-data-dir=${profile}`];
 if (process.env.CI) flags.push('--no-sandbox', '--disable-dev-shm-usage'); // CI 的容器里 Chrome 的沙箱常常起不来
-kids.push(spawn(chromePath, [...flags, 'about:blank'], { stdio: 'ignore' }));
+const chrome = spawn(chromePath, [...flags, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] }); kids.push(chrome);
+let chromeErr = '', chromeExit = null;
+chrome.stderr.on('data', (d) => { chromeErr = (chromeErr + d).slice(-2000); });
+chrome.on('exit', (code) => { chromeExit = code; });
 let target;
-for (let i = 0; i < 75 && !target; i++) { await sleep(200); try { target = (await (await fetch(`http://127.0.0.1:${dport}/json`)).json()).find((t) => t.type === 'page'); } catch {} }
-if (!target) fail('Chrome 没有起来（' + chromePath + '）');
+// CI 的机器忙的时候 Chrome 起来要比较久（temple-front#46 有一次 15 秒内没起来）：等到 60 秒，Chrome 自己先结束了就不再等
+for (let i = 0; i < 300 && !target && chromeExit === null; i++) { await sleep(200); try { target = (await (await fetch(`http://127.0.0.1:${dport}/json`)).json()).find((t) => t.type === 'page'); } catch {} }
+if (!target) fail('Chrome 没有起来（' + chromePath + (chromeExit !== null ? `，退出码 ${chromeExit}` : '，60 秒') + '）' + (chromeErr ? '\n' + chromeErr.trim().split('\n').slice(-8).join('\n') : ''));
 const ws = new WebSocket(target.webSocketDebuggerUrl); await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
 let id = 0; const wait = new Map(), errors = [];
 ws.onmessage = (e) => {
