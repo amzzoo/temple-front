@@ -8,7 +8,8 @@
 // 给 app.js 的接口：FX、hit、seat、ring、flare、arc、invalidate、width。这个文件夹只依赖 shared/ 和 vendor/。
 import * as THREE from '../vendor/three.module.min.js';
 import { WORLD, ACTIONS } from '../shared/rules.js';
-import { posAt } from '../shared/room.js';
+import { posAt, regionAt } from '../shared/room.js';
+import { cushionAt } from '../shared/cushions.js';
 import { CAM, clamp, orbit, facing, cameraFacing, groundHit, isTap, blockList } from './geom.js';
 import { createPeople, HEAD_Y, applyPose } from './people.js';
 import {monkSceneLight} from './monk-vat.js';
@@ -45,7 +46,7 @@ export function createScene3D(cv, opts) {
     longTasks=0;
     new PerformanceObserver(list=>{longTasks+=list.getEntries().length;}).observe({type:'longtask'});
   }
-  const { S, fps, lowPower, walkTo, tapPerson, tapObject, hour, weather = () => 'clear', selected,
+  const { S, fps, lowPower, walkTo, tapPerson, tapObject, tapCushion, hour, weather = () => 'clear', selected,
     onFirstFrame, onLoad, renderTest } = opts;
   const FX = { entered: false, veil: 0, meLabelUntil: 0 };
   let W = 1, H = 1;
@@ -221,6 +222,16 @@ export function createScene3D(cv, opts) {
     const h = ray.intersectObjects(Object.values(effects.temple.objects), false)[0];
     return h ? actionOf(h.object.userData.object) : null;
   }
+  // 光线碰到的蒲团（#344）：InstancedMesh 的 instanceId 就是这个房间 points 的第几个；人比蒲团优先（tapAt 先看人）
+  // 只点得到自己所在的殿、讲堂里的蒲团（光线不看墙：在外面点墙不会穿过去选到里面的蒲团）
+  function cushionHit(x, y) {
+    if (S.status !== 'live' && S.status !== 'demo') return null;
+    const mp = S.people.get(S.me), mc = mp && posAt(mp, Date.now()), room = mc && regionAt(mc.x, mc.z);
+    const meshes = room ? effects.temple.cushions?.meshes.filter((m) => m.userData.room === room) : null; if (!meshes?.length) return null;
+    aim(x, y);
+    const h = ray.intersectObjects(meshes, false)[0];
+    return h && Number.isInteger(h.instanceId) ? h.object.userData.cushions?.[h.instanceId] ?? null : null;
+  }
   // 点一下：点到人就交给 app.js（打开名牌）；点到物件就去做那个动作；不然算出地面上的点，交给 walk.js 走过去（走不到由 app.js 提示）
   function tapAt(x, y) {
     if (S.status !== 'live' && S.status !== 'demo') return;
@@ -228,6 +239,8 @@ export function createScene3D(cv, opts) {
     if (who) { tapPerson?.(who); return; }
     const act = objectAt(x, y);
     if (act) { tapObject?.(act); return; }
+    const cushion = cushionHit(x, y);
+    if (cushion && tapCushion) { tapCushion(cushion); return; }
     aim(x, y);
     const h = groundHit(ray.ray.origin, ray.ray.direction, effects.relief.on ? gy : null, effects.relief.max, effects.relief.box); if (!h) return;
     const g = { x: Math.round(h.x * 100) / 100, z: Math.round(h.z * 100) / 100 }; // 和协议一样到公分
@@ -254,7 +267,7 @@ export function createScene3D(cv, opts) {
       if(Math.hypot(ex,ez)>0.02){
         lastInput=lastMove=tms;faceYaw=facing(ex,ez);
         if(testAnchor){testAnchor=null;renderTest.manualView();}
-      }
+      } else if (p.sitting) { const cz = cushionAt(WORLD, c.x, c.z); if (cz) faceYaw = cz.yaw; } // 坐在蒲团上：面向佛座 / 讲坛（#344）
       const ground = gy(c.x, c.z); me.visible = true; me.position.set(c.x, ground, c.z);
       const face = applyPose(meBody, p, tms, S, Date.now()); if (face !== null) faceYaw = face; // 动作的姿势；鞠躬时转向对象
       let d = faceYaw - me.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); me.rotation.y += d * 0.25;
@@ -392,7 +405,7 @@ export function createScene3D(cv, opts) {
     setLecture: (frame) => lectureStage.setFrame(frame),
     lectureVolume: (position) => lectureStage.volumeAt(position),
     // 滑鼠移到人身上时变成手指（选人是在"点一下"时，见 tapAt；按下去时还不知道是不是拖动镜头）
-    hit: (x, y) => { const p = personAt(x, y); if (p) return { kind: 'person', p }; const a = objectAt(x, y); return a ? { kind: a } : null; },
+    hit: (x, y) => { const p = personAt(x, y); if (p) return { kind: 'person', p }; const a = objectAt(x, y); if (a) return { kind: a }; const c = cushionHit(x, y); return c ? { kind: 'cushion', c } : null; },
     palette: () => null,
     seat,
     invalidate() {}, ring() {}, flare() {}, arc,

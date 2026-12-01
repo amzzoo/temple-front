@@ -106,7 +106,7 @@ export function startDemo(onMessage,{solo=false}={}) {
         const r = room.act(me, m.a, m);
         r.reply.forEach(emit); send(r.events);
         if (m.a === 'bow' && r.events.length && bots.has(m.to)) setTimeout(() => send(room.act(m.to, 'bow', { to: me }).events), 2200 + Math.random() * 1800);
-      } else if (m.t === 'state' && me) send(room.setState(me, m).events);
+      } else if (m.t === 'state' && me) { const r = room.setState(me, m); r.reply.forEach(emit); send(r.events); } // 要坐下回 ok / no:taken，和服务器一样（#344）
     },
     stop(){
       stopped=true;clearInterval(timer);

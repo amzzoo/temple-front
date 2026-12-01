@@ -5,6 +5,7 @@
 // - 香炉、钟、灯台（WORLD.objects）可以点：objects 回传每个物件的 mesh，index.js 用它判断点到什么。
 import * as THREE from '../vendor/three.module.min.js';
 import { WORLD } from '../shared/rules.js';
+import { cushionLayout, CUSHION_RADIUS } from '../shared/cushions.js';
 import { part, merge, flatMaterial } from './build.js';
 import { beveledBox } from './bevel.js';
 import { worldUV } from './materials.js';
@@ -292,28 +293,8 @@ function makeProxy(world,job,material){
   return mesh;
 }
 
-// Decorative meditation places, not Room.seat capacity or reservations.
-export const CUSHION_RADIUS=.44;
-export function cushionLayout(world){
-  const result=[],obstacles=Object.values(world.blocks).map(poly=>({...center(poly),...extent(poly)}));
-  for(const [id,r] of Object.entries(world.regions??{})){
-    if(id!=='hall'&&!/^lecture\d+$/.test(id))continue;
-    const {w,d}=extent(r.poly),c=center(r.poly),{x,z,nx,nz}=r.door;
-    const tx=-nz,tz=nx,depth=Math.abs(nx)*w+Math.abs(nz)*d;
-    const half=(Math.abs(tx)*w+Math.abs(tz)*d)/2;
-    const hall=id==='hall',points=[],maxDepth=hall?depth-7.5:depth-3.1;
-    for(let row=0,dist=hall?3.2:1.6;dist<=maxDepth;row++,dist+=hall?2.4:2){
-      for(const side of [-1,1])for(let col=0,t=hall?3:2.7;t<=half-1.5;col++,t+=2){
-        const px=x-nx*dist+tx*side*t,pz=z-nz*dist+tz*side*t;
-        const margin=CUSHION_RADIUS+.30;
-        if(obstacles.some(b=>Math.abs(px-b.x)<b.w/2+margin&&Math.abs(pz-b.z)<b.d/2+margin))continue;
-        points.push({x:px,z:pz,yaw:Math.atan2(-nx,-nz),row,col,side});
-      }
-    }
-    if(points.length)result.push({id,c,w,d,points});
-  }
-  return result;
-}
+// 蒲团（#344）：布局在 shared/cushions.js（服务器用同一份判断谁占了哪个蒲团）；这里只画。不是入寺的座位（Room.seat）
+export { cushionLayout, CUSHION_RADIUS } from '../shared/cushions.js';
 export function createCushions(scene,world){
   const layout=cushionLayout(world),meshes=[];
   const geo=new THREE.CylinderGeometry(.40,CUSHION_RADIUS,.065,12,1);
@@ -322,7 +303,7 @@ export function createCushions(scene,world){
   const matrix=new THREE.Matrix4();
   for(const region of layout){
     const mesh=new THREE.InstancedMesh(geo,material,region.points.length);
-    mesh.name='Meditation cushions '+region.id;
+    mesh.name='Meditation cushions '+region.id;mesh.userData.cushions=region.points;mesh.userData.room=region.id; // 点到第几个（instanceId）就是 points 的第几个（#344）
     for(const [i,p] of region.points.entries()){
       matrix.makeTranslation(p.x,.059,p.z);mesh.setMatrixAt(i,matrix);
       mesh.setColorAt(i,shades[(p.row*3+p.col+(p.side>0?1:0))%shades.length]);
