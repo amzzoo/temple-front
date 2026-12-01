@@ -102,6 +102,7 @@ export function createMonkVat(scene, { fetchBytes = (u) => fetch(u).then((r) => 
     if (state !== 'idle') return; state = 'loading'; onState(state);
     try {
       const [vat, uv, index, color] = await Promise.all([fetchBytes(FILES.vat), fetchBytes(FILES.uv), fetchBytes(FILES.index), loadImage(FILES.color)]);
+      if (state === 'disposed') return; // 载入中被拆掉了（#414 换地图）：不建贴图、不挂进旧的场景
       if (vat.byteLength !== BYTES.vat || uv.byteLength !== BYTES.uv || index.byteLength !== BYTES.index) throw new Error('人物低模的资料大小不对');
       vatTex = new THREE.DataTexture(new Uint16Array(vat), VAT.width, VAT.rows, THREE.RGBAFormat, THREE.HalfFloatType);
       vatTex.minFilter = vatTex.magFilter = THREE.NearestFilter; vatTex.generateMipmaps = false; vatTex.flipY = false; vatTex.needsUpdate = true;
@@ -139,6 +140,6 @@ export function createMonkVat(scene, { fetchBytes = (u) => fetch(u).then((r) => 
         attribute.clearUpdateRanges();attribute.addUpdateRange(0,n*attribute.itemSize);attribute.needsUpdate=true;
       }
     },
-    dispose() { if (mesh) { scene.remove(mesh); mesh.dispose(); } geo?.dispose(); mat?.dispose(); depth?.dispose(); vatTex?.dispose(); colorTex?.dispose(); },
+    dispose() { state = 'disposed'; if (mesh) { scene.remove(mesh); mesh.dispose(); } geo?.dispose(); mat?.dispose(); depth?.dispose(); vatTex?.dispose(); colorTex?.dispose(); },
   };
 }

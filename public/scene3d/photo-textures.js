@@ -14,6 +14,9 @@ export const PHOTO_COUNT=Object.values(PHOTO_MAPS).reduce((sum,channels)=>sum+ch
 // belongs to the mode that started it and is released if the mode changed.
 export function createPhotoTextures(load, refresh, report=()=>{}) {
   const maps = new Map();
+  // 已经载好、可是同一组还没到齐的贴图（还不在 maps 里）：关掉的时候要「当场」放掉。
+  // 等那一组到齐再放的话，画面可能已经整个拆掉了（#414 换地图，renderer.dispose 以后再 dispose 贴图找不到 GPU 上那份，就漏了）
+  const arrived = new Set(), released = new WeakSet(); // released：关掉时已经当场放掉的，之后那一组到齐时不再放第二次
   let enabled = false, generation = 0;
   function setEnabled(next) {
     if (next === enabled) return;
@@ -27,12 +30,16 @@ export function createPhotoTextures(load, refresh, report=()=>{}) {
         for (const texture of Object.values(material)) texture.dispose();
       }
       maps.clear();
+      for (const texture of arrived) { released.add(texture); texture.dispose(); }
+      arrived.clear();
       return;
     }
     for (const [kind, channels] of Object.entries(PHOTO_MAPS)) {
       Promise.allSettled(channels.map(channel =>
         Promise.resolve().then(() => load(photoPath(kind, channel), channel, kind))
+          .then(texture => { if (started === generation) arrived.add(texture); return texture; })
       )).then(results => {
+        for (const result of results) if (result.status === 'fulfilled') arrived.delete(result.value);
         const material = {};
         results.forEach((result, i) => {
           if (result.status !== 'fulfilled') {
@@ -40,7 +47,7 @@ export function createPhotoTextures(load, refresh, report=()=>{}) {
             return;
           }
           if (started === generation) material[channels[i]] = result.value;
-          else result.value.dispose();
+          else if (!released.has(result.value)) result.value.dispose();
         });
         if (started !== generation) return;
         maps.set(kind, material);
