@@ -173,7 +173,8 @@ const lecture = createLecturePlayer({
   root: $('#lecturePanel'), media: $('#lectureMedia'), t: (key, values) => t(key, values),
   now: () => Date.now() + S.offset, config: () => CFG, connected: () => canAct() || S.status === 'watch', entered: () => scene.FX.entered,
   muted: () => !Sound.on,
-  volume: () => { if (S.status === 'watch') return WATCH_VOLUME; const p = S.people.get(S.me); return scene.lectureVolume?.(p ? posAt(p, Date.now()) : null) || 0; }, // 观礼的人没有自己的位置：固定音量（#148 Codex P2）
+  volume: () => { if (S.status === 'watch') return 0; const p = S.people.get(S.me); return scene.lectureVolume?.(p ? posAt(p, Date.now()) : null) || 0; }, // 走近讲堂、露天说法场就自动听到（#76）
+  positionless: () => S.status === 'watch', manualVolume: WATCH_VOLUME, // 观礼的人没有自己的位置：不自动播放，自己按"开始听"才用固定音量听（#76、#148 Codex P2）
   onFrame: (frame) => scene.setLecture?.(frame),
 });
 const cfgOf = (k, d) => (typeof CFG[k] === "number" ? CFG[k] : d);
@@ -857,7 +858,7 @@ document.addEventListener('visibilitychange', () => {
 function enterTemple(automatic=false) {
   if(loadStage!==3||sceneEntered)return;
   if(automatic){$('#intro').style.transition='none';scene.FX.veil=0;}
-  else Sound.init();
+  else { Sound.init(); lecture.unlock(); } // 入寺那一下点击：替讲堂的声音拿到播放许可，之后走近就自动听到（#76；iOS 只认点击里的播放）
   $('#intro').classList.add('gone');
   scene.FX.entered=true;sceneEntered=true;
   if(scene.renderTest)$('#renderTestPanel').hidden=false;
