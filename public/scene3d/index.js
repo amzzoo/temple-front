@@ -96,12 +96,6 @@ export function createScene3D(cv, opts) {
   outside.material.depthWrite = false; outside.renderOrder = -1;
   const ground = flat(WORLD.walk, 0, COL.court);ground.receiveShadow=true;scene.add(ground); // 可走的庭院
   const lectureStage = createLectureStage(scene, WORLD);
-  const garden = createGarden(scene, WORLD, (x, z) => gy(x, z));
-  const carry = createCarry(scene, S, (x, z) => gy(x, z));
-  const bricks = createBricks(scene, S, WORLD, (x, z) => gy(x, z)); // 搬砖（#367）：工地上叠的砖、抱着的砖
-  const sweepPiles = createSweep(scene, WORLD, (x, z) => gy(x, z)); // 要打扫的落叶（#368）：只画服务器确认过的堆数 // 挑水的扁担和水桶（#369）：只画服务器说挑着水的人 // 菜园的菜和水面（#366）：只画服务器确认过的状态
-  const circuitMark = createCircuitMarker(scene, WORLD, (x, z) => gy(x, z)); // 绕塔的起点（#360）：佛塔本身不能点，点这块石板
-  const birds = createBirds(scene, WORLD); // 鸟（#382）：画面的装饰，不是访客
   let earAt = 0;
   const effects = createEffects(scene, WORLD, mobile,
     ground, renderer.capabilities.getMaxAnisotropy(),COL.outside,onLoad,texture=>renderer.initTexture(texture),{persist:!renderTest}); // 每个障碍画在它的占地上
@@ -133,6 +127,13 @@ export function createScene3D(cv, opts) {
 
   // ---------- 人 ----------
   const gy = effects.heightAt; // 地势起伏（#73）：脚下地面的高度（关掉是 0）
+  // 这几个都要用 gy（地面高度）：一定要建在 gy 之后（#360 的绕塔石板建立时就量高度，放在前面会在 gy 定义前读到它、整个 3D 画面建不起来）
+  const garden = createGarden(scene, WORLD, (x, z) => gy(x, z));
+  const carry = createCarry(scene, S, (x, z) => gy(x, z));
+  const bricks = createBricks(scene, S, WORLD, (x, z) => gy(x, z)); // 搬砖（#367）：工地上叠的砖、抱着的砖
+  const sweepPiles = createSweep(scene, WORLD, (x, z) => gy(x, z)); // 要打扫的落叶（#368）：只画服务器确认过的堆数 // 挑水的扁担和水桶（#369）：只画服务器说挑着水的人 // 菜园的菜和水面（#366）：只画服务器确认过的状态
+  const circuitMark = createCircuitMarker(scene, WORLD, (x, z) => gy(x, z)); // 绕塔的起点（#360）：佛塔本身不能点，点这块石板
+  const birds = createBirds(scene, WORLD); // 鸟（#382）：画面的装饰，不是访客
   const people = createPeople(scene,S,effects.monkAppearance,undefined,gy,renderTest); // 别人（人物低模用默认选项）
   const crowd = createCrowd(scene, S, () => effects.relief, renderTest); // 远处人群（#116）：名单外的真人，格子人数，大概位置；渲染测试只画模拟的格子（#333）
   if (effects.crowdOn && effects.crowdLook.atlas) crowd.preload(); // R5（#333 第 3 步）：图集先载，人群出现时已经在了（和远景人物共用一份，只下载一次）
