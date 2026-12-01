@@ -20,7 +20,9 @@ test('阶梯砖塔：全部在 w × w 的占地里面、约 18 m 高、台阶朝
 });
 
 test('绕塔的半径：原来的小佛塔照旧 4.2 m；12 m 见方的主塔是对角一半再加 1.2 m，段数跟着变多', () => {
-  assert.equal(circuitRadius(WORLD), CIRCUIT.r);
+  // 小佛塔自己造一个（半径 2.6 m 的圆塔，#421 以前的样子），不靠默认的 WORLD 刚好是哪一种
+  const ring = Array.from({ length: 12 }, (_, i) => [16 + 2.6 * Math.cos((i / 12) * 2 * Math.PI), 30 + 2.6 * Math.sin((i / 12) * 2 * Math.PI)]);
+  assert.equal(circuitRadius({ ...WORLD, blocks: { ...WORLD.blocks, stupa: ring } }), CIRCUIT.r);
   const big = { ...WORLD, blocks: { ...WORLD.blocks, stupa: box(-48, 37, 6, 6) } };
   const r = circuitRadius(big);
   assert.ok(Math.abs(r - (6 * Math.SQRT2 + 1.2)) < 0.01, `r ${r}`);
