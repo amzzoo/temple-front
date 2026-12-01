@@ -15,6 +15,13 @@ import {createGeometryStream} from './geometry-stream.js';
 import {createRelief} from './height.js';
 import {reliefGround} from './relief.js';
 const STORAGE='js_effects_v1';
+// 渐进载入这一帧做不做（纯函数）：访客刚操作过（650 ms 内）或画面慢（这一帧隔了 40 ms 以上）就先让路，平常每 75 ms 做一点。
+// 但一直慢（低阶手机每帧都超过 40 ms、软件绘图）或一直在拖时，也至少每 STARVE_MS 做一点：不然几何永远载不完，院落、灯、佛塔一直是代理方块
+export const STARVE_MS=1500;
+export function loadGate(now,frameGap,lastInput,lastWork){
+ const reason=now-lastInput<650?'activity':frameGap>40?'slow':'';
+ return {reason,run:now-lastWork>=(reason?STARVE_MS:75)};
+}
 export function createEffects(scene,world,mobile,ground,maxAnisotropy=1,outsideColor=0x4a5640,onLoad=()=>{},prepareTexture=()=>{},{persist=true}={}){
  let saved=null;
  if(persist)try{saved=JSON.parse(localStorage.getItem(STORAGE));}catch{}
@@ -101,9 +108,9 @@ export function createEffects(scene,world,mobile,ground,maxAnisotropy=1,outsideC
   get contactShadows(){return options.contact.on;},
   setLoadPaused(on){paused=on;report();},
   tickLoading(now,frameGap,lastInput,view){
-   const reason=now-lastInput<650?'activity':frameGap>40?'slow':'';
+   const {reason,run}=loadGate(now,frameGap,lastInput,lastWork);
    if(waiting!==reason){waiting=reason;report();}
-   if(reason||now-lastWork<75)return;
+   if(!run)return;
    lastWork=now;
    if(!foliageReady){foliageReady=true;applyFoliage();}
    else if(!photosStarted){photosStarted=true;surfaces.configure(options);}
