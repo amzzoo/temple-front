@@ -89,7 +89,8 @@ function shichen(h) {
 
 const Sel = { p: null };
 const SS = (() => { try { return sessionStorage; } catch { return null; } })(); // #330
-const Med = { on: false, end: 0, mins: 0, timer: 0, lock: null, bows: 0, standMove: null }; // standMove：静坐中送出、还没被服务器接受的那一步（#58）
+const Med = { on: false, end: 0, mins: 0, timer: 0, lock: null, bows: 0, standMove: null, pending: 0, cushion: null }; // standMove：静坐中送出、还没被服务器接受的那一步（#58）
+// pending：选了时长、已经送出 state、还在等服务器确认的分钟数（#344：服务器 ok 了才开始计时，蒲团被抢了 no:taken 如实说）；cushion：正要去坐的蒲团
 // 3D 画面（#30）。浏览器不支持 WebGL 就不画，入寺画面如实请访客换浏览器（不进寺、不连线）
 // 建画面失败（例如显卡驱动拒绝建立 WebGL 2）也一样：如实提示，不让整个页面停住
 const sceneOpts = {
@@ -112,6 +113,22 @@ const sceneOpts = {
   tapPerson: (p) => { if (p.id === S.me) { hidePop(); return toast(t('my_cushion')); } select(p, false); },
   // 点到香炉、钟、灯台（拖动镜头不算）：和按动作栏一样，走过去再做
   tapObject: (a) => { hidePop(); Act[a]?.(); },
+  // 点到蒲团（#344）：看得到有人坐着就说有人（最后由服务器裁决）；不然走到蒲团正上方，到了再选静坐时长
+  tapCushion: (c) => {
+    hidePop();
+    if (!canAct()) return toast(t('offline_act'));
+    if (isWorshiping(S.people.get(S.me))) return;
+    const now = Date.now();
+    const mine = S.people.get(S.me), at = mine && posAt(mine, now);
+    if (Med.on && at && Math.round(at.x * 100) === Math.round(c.x * 100) && Math.round(at.z * 100) === Math.round(c.z * 100)) return toast(t('my_cushion'));
+    for (const p of S.people.values()) {
+      if (p.id === S.me || p.leaving || !p.sitting) continue;
+      const q = posAt(p, now); if (Math.round(q.x * 100) === Math.round(c.x * 100) && Math.round(q.z * 100) === Math.round(c.z * 100)) return toast(t('cushion_taken'));
+    }
+    const arrive = () => { Med.cushion = c; if (!Med.on) openOv('#ovSit'); };
+    if (at && Math.hypot(at.x - c.x, at.z - c.z) < 0.005 && !Math.hypot(mine.dx - at.x, mine.dz - at.z)) return arrive();
+    walker.to({ x: c.x, z: c.z }, arrive, (r) => { if (r !== 'rate' && r !== 'worship') toast(t(r === 'offline' ? 'offline_act' : 'blocked')); });
+  },
 };
 // 院落数（#73，后台设定 courts）：先跟服务器拿画面要用的设定，照它换地图，再建 3D 画面。
 // 拿不到（例如没有服务器的演示页、3 秒没回音）就用默认的地图；之后快照的 cfg 不一样，会重新载入一次（见 handle 的 snapshot）
@@ -181,7 +198,7 @@ function updOnline() {
   $('#online').textContent = RENDER_TEST?'':S.status === 'demo' ? t('demo_count') : S.status === 'live' || S.status === 'watch' ? t('online', { n }) : ''; // 观礼（#116）：人数照样是全寺真的人数（不含观礼的人）
   document.body.classList.toggle('off', !canAct() && S.status !== 'idle');
 }
-function setStatus(s) { S.status = s; updOnline(); if (s !== 'live' && s !== 'demo') hidePop(); lecture.update(); }
+function setStatus(s) { S.status = s; updOnline(); if (s !== 'live' && s !== 'demo') { hidePop(); Med.pending = 0; Med.cushion = null; } lecture.update(); } // 断线：等确认的坐下作废（重连后照常再选）
 
 // ---------- 冷却显示（以服务器为准，本地只是提示） ----------
 const CD = {};
@@ -234,13 +251,18 @@ document.querySelectorAll('.ov').forEach((o) => o.addEventListener('click', (e) 
 $('#lampGo').addEventListener('click', () => { $('#wish').value = ''; closeOv('#ovLamp'); walkThen('lampstand', 'lamp'); }); // 心愿只清空，从不读取、不发送
 
 // ---------- 静坐 ----------
+// 选了时长：送 state，等服务器确认（ok）才开始计时（#344）；蒲团被抢了服务器回 no:taken，如实说、不开始
 document.querySelectorAll('#ovSit .chips button').forEach((b) => b.addEventListener('click', () => {
   closeOv('#ovSit'); if (!canAct()) return toast(t('offline_act')); // 选时长的面板开着时断线了（#212）
-  walker.cancel(); Med.mins = +b.dataset.min; Med.on = true; Med.bows = 0; Med.standMove = null; Med.end = Date.now() + Med.mins * 60000; saveMed(SS, Med);
-  document.body.classList.add('med'); $('#sitRun').style.display = 'block';
-  Sound.bell(0.75); scene.ring(); send({ t: 'state', sitting: true });
-  wake(); updMed(); Med.timer = setInterval(updMed, 250);
+  walker.cancel(); Med.pending = +b.dataset.min;
+  if (!send({ t: 'state', sitting: true })) { Med.pending = 0; toast(t('offline_act')); }
 }));
+function startMed(mins) {
+  Med.mins = mins; Med.on = true; Med.bows = 0; Med.standMove = null; Med.end = Date.now() + Med.mins * 60000; saveMed(SS, Med);
+  document.body.classList.add('med'); $('#sitRun').style.display = 'block';
+  Sound.bell(0.75); scene.ring();
+  wake(); updMed(); Med.timer = setInterval(updMed, 250);
+}
 // 协议升级自己重载以后（#330）：还没坐完的接着坐，画面照原来的结束时间倒数；不送 state，第一份快照的 sitResync 照本地对齐服务器
 { const m = loadMed(SS, Date.now()); if (m) { Med.on = true; Med.mins = m.mins; Med.end = m.end; Med.bows = 0; Med.standMove = null; document.body.classList.add('med'); $('#sitRun').style.display = 'block'; wake(); updMed(); Med.timer = setInterval(updMed, 250); } }
 function wake() { try { navigator.wakeLock?.request('screen').then((l) => { Med.lock = l; }).catch(() => {}); } catch { /* 不支持 */ } }
@@ -568,7 +590,16 @@ function handle(m) {
     case 'cfg': if (m.cfg && typeof m.cfg === 'object') setCfg({ ...CFG, ...m.cfg }); break; // 后台改了马上生效的设定（#139，例如冷却、鞠躬距离）：在寺里的人马上换上
     case 'watch': S.free = m.free | 0; if (S.status === 'watch' && !S.http) watchBanner(); break; // 观礼中：寺里有几个空位（#116）；能不能入寺看 wq；横幅照实说有没有空位
     case 'wq': onWq(m); break; // 观礼中：候补第几位、轮到了没有（先来先得，#116）；第三段（#326）：按了排队才在候补里
+    case 'ok': // 服务器确认坐下了（#344）：这时才开始计时
+      if (m.a === 'state' && m.sitting && Med.pending && !Med.on) { const mins = Med.pending; Med.pending = 0; Med.cushion = null; startMed(mins); }
+      break;
     case 'no': {
+      if (m.a === 'state') { // 坐不下：蒲团已经有人（#344）。重连对齐时才发现被占了，也照实结束本地的静坐
+        Med.pending = 0; Med.cushion = null;
+        if (Med.on) endMed(false, true);
+        toast(t(m.reason === 'taken' ? 'cushion_taken' : 'slow_wait'));
+        break;
+      }
       if (m.a === 'hello') { if (S.status === 'watch') { S.turn = 0; watchBanner(); toast(t('watch_full')); } break; } // 观礼中想入寺，还是满的、或还没轮到（#116）
       if (m.a === 'move') { // 服务器不接受这一步：改回服务器认为的位置
         afterReject(S.people.get(S.me), m, Date.now()); // 只改此刻的位置，服务器那边原来的目的地还在走（#70 评审）

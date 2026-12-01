@@ -36,7 +36,7 @@ createServer(async (req, res) => {
   }
   // Mirror the production /shared/ URL without duplicating shared files.
   const isShared = name.startsWith('shared/');
-  if (isShared && !/^shared\/(?:crowd|lectures|room|rules|wire|world)\.js$/.test(name)) return res.writeHead(404).end();
+  if (isShared && !/^shared\/(?:crowd|cushions|lectures|room|rules|wire|world)\.js$/.test(name)) return res.writeHead(404).end();
   const file = isShared ? new URL(name.slice(7), shared) : new URL(name, root);
   const info = await stat(file).catch(() => null);
   if (!info?.isFile()) return res.writeHead(404).end();

@@ -3,6 +3,7 @@
 // 所有方法都返回要发出去的消息：{ events: [...广播], reply: [...只回给本人] }
 
 import { SEATS, GRACE_MS, TOLERANCE_MS, BOW_BACK_MS, ACTIONS, WORLD, WALK_SPEED, MOVE_PER_SEC, REACH_SLACK, NAME_ADJ, NAME_NOUN } from './rules.js';
+import { cushionAt } from './cushions.js';
 
 // ---------- 地图几何（纯函数：服务器检查、画面寻路、测试都用这一份） ----------
 // 几何的回圈都用索引取值，不用解构（[a, b] = …）：服务器每次 move 都要检查，#72 第二十次的分配取样里 clearPath 占主线程 6%
@@ -192,6 +193,13 @@ export class Room {
     for (const [a, r] of Object.entries(this.actions)) if (r.kind === 'offering') this.offerings[a] = [];
     this.roomLast = {};        // 全寺共享冷却（例如只有一口钟）
     this.bows = new Map();     // 'from>to' -> { at, answered }
+    this.cushions = new Map(); // 蒲团（#344）：cushion key -> 坐在上面的人的 id（服务器说了算：一个蒲团同时只有一个人）
+  }
+
+  // 蒲团（#344）：起身（出定、走动）、离寺、被踢、宽限期到了，放掉他占的蒲团
+  unsit(p) {
+    if (p.cushion && this.cushions.get(p.cushion) === p.id) this.cushions.delete(p.cushion);
+    p.cushion = null;
   }
 
   // ---------- 对外公开的人 ----------
@@ -293,11 +301,26 @@ export class Room {
     return { events: [this.stateEv(p)] };
   }
 
+  // 回来的人已经送了 hello、在山门外排队（#327，#144 D3）：排队期间不算过期，座位、名字、位置、静坐都留着。
+  // 同一个 token 可能有两条连线在排，所以是计数。不在排了（轮到、断线）就 release：还没回来的人从这一刻重新算宽限期。
+  hold(token) {
+    const p = this.people.get(this.byToken.get(token));
+    if (!p) return false;
+    p.held = (p.held || 0) + 1;
+    return true;
+  }
+  release(token) {
+    const p = this.people.get(this.byToken.get(token));
+    if (!p || !p.held) return;
+    if (--p.held === 0 && !p.online) p.leftAt = this.now();
+  }
+
   // 立即离开（不给宽限期）：用于违规被踢的连接
   remove(id) {
     const p = this.people.get(id);
     if (!p) return { events: [] };
     if (p.online) this.present--;
+    this.unsit(p);
     this.people.delete(id); this.byToken.delete(p.token);
     return { events: [{ t: 'ev', a: 'leave', id }] };
   }
@@ -305,19 +328,29 @@ export class Room {
   stateEv(p) { return { t: 'ev', a: 'state', id: p.id, sitting: p.sitting, away: p.away || !p.online }; }
 
   // 只有状态真的变了才广播（防止"出定"广播风暴）
+  // 要坐下（sitting: true）一定回请求者一条（#344，有界：一个请求一条）：ok{a:'state', sitting} 坐下了；no{a:'state', reason:'taken'} 蒲团已经有人
+  // 停下来正好在蒲团上就占住它（服务器串行处理，先到的先得）；别的地方照旧自由静坐、不占任何东西
   setState(id, s = {}) {
     const p = this.people.get(id);
-    if (!p || !p.online) return { events: [] };
+    if (!p || !p.online) return { events: [], reply: [] };
     let changed = false;
-    const events = [];
+    const events = [], reply = [];
     if (typeof s.sitting === 'boolean' && s.sitting !== p.sitting) {
-      p.sitting = s.sitting; changed = true;
-      // 坐下就停在原地；还在走的话，告诉大家停在哪里。
-      if (s.sitting && this.halt(p, this.now())) events.push(this.moveEv(p));
-    }
+      if (s.sitting) {
+        const halted = this.halt(p, this.now()); // 坐下就停在原地；还在走的话，告诉大家停在哪里
+        if (halted) events.push(this.moveEv(p));
+        const c = cushionAt(WORLD, p.dx, p.dz), holder = c && this.cushions.get(c.key);
+        if (holder && holder !== p.id && this.people.has(holder)) reply.push({ t: 'no', a: 'state', reason: 'taken' });
+        else {
+          p.sitting = true; changed = true;
+          if (c) { this.cushions.set(c.key, p.id); p.cushion = c.key; }
+          reply.push({ t: 'ok', a: 'state', sitting: true });
+        }
+      } else { p.sitting = false; changed = true; this.unsit(p); }
+    } else if (s.sitting === true) reply.push({ t: 'ok', a: 'state', sitting: true }); // 本来就坐着（重连对齐）：照样确认
     if (typeof s.away === 'boolean' && s.away !== p.away) { p.away = s.away; changed = true; }
     if (changed) events.push(this.stateEv(p));
-    return { events };
+    return { events, reply };
   }
 
   // ---------- 移动：只同步目的地 ----------
@@ -340,7 +373,7 @@ export class Room {
     p.x = cur.x; p.z = cur.z; p.dx = to.x; p.dz = to.z; p.mt = t;
     p.act = null; // 一走动，进行中的动作就结束了
     const events = [];
-    if (p.sitting) { p.sitting = false; events.push(this.stateEv(p)); }
+    if (p.sitting) { p.sitting = false; this.unsit(p); events.push(this.stateEv(p)); }
     events.push(this.moveEv(p));
     return { events, reply: [] };
   }
@@ -417,7 +450,8 @@ export class Room {
       }
     }
     for (const p of [...this.people.values()]) {
-      if (!p.online && t - p.leftAt >= GRACE_MS) {
+      if (!p.online && !p.held && t - p.leftAt >= GRACE_MS) {
+        this.unsit(p);
         this.people.delete(p.id); this.byToken.delete(p.token);
         events.push({ t: 'ev', a: 'leave', id: p.id });
       }
@@ -432,13 +466,16 @@ export class Room {
       v: 2, savedAt: this.now(),
       people: [...this.people.values()].map((p) => {
         const c = posAt(p, this.now());
-        return { id: p.id, token: p.token, seat: p.seat, color: p.color, n: p.n, sitting: p.sitting, x: r2(c.x), z: r2(c.z) };
+        const o = { id: p.id, token: p.token, seat: p.seat, color: p.color, n: p.n, sitting: p.sitting, x: r2(c.x), z: r2(c.z) };
+        if (!p.online) o.leftAt = p.leftAt; // 已经断线的人：照原来离开的时间算宽限期，重启不让他多留（#327）
+        return o;
       }),
       offerings: this.offerings,
     };
   }
 
-  // 重启后：所有人先算"暂离"，宽限期内回来就能回到原座位、原位置、原名字
+  // 重启后：所有人先算"暂离"，宽限期内回来就能回到原座位、原位置、原名字。
+  // 存档时在线的人从重启这一刻起算宽限期；存档时已经断线的人照原来离开的时间算（#327：连续重启不会一直留着）
   // v1 存档（还没有位置和名字）也能读：位置放在山门内，名字重新分配。
   restore(d) {
     if (!d || (d.v !== 1 && d.v !== 2)) return;
@@ -452,9 +489,19 @@ export class Room {
       this.people.set(q.id, {
         id: q.id, token: q.token, seat: q.seat, color: (q.color | 0) % 8, n: nameOk ? q.n : this.freeName(), sitting: !!q.sitting,
         x: at.x, z: at.z, dx: at.x, dz: at.z, mt: t, moves: [],
-        away: false, online: false, leftAt: t, last: {},
+        away: false, online: false, leftAt: Number.isFinite(q.leftAt) && q.leftAt > 0 && q.leftAt <= t ? q.leftAt : t, last: {},
       });
       this.byToken.set(q.token, q.id);
+    }
+    // 蒲团照"谁坐在哪个蒲团上"重建（#344）；旧存档里两个人坐在同一个蒲团上（锁之前的资料）：留先读到的，后面的改成站着
+    this.cushions.clear();
+    for (const p of this.people.values()) {
+      p.cushion = null;
+      if (!p.sitting) continue;
+      const c = cushionAt(WORLD, p.x, p.z);
+      if (!c) continue;
+      if (this.cushions.has(c.key)) { p.sitting = false; continue; }
+      this.cushions.set(c.key, p.id); p.cushion = c.key;
     }
     for (const a of Object.keys(this.offerings)) {
       // 已经供上的照原来的寿命、原来的位置留着（承诺由规则保证，后台改了也一样）；
