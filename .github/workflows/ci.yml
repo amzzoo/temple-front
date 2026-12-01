@@ -22,3 +22,5 @@ jobs:
           node-version: 22
       - run: npm run audit
       - run: npm test
+      # 真浏览器冒烟（amzzoo/temple#394）：演示模式按入寺，3D 画面建不起来或有未处理的例外就失败。ubuntu-latest 自带 Chrome
+      - run: npm run smoke
