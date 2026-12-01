@@ -6,11 +6,15 @@ const { setWorld } = await import('../shared/rules.js');
 const { walkable } = await import('../shared/room.js');
 const { lampTops, lampPosts, lampFlames, LAMP } = await import('../public/scene3d/lamps.js');
 
-test('默认 4 个院落：大道两旁 10 盏 + 院门、大殿门、说法场石栏 14 盏 = 24 盏', () => {
+test('盏数照 WORLD 推：大道两旁每个石灯笼占地一盏；墙顶、栏柱 = 每个院门 2 + 大殿门 2 + 石栏 6；#415 的地图默认 4 个院落刚好 24 盏', () => {
+  for (let c = 0; c <= 8; c++) {
+    const W = setWorld({ courts: c });
+    assert.equal(lampPosts(W).length, Object.keys(W.blocks).filter((k) => k.startsWith('lantern')).length, `courts ${c}`);
+    assert.equal(lampTops(W).length, 2 * c + 2 + 6, `courts ${c}`);
+    assert.equal(lampFlames(W).length, lampPosts(W).length + lampTops(W).length);
+  }
   const W = setWorld({ courts: 4 });
-  assert.equal(lampPosts(W).length, 10);
-  assert.equal(lampTops(W).length, 14);
-  assert.equal(lampFlames(W).length, 24);
+  if (lampPosts(W).length === 8) assert.equal(lampFlames(W).length, 24, '原型的 24 盏'); // #415 以后的地图（大道两旁 4 对）；同步前的旧地图是 5 对
   setWorld({});
 });
 

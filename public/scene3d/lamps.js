@@ -39,10 +39,10 @@ export function lampTops(world) {
   const out = [];
   for (const k of Object.keys(world.blocks)) if (/^court\d+Gate$/.test(k)) out.push(...doorEnds(world, k, LAMP.court)); // 院门（朝大道）两侧
   out.push(...doorEnds(world, 'hallS', LAMP.hall));                                                                      // 大殿门两侧
-  for (const k of ['railW', 'railE']) {                                                                                  // 说法场北边的石栏：三分之一、三分之二处的栏柱
+  for (const k of ['railW', 'railE']) {                                                                                  // 说法场北边的石栏：四分之一、一半、四分之三处的栏柱（#415 以后大道变短，大道两旁少两盏；每边石栏三盏，默认刚好 24 盏）
     const p = world.blocks[k]; if (!p) continue;
     const b = bounds(p), len = b.x1 - b.x0, n = Math.max(1, Math.round(len / 1.6)), z = (b.z0 + b.z1) / 2;
-    for (const f of [1 / 3, 2 / 3]) { const i = Math.round(n * f); out.push({ x: r2(b.x0 + (len * i) / n), z: r2(z), y: LAMP.rail }); }
+    for (const f of [1 / 4, 1 / 2, 3 / 4]) { const i = Math.round(n * f); out.push({ x: r2(b.x0 + (len * i) / n), z: r2(z), y: LAMP.rail }); }
   }
   return out;
 }
