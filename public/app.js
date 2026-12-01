@@ -7,6 +7,7 @@ import { Sound } from './audio.js';
 import { createLecturePlayer } from './lecture.js';
 import { createScene3D, createInert, webglOK } from './scene3d/index.js';
 import { createWalker, afterReject } from './walk.js';
+import { circuitPoints, lapRoute } from './scene3d/circuit.js';
 import { STEER_KEYS, steerDir, farthest } from './steer.js';
 import { createConn, sitResync } from './conn.js';
 import { setCool as markCool, coolLeft, recool } from './cooldown.js';
@@ -112,7 +113,7 @@ const sceneOpts = {
   // 点到一个人（拖动镜头不算）：打开他的名牌（可以鞠躬）；点到自己就说明这是自己
   tapPerson: (p) => { if (p.id === S.me) { hidePop(); return toast(t('my_cushion')); } select(p, false); },
   // 点到香炉、钟、灯台（拖动镜头不算）：和按动作栏一样，走过去再做
-  tapObject: (a) => { hidePop(); if (/^plot\d+$/.test(a)) return tend(Number(a.slice(4))); if (a === 'tank') return tankTap(); if (a === 'well') return wellTap(); if (a === 'brickpile' || a === 'bricksite') return brickTap(a); if (/^leaf\d+$/.test(a)) return sweepAt(Number(a.slice(4))); Act[a]?.(); }, // 菜园的土畦、水缸（#366）、水井（#369）
+  tapObject: (a) => { hidePop(); if (/^plot\d+$/.test(a)) return tend(Number(a.slice(4))); if (a === 'tank') return tankTap(); if (a === 'well') return wellTap(); if (a === 'brickpile' || a === 'bricksite') return brickTap(a); if (/^leaf\d+$/.test(a)) return sweepAt(Number(a.slice(4))); if (a === 'circuit') return circuitTap(); Act[a]?.(); }, // 菜园的土畦、水缸（#366）、水井（#369）
   // 点到蒲团（#344）：看得到有人坐着就说有人（最后由服务器裁决）；不然走到蒲团正上方，到了再选静坐时长
   // 点到佛前礼拜垫（#359）：看得到有人正在那个垫子上拜就说有人（最后由服务器裁决）；不然走到垫子正上方，到了就礼拜（佛像不能点）
   tapMat: (m) => {
@@ -276,6 +277,17 @@ function sweepAt(n) {
   walker.toObject('leaf' + n, () => { const s = leafCount(n); if (s !== null && canAct()) send({ t: 'do', a: 'sweep', n, s }); },
     (r) => { if (r !== 'rate') toast(t(r === 'offline' ? 'offline_act' : 'blocked')); });
 }
+// 绕塔（amzzoo/temple#360）：点佛塔西边的石板 → 选 1 / 3 / 7 圈 → 走到起点，照顺时针的路线一段一段走（每段照样等服务器确认）。
+// 点别处、做别的动作、断线就停（walk.js 照旧作废这次走路），不会留下过期的移动
+function circuitTap() { if (!canAct()) return toast(t('offline_act')); openOv('#ovCircuit'); }
+function circuitGo(laps) {
+  if (!canAct()) return toast(t('offline_act'));
+  const pts = circuitPoints(WORLD); if (!pts) return toast(t('blocked'));
+  toast(t('circuit_go', { n: laps }));
+  walker.route([pts[0], ...lapRoute(pts, laps)], () => toast(t('circuit_done', { n: laps }), 5000),
+    (r) => { if (r !== 'rate') toast(t(r === 'offline' ? 'offline_act' : 'blocked')); }, 'circuit');
+}
+document.querySelectorAll('#ovCircuit .chips button').forEach((b) => b.addEventListener('click', () => { closeOv('#ovCircuit'); circuitGo(Number(b.dataset.laps)); }));
 // 搬砖（amzzoo/temple#367）：点砖堆 → 走过去抱一块（抱着再点砖堆是放回去）；点工地 → 走过去放下。抱没抱着、工地几块都照服务器
 const holdingBrick = () => (S.people.get(S.me)?.b | 0) > 0;
 function brickTap(key) {
@@ -564,6 +576,7 @@ function applyLang() {
     if (k) b.setAttribute('aria-keyshortcuts', k); else b.removeAttribute('aria-keyshortcuts');
   });
   document.querySelectorAll('#ovSit .chips button').forEach((b) => { b.textContent = t('min', { n: b.dataset.min }); });
+  document.querySelectorAll('#ovCircuit .chips button').forEach((b) => { b.textContent = t('laps', { n: b.dataset.laps }); });
   document.title = t('name');
   $('#langMenu').innerHTML = LANGS.map((l) => `<button data-l="${l}" lang="${I18N[l]._html}" class="${l === LANG ? 'cur' : ''}">${I18N[l]._n}</button>`).join('');
   updEnvironment(); lecture.update(); effectsPanel?.update();
