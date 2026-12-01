@@ -409,6 +409,8 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
   }
   return {
     objects,glow,setFoliage,prepare,commit,cushions,
+    // 现在画面上挡视线的建筑（墙、柱、屋顶；照当下显示：在殿里剖开的屋顶不算）：点远处的蒲团时判断有没有被挡住（amzzoo/temple#344）
+    occluders:()=>[...meshes.filter(m=>m.visible&&m.geometry!==glowGeo),...proxies.values()],
     jobs:progressive?jobs.filter(job=>job.id!=='entrance'):[],
     update(nextViewer){
       viewer=nextViewer;
