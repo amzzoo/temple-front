@@ -113,7 +113,7 @@ const sceneOpts = {
   // 点到一个人（拖动镜头不算）：打开他的名牌（可以鞠躬）；点到自己就说明这是自己
   tapPerson: (p) => { if (p.id === S.me) { hidePop(); return toast(t('my_cushion')); } select(p, false); },
   // 点到香炉、钟、灯台（拖动镜头不算）：和按动作栏一样，走过去再做
-  tapObject: (a) => { hidePop(); if (/^plot\d+$/.test(a)) return tend(Number(a.slice(4))); if (a === 'tank') return tankTap(); if (a === 'well') return wellTap(); if (/^leaf\d+$/.test(a)) return sweepAt(Number(a.slice(4))); if (a === 'circuit') return circuitTap(); Act[a]?.(); }, // 菜园的土畦、水缸（#366）、水井（#369）
+  tapObject: (a) => { hidePop(); if (/^plot\d+$/.test(a)) return tend(Number(a.slice(4))); if (a === 'tank') return tankTap(); if (a === 'well') return wellTap(); if (a === 'brickpile' || a === 'bricksite') return brickTap(a); if (/^leaf\d+$/.test(a)) return sweepAt(Number(a.slice(4))); if (a === 'circuit') return circuitTap(); Act[a]?.(); }, // 菜园的土畦、水缸（#366）、水井（#369）
   // 点到蒲团（#344）：看得到有人坐着就说有人（最后由服务器裁决）；不然走到蒲团正上方，到了再选静坐时长
   // 点到佛前礼拜垫（#359）：看得到有人正在那个垫子上拜就说有人（最后由服务器裁决）；不然走到垫子正上方，到了就礼拜（佛像不能点）
   tapMat: (m) => {
@@ -231,7 +231,7 @@ const SLOW = { incense: 'slow_incense', bell: 'slow_bell', worship: 'slow_worshi
 const REASON = {
   cooldown: (a) => SLOW[a] || 'slow_wait', room: () => 'slow_bell', target: () => 'gone', pair: () => 'pair_bow',
   mine: (a) => 'mine_' + a, full: (a) => 'full_' + a, far: () => 'far', taken: (a) => (a === 'worship' ? 'mat_taken' : 'cushion_taken'), // 礼拜垫（#359）、蒲团（#344）有人
-  changed: () => 'garden_changed', growing: () => 'garden_growing', dry: () => 'garden_dry', empty: () => 'water_empty', clean: () => 'sweep_clean', // 菜园（#366）、挑水（#369）、落叶（#368）
+  changed: () => 'garden_changed', growing: () => 'garden_growing', dry: () => 'garden_dry', empty: (a) => (a === 'brick' ? 'brick_empty' : 'water_empty'), clean: () => 'sweep_clean', // 菜园（#366）、挑水（#369）、落叶（#368）
 };
 
 // ---------- 动作：发出请求，等服务器确认 ----------
@@ -288,6 +288,15 @@ function circuitGo(laps) {
     (r) => { if (r !== 'rate') toast(t(r === 'offline' ? 'offline_act' : 'blocked')); }, 'circuit');
 }
 document.querySelectorAll('#ovCircuit .chips button').forEach((b) => b.addEventListener('click', () => { closeOv('#ovCircuit'); circuitGo(Number(b.dataset.laps)); }));
+// 搬砖（amzzoo/temple#367）：点砖堆 → 走过去抱一块（抱着再点砖堆是放回去）；点工地 → 走过去放下。抱没抱着、工地几块都照服务器
+const holdingBrick = () => (S.people.get(S.me)?.b | 0) > 0;
+function brickTap(key) {
+  if (!canAct()) return toast(t('offline_act'));
+  if (!S.bricks) return;
+  if (key === 'bricksite' && !holdingBrick()) return toast(t('brick_site', { n: S.bricks.count, cap: S.bricks.cap }));
+  if (key === 'bricksite' && S.bricks.count >= S.bricks.cap) return toast(t('full_brick'));
+  walker.toObject(key, () => { if (canAct()) send({ t: 'do', a: 'brick' }); }, (r) => { if (r !== 'rate') toast(t(r === 'offline' ? 'offline_act' : 'blocked')); });
+}
 const Haul = { back: false };
 const carrying = () => (S.people.get(S.me)?.w | 0) > 0;
 function haulAt(key) {
@@ -644,6 +653,7 @@ function handle(m) {
       S.offerings = { incense: [], lamp: [], ...m.offerings };
       S.leaves = m.leaves || null; // 落叶（#368）
       S.garden = m.garden || null; // 菜园（#366）：服务器没有（旧版、演示模式）就不画菜
+      S.bricks = m.bricks || null; // 搬砖（#367）：工地的真实砖数
       S.count = typeof m.count === 'number' ? m.count : undefined;
       if (!m.http) { HW.entering = false; HW.lease = null; S.http = false; } // 连上了（入寺或实时观礼）：租约交给这条连线了
       if (m.watch) { S.free = m.free | 0; if (!m.http) setTurn(m); setStatus('watch'); watchBanner(); } // 普通观礼的候补位置看租约（renewLease）
@@ -697,6 +707,10 @@ function ev(m) {
       if (m.by === me) toast(t(m.spot?.[0] > 0 ? 'sweep_done' : 'sweep_all'));
       break;
     }
+    case 'brick': // 搬砖（#367）：工地多了一块（发给所有人）；是自己放的才说
+      if (S.bricks && Number.isInteger(m.count)) S.bricks.count = m.count;
+      if (m.by === me) toast(t('brick_put', { n: m.count }));
+      break;
     case 'garden': { // 菜园（#366）：大家看到同一块畦的同一个样子；做的人弯腰；是自己做的才说做了什么
       if (S.garden?.plots && Number.isInteger(m.n) && m.n < S.garden.plots.length) S.garden.plots[m.n] = m.plot;
       if (S.garden && Number.isInteger(m.tank)) S.garden.tank = m.tank; // 倒水（#369，step 'pour'）只改缸里的水
@@ -730,6 +744,9 @@ function ev(m) {
         const w = m.w | 0; // 挑着几份水（#369）：服务器说了才画扁担；自己的才说
         if (m.id === me) { if (w > 0 && !(p.w > 0)) toast(t('water_fetch')); else if (!w && p.w > 0 && Haul.back) toast(t('water_back')); Haul.back = false; }
         p.w = w;
+        const b = m.b | 0; // 抱着砖（#367）：服务器说了才画；自己的才说
+        if (m.id === me && b !== (p.b | 0)) toast(t(b ? 'brick_pick' : 'brick_back'));
+        p.b = b;
       }
       if (m.away) chaseLost(m.id, 'away_target');
       break;
