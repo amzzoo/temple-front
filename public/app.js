@@ -566,7 +566,7 @@ function handle(m) {
     case 'count': S.count = m.n | 0; updOnline(); break;
     case 'crowd': if (m.full) S.crowd.cells.clear(); S.crowd.s = m.s || S.crowd.s; applyCrowd(S.crowd.cells, Array.isArray(m.c) ? m.c : []); S.crowd.v = (S.crowd.v | 0) + 1; break; // 远处人群：有变化的格子（#116）
     case 'cfg': if (m.cfg && typeof m.cfg === 'object') setCfg({ ...CFG, ...m.cfg }); break; // 后台改了马上生效的设定（#139，例如冷却、鞠躬距离）：在寺里的人马上换上
-    case 'watch': S.free = m.free | 0; break; // 观礼中：寺里有几个空位（#116）；能不能入寺看 wq
+    case 'watch': S.free = m.free | 0; if (S.status === 'watch' && !S.http) watchBanner(); break; // 观礼中：寺里有几个空位（#116）；能不能入寺看 wq；横幅照实说有没有空位
     case 'wq': onWq(m); break; // 观礼中：候补第几位、轮到了没有（先来先得，#116）；第三段（#326）：按了排队才在候补里
     case 'no': {
       if (m.a === 'hello') { if (S.status === 'watch') { S.turn = 0; watchBanner(); toast(t('watch_full')); } break; } // 观礼中想入寺，还是满的、或还没轮到（#116）
@@ -815,7 +815,7 @@ function watchBanner() {
   if (left > 0) turnTimer = setTimeout(() => { if (S.status === 'watch') watchBanner(); }, Math.min(1000, left % 1000 || 1000));
   if (left > 0) banner('watch_turn', { label: 'watch_enter', fn: () => send(enterOf(PROTOCOL, token)) }, { s: Math.max(1, Math.round(left / 1000)) }, { label: 'watch_unwait', fn: leaveLiveLine }); // 只是请求：真的入寺快照来了才不再观礼
   else if (S.wpos > 0) banner('watching', { label: 'watch_unwait', fn: leaveLiveLine }, { n: cfgOf('seats', SEATS), pos: S.wpos });
-  else banner('watch_idle', { label: 'watch_wait', fn: joinLiveLine }, { n: cfgOf('seats', SEATS) }); // 第三段（#326）：没在排，按了才排
+  else banner(S.free > 0 ? 'watch_idle_free' : 'watch_idle', { label: 'watch_wait', fn: joinLiveLine }, { n: cfgOf('seats', SEATS), free: S.free }); // 第三段（#326）：没在排，按了才排；有空位就照实说有空位（不说"已满"）
 }
 document.addEventListener('visibilitychange', () => {
   if (S.status === 'live' || S.status === 'demo') send({ t: 'state', away: document.hidden });
