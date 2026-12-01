@@ -5,6 +5,8 @@
 // 这个文件只依赖 shared/ 和 vendor/。
 import * as THREE from '../vendor/three.module.min.js';
 import { posAt, regionAt } from '../shared/room.js';
+import { WORLD } from '../shared/rules.js';
+import { cushionAt } from '../shared/cushions.js';
 import { facing } from './geom.js';
 import { part, merge } from './build.js';
 import { poseAt } from './anim.js';
@@ -162,6 +164,7 @@ export function createPeople(scene, S, appearance={on:false,detail:1}, vatOption
       const e = meshFor(id);
       const c = posAt(p, now), ex = p.dx - c.x, ez = p.dz - c.z;
       if (Math.hypot(ex, ez) > 0.02) e.yaw = facing(ex, ez); // 走路时面向前方
+      else if (p.sitting) { const cz = cushionAt(WORLD, c.x, c.z); if (cz) e.yaw = cz.yaw; } // 坐在蒲团上：面向佛座 / 讲坛（#344，照公分坐标查，不用另外广播朝向）
       const gy = heightAt(c.x, c.z); e.mesh.position.set(c.x, gy, c.z);
       const face = applyPose(e.mesh, p, pnow, S, now, gy); // 动作的姿势；鞠躬时转向对象
       if (face !== null) e.yaw = face;
