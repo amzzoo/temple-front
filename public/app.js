@@ -95,7 +95,7 @@ const Med = { on: false, end: 0, mins: 0, timer: 0, lock: null, bows: 0, standMo
 // 3D 画面（#30）。浏览器不支持 WebGL 就不画，入寺画面如实请访客换浏览器（不进寺、不连线）
 // 建画面失败（例如显卡驱动拒绝建立 WebGL 2）也一样：如实提示，不让整个页面停住
 const sceneOpts = {
-  S, hour: hourNow, birdsNear: (near, dn, bells = 0) => { Sound.near = near; Sound.bells = bells; if (dn) { Sound.day = dn.day; Sound.night = dn.night; } }, // #382：画面告诉声音鸟多近、白天还是夜里
+  S, hour: hourNow, birdsNear: (near, dn, bells = 0) => { Sound.near = near; Sound.bells = bells; Sound.sitting = !!Med.on; if (dn) { Sound.day = dn.day; Sound.night = dn.night; } }, // #382：画面告诉声音鸟多近、白天还是夜里
   weather: () => environment.weather, label: (k) => t(k), selected: () => Sel.p, lowPower,
   onLoad(load){detailLoad=load;renderLoading();},
   onFirstFrame(){
@@ -200,7 +200,7 @@ const lecture = createLecturePlayer({
   muted: () => !Sound.on,
   volume: () => { if (S.status === 'watch') return 0; const p = S.people.get(S.me); return scene.lectureVolume?.(p ? posAt(p, Date.now()) : null) || 0; }, // 离讲堂、露天说法场多近：> 0 才显示"开始听"；按了以后照它定音量（#76 P1）
   positionless: () => S.status === 'watch', manualVolume: WATCH_VOLUME, // 观礼的人没有自己的位置：不自动播放，自己按"开始听"才用固定音量听（#76、#148 Codex P2）
-  onFrame: (frame) => scene.setLecture?.(frame),
+  onFrame: (frame) => { Sound.lecture = !!frame.listening; scene.setLecture?.(frame); }, // #382：讲堂在放，鸟和风铃让位
 });
 const cfgOf = (k, d) => (typeof CFG[k] === "number" ? CFG[k] : d);
 // 换上新的设定：快照是整份替换，cfg 是合并；两条路都照新的冷却重算本地倒计时（断线期间后台改了冷却，重连的快照也要算，#155 ChatGPT）

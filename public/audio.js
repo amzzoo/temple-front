@@ -1,8 +1,12 @@
 // 静山寺 · 声音：全部用 Web Audio 合成，不需要音频文件。
 // 浏览器要求用户点过一次才能出声，所以 init() 只在点击时调用。
 
+// 鸟叫、风吹树叶、风铃让位（#382「和讲堂开示、钟声、静坐互不干扰」）：静坐时、讲堂录播正在放、钟声还在响，都不出这几种声音；风声、夜里的虫鸣照旧。
+export const BELL_HUSH_MS = 10_000; // 大钟的余音约十秒
+export function hushed({ sitting, lecture, now, bellUntil }) { return !!(sitting || lecture || now < bellUntil); }
+
 export const Sound = {
-  ctx: null, master: null, dry: null, wet: null, noiseBuf: null, on: true, night: 0, day: 0, near: 0, bells: 0, ambientTimer: 0, // near：离最近的鸟多近（0..1，#382；画面每秒更新）
+  ctx: null, master: null, dry: null, wet: null, noiseBuf: null, on: true, night: 0, day: 0, near: 0, bells: 0, sitting: false, lecture: false, bellUntil: 0, ambientTimer: 0, // near：离最近的鸟多近（0..1，#382；画面每秒更新）
 
   init() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
@@ -36,6 +40,7 @@ export const Sound = {
   },
 
   bell(v = 1) {
+    this.bellUntil = performance.now() + BELL_HUSH_MS;
     if (!this.ctx) return;
     for (const [f, a, d] of [[88, 1, 11], [176.6, 0.55, 8], [212, 0.4, 7], [264, 0.32, 6], [349, 0.2, 4.5], [438, 0.14, 3.5], [529, 0.1, 2.6], [705, 0.05, 1.8]]) {
       this.tone(f, a * 0.22 * v, d, 0, 'sine', 0.006, 0.6); this.tone(f * 1.0035, a * 0.12 * v, d * 0.9, 0, 'sine', 0.006, 0.6);
@@ -59,6 +64,7 @@ export const Sound = {
     this.ambientTimer = setInterval(() => {
       if (!this.on || document.hidden || this.ctx.state !== 'running') return;
       if (this.night > 0.3 && Math.random() < 0.35 * this.night) { const f = 4100 + Math.random() * 500, n = 3 + ((Math.random() * 3) | 0); for (let i = 0; i < n; i++) this.tone(f, 0.008 * this.night, 0.03, i * 0.055, 'sine', 0.004, 0.2); }
+      if (hushed({ sitting: this.sitting, lecture: this.lecture, now: performance.now(), bellUntil: this.bellUntil })) return;
       // 鸟叫（#382）：靠近树上、塔上的鸟才听得见，越近越常叫、越大声；不在全寺一直放
       if (this.day > 0.3 && this.near > 0 && Math.random() < 0.14 * this.day * this.near) this.bird(this.near);
       if (this.near > 0.5 && Math.random() < 0.02 * this.near) this.noise(1.6, 'bandpass', 900, 0.6, 0.012 * this.near, 0, 0.5, 0.6); // 风吹树叶，轻轻的
