@@ -19,15 +19,22 @@ export function createWalker({ send, me }) {
   const here = () => { const p = me(); return p ? posAt(p, Date.now()) : null; };
 
   function cancel() { if (job) clearTimeout(job.timer); job = null; }
-  function sendLeg() { const leg = job.legs[job.i]; job.waiting = true; if (!send({ t: 'move', x: leg.x, z: leg.z })) fail('offline'); }
+  // 礼拜中要中断（#246、PROTOCOL 35）：只有第一段带 interruptWorship；服务器接受了礼拜就结束，后面几段不用带
+  function sendLeg() {
+    const leg = job.legs[job.i], m = { t: 'move', x: leg.x, z: leg.z };
+    if (!job.i && job.interruptWorship) m.interruptWorship = true;
+    job.waiting = true;
+    if (!send(m)) fail('offline');
+  }
   function fail(reason, m) { const j = job; cancel(); j?.fail?.(reason, m); }
 
-  // 走到 target，到了调用 then；走不到调用 fail(reason)。tag：给这次走路做记号，之后可以只取消它（drop）
-  function to(target, then, onFail, tag) {
+  // 走到 target，到了调用 then；走不到调用 fail(reason)。tag：给这次走路做记号，之后可以只取消它（drop）；
+  // interruptWorship：自己正在礼拜，这次走路要中断它（第一段带旗标，服务器照一般的移动检查，通过了才结束礼拜）
+  function to(target, then, onFail, { tag, interruptWorship = false } = {}) {
     cancel();
     const from = here(); if (!from) return onFail?.('offline');
     const legs = findPath(from, target); if (!legs) return onFail?.('blocked');
-    job = { legs, i: 0, waiting: false, timer: 0, then, fail: onFail, tag };
+    job = { legs, i: 0, waiting: false, timer: 0, then, fail: onFail, tag, interruptWorship: interruptWorship === true };
     sendLeg();
   }
   // 照一串点走（绕塔 #360）：先照寻路走到第一点，之后一点一点直线走（每一段走不走得通由调用的人先查好，服务器照样每一段都检查）。
@@ -49,8 +56,14 @@ export function createWalker({ send, me }) {
     const ap = approachPoint(key, from); if (!ap) return onFail?.('blocked');
     to(ap, then, onFail);
   }
-  // 停下：告诉服务器停在此刻的位置
-  function stop() { cancel(); const c = here(); if (c) send({ t: 'move', x: Math.round(c.x * 100) / 100, z: Math.round(c.z * 100) / 100 }); }
+  // 停下：告诉服务器停在此刻的位置。interruptWorship：Esc 中断礼拜 = 走到原地，带旗标（本地不先停，等服务器的 ev:move）
+  function stop(interruptWorship = false) {
+    cancel();
+    const c = here(); if (!c) return;
+    const m = { t: 'move', x: Math.round(c.x * 100) / 100, z: Math.round(c.z * 100) / 100 };
+    if (interruptWorship === true) m.interruptWorship = true;
+    send(m);
+  }
 
   // app.js 收到自己的 ev:move 后调用（自己的位置已经更新）
   function onMove(m) {
