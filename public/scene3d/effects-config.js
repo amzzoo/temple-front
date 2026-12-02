@@ -20,7 +20,8 @@ export const EFFECTS = [
   ['pbr','fx_pbr','distance',4,80,1,24],
   ['lamps','fx_lamps','strength',0,2,0.1,1],
   ['sunShadows','fx_sunShadows','resolution',[512,1024,2048],null,null,1024],
-  ['staticShadows','fx_staticShadows'], // 静态投影（amzzoo/temple#74）：建筑、墙、树投到地上的阴影，只在太阳方向变了才重画；开实时太阳阴影时停用
+  ['staticShadows','fx_staticShadows'],
+  ['indoorShade','fx_indoorShade'], // 室内遮光（amzzoo/temple#74）：在殿里剖开屋顶时，屋顶照样挡太阳；要开着太阳阴影（静态或实时）才看得出来 // 静态投影（amzzoo/temple#74）：建筑、墙、树投到地上的阴影，只在太阳方向变了才重画；开实时太阳阴影时停用
   ['horizon','fx_horizon'],
   ['treeCards','fx_treeCards'],
   ['geometryStream','fx_geometryStream'],
@@ -60,7 +61,7 @@ export function normalizeEffects(raw,mobile=false){
 // 不是自动画质（不量 FPS、不替访客改）。只动马上生效、吃设备的几项；要重建的（smooth、bevel、monkSmooth）、地势、地面图案不动。
 // "均衡"就是这台设备的默认值（手机照样关草、落叶、法线）。各档的内容是起点，维护者看过再调。
 export const PRESETS=['saver','balanced','fine'];
-const PRESET_SWITCHED=['bricks','grass','gravel','leaves','contact','normals','photo','allMaps','pbr','sunShadows','staticShadows','lampShadows','clouds','lotus','birds','weathering','lampGlow','branches'];
+const PRESET_SWITCHED=['bricks','grass','gravel','leaves','contact','normals','photo','allMaps','pbr','sunShadows','staticShadows','indoorShade','lampShadows','clouds','lotus','birds','weathering','lampGlow','branches'];
 export const PRESET_KEYS=[...PRESET_SWITCHED,'anisotropy','dpr','monkLod','monkAtlas'];
 export function presetPatch(name,mobile=false){
   if(!PRESETS.includes(name))return null;

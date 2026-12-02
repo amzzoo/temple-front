@@ -380,7 +380,7 @@ export function createScene3D(cv, opts) {
         if(renderTest)shadowPositions.push(...people.testPositions());
       }
     }
-    effects.update(camera.position,shadowPositions,focus,wallView);
+    if(effects.update(camera.position,shadowPositions,focus,wallView))sunShadows.invalidate(); // 关着室内遮光、走进殿里：屋顶不再投影，静态投影要重画
   }
   let last = 0, lastRAF=0,firstFrame=true;
   function frame(tms) {

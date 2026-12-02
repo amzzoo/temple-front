@@ -13,6 +13,9 @@ import { beveledBox } from './bevel.js';
 import { worldUV } from './materials.js';
 import { inPolygon } from './effects-config.js';
 import { varyGeometry } from './variation.js';
+// 在殿里剖开的屋顶换上这个材质：不写颜色、不写深度，镜头看不到；阴影 pass 照样画它，殿里照样有屋顶的影子（室内遮光，#74）。
+// 不用图层：three 的阴影 pass 拿主镜头的图层来筛，放到别的图层就不投影了。
+export const SHADOW_ONLY = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 import { BODHI_CROWNS, createBodhiCards } from './foliage.js';
 import { lampTops, lampFlames } from './lamps.js';
 
@@ -475,7 +478,16 @@ export function createCushions(scene,world){
 export function buildTemple(scene,options=null,surfaces=null,progressive=false) {
   style=options;
   fitModels(WORLD);
-  let variation=options?.variation.on?options.variation.strength:0,viewer;
+  let variation=options?.variation.on?options.variation.strength:0,viewer,indoor=options?.indoorShade?.on??true;
+  // 在殿里剖开屋顶：镜头看不到屋顶；室内遮光（amzzoo/temple#74）开着的时候，屋顶照样挡太阳（换上 SHADOW_ONLY），殿里是暗的
+  const cutaway=(mesh,poly)=>{
+    const inside=Boolean(viewer)&&inPolygon(viewer.x,viewer.z,poly);
+    const shadowOnly=inside&&indoor,was=mesh.visible;
+    mesh.visible=!inside||indoor;
+    if(shadowOnly&&mesh.material!==SHADOW_ONLY){mesh.userData.material=mesh.material;mesh.material=SHADOW_ONLY;}
+    else if(!shadowOnly&&mesh.material===SHADOW_ONLY)mesh.material=mesh.userData.material;
+    return was!==mesh.visible;
+  };
   const mat=surfaces?.material('stone')||flatMaterial();
   const objects={},meshes=[],roofs=[],proxies=new Map(),proxyMaterial=progressive?flatMaterial():null;
   const glow=new THREE.MeshBasicMaterial({color:STONE.flame});
@@ -546,7 +558,7 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
       if(strength!==variation)varyGeometry(mesh.geometry,variation);
       if(roof){
         const poly=WORLD.regions[roof].poly;
-        if(viewer)mesh.visible=!inPolygon(viewer.x,viewer.z,poly);
+        cutaway(mesh,poly);
         roofs.push({mesh,poly});
       }
       add(mesh);
@@ -567,13 +579,17 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
   return {
     objects,glow,setFoliage,prepare,commit,cushions,
     // 现在画面上挡视线的建筑（墙、柱、屋顶；照当下显示：在殿里剖开的屋顶不算）：点远处的蒲团时判断有没有被挡住（amzzoo/temple#344）
-    occluders:()=>[...meshes.filter(m=>m.visible&&!m.userData.lampFlames),...proxies.values()],
+    occluders:()=>[...meshes.filter(m=>m.visible&&m.material!==SHADOW_ONLY&&!m.userData.lampFlames),...proxies.values()],
     jobs:progressive?jobs.filter(job=>job.id!=='entrance'):[],
     update(nextViewer){
       viewer=nextViewer;
-      for(const {mesh,poly} of roofs)mesh.visible=!inPolygon(viewer.x,viewer.z,poly);
+      let changed=false;
+      for(const {mesh,poly} of roofs)changed=cutaway(mesh,poly)||changed;
+      return changed; // 屋顶藏起来或露出来：投影跟着变
     },
     configure(next){
+      const nextIndoor=next.indoorShade?.on??true;
+      if(nextIndoor!==indoor){indoor=nextIndoor;for(const {mesh,poly} of roofs)cutaway(mesh,poly);}
       const strength=next.variation.on?next.variation.strength:0;
       if(strength===variation)return;
       variation=strength;
