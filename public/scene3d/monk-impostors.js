@@ -2,7 +2,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import {VAT,MONK_TONE_GLSL} from './monk-vat.js';
 import {MONK_ATLAS, MONK_FRAMES, patchMonkFade, sampleMonkAnimation} from './monk-lod.js';
 
-export const ATLAS_URL=new URL('../models/monk-impostor-atlas.png',import.meta.url).href; // 相对这个模块（#301）
+export const ATLAS_URL=new URL('../models/monk-impostor-atlas.webp',import.meta.url).href; // 相对这个模块（#301）
 
 export function impostorCell(clip, yaw, dx, dy, dz, manifest=MONK_FRAMES) {
   const action=manifest.vat.clips.find(row=>row.start===clip[0]);
@@ -41,7 +41,7 @@ const defaultLoad=url=>new THREE.TextureLoader().loadAsync(url);
 const atlasLoads=new WeakMap();
 export function loadMonkAtlas(loadImage=defaultLoad, variant){
   const format=variant?.atlas??MONK_ATLAS;
-  const url=variant?new URL("../models/"+variant.prefix+"-impostor-atlas.png",import.meta.url).href:ATLAS_URL;
+  const url=variant?new URL("../models/"+variant.prefix+"-impostor-atlas.webp",import.meta.url).href:ATLAS_URL;
   let cache=atlasLoads.get(loadImage);if(!cache){cache=new Map();atlasLoads.set(loadImage,cache);}
   let p=cache.get(url);
   if(!p){
