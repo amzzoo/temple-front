@@ -1,5 +1,5 @@
 import {EFFECTS,PRESETS,presetPatch,matchPreset} from './effects-config.js';
-const REBUILD=new Set(['smooth','bevel']);
+const REBUILD=new Set(['smooth','bevel','bamboo']);
 // 面板只调用本机效果模块，不拿 send/Room/cfg。
 export function mountEffectsPanel(root,effects,t){
  let timer=null,pending={},staged={};const rows=[];

@@ -24,3 +24,18 @@ test('grove()：竹林精舍才画；每块都有中心，分得开（20 米一�
   assert.ok(cells.size >= 20, `${cells.size} 格`);
   for (const { geometry } of g) assert.ok(geometry.attributes.position.count > 0 && geometry.attributes.color);
 });
+
+test('竹林密度是前台的一项设定（amzzoo/temple#511）：要重建静态几何；关掉一丛都不画，小径、桥照旧', async () => {
+  const { EFFECTS, defaults, normalizeEffects } = await import('../public/scene3d/effects-config.js');
+  const { geometryOptions } = await import('../public/scene3d/geometry-data.js');
+  const { I18N } = await import('../public/i18n.js');
+  assert.ok(EFFECTS.some(([id, label, param]) => id === 'bamboo' && label === 'fx_bamboo' && param === 'density'));
+  assert.deepEqual(defaults().bamboo, { on: true, density: 1 });
+  assert.equal(normalizeEffects({ bamboo: { density: 0 } }).bamboo.density, 0.2, '下限 0.2');
+  assert.deepEqual(geometryOptions(normalizeEffects({ bamboo: { on: false } })).bamboo, { on: false, density: 1 }, '进几何的 key：改了就重建');
+  for (const lang of Object.keys(I18N)) assert.ok(I18N[lang].fx_bamboo, lang);
+  assert.equal(grovePlan(0).length, 0);
+  const w = buildBamboo(), full = grove(w).length, none = grove(w, { density: 0 }).length;
+  assert.equal(full - none, grovePlan().length, '关掉只少了外围的竹丛');
+  assert.ok(grove(w, { density: 0.5 }).length < full);
+});

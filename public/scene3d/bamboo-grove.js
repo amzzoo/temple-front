@@ -19,8 +19,9 @@ const C = {
 export function seeded(seed) { let s = seed >>> 0 || 1; return () => ((s = (s * 16807) % 2147483647) / 2147483647); }
 
 // 竹丛的位置：照原型——两侧 |x| 24–49 每 4.0 × 3.8 米一丛（带乱数偏移），南北各一排（山门那一段留空）。
-// density：0–1，照原型的 cfg.bambooDensity 隔几丛取一丛
+// density：0–1，照原型的 cfg.bambooDensity 隔几丛取一丛；0（前台关掉）一丛都不画
 export function grovePlan(density = 1) {
+  if (!(density > 0)) return [];
   const rand = seeded(GROVE_SEED), all = [];
   for (const side of [-1, 1]) for (let z = -49; z <= 49; z += 3.8) for (let x = 24; x <= 49; x += 4.0) {
     all.push({ x: side * (x + (rand() - 0.5) * 2), z: z + (rand() - 0.5) * 2, s: 0.72 + rand() * 0.49 });
