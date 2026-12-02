@@ -13,15 +13,21 @@ const layout=[
   ['bell',111,24,2000,6,true],
   ['lamp',135,24,2500,6,true],
   ['rise',159,24,3000,6,true],
+  // V34 礼拜（amzzoo/temple#246）：一拜 6 秒 48 帧，首尾相同；三拜由服务器的 dur 决定，按"第几拜"循环这一段
+  ['worshipV34',183,48,6000,16,true],
 ];
 let nextCell=0;
 const clips=layout.map(([name,start,frames,ms,atlasFrames,oneShot=false],i)=>{
+  if(name==='worshipV34')nextCell=Math.ceil(nextCell/columns)*columns; // 从新的一行起，这几行的脚底锚点不同
   const legacy=i<4,offset=legacy?nextCell/angles:nextCell;
   nextCell+=atlasFrames*angles;
   return {name,start,frames,ms,atlasFrames,oneShot,legacy,offset};
 });
 const rows=Math.ceil(nextCell/columns);
-export const MONK_ATLAS=Object.freeze({width:columns*cell,height:rows*cell,cell,columns,rows,azimuths,elevations});
+// 脚底锚点（格子里从上数第几像素，照完整的 96 像素格）：一般 84；V34 俯身在 40° 俯角会投影到脚底下方，
+// 从 lowOrigin.row 那一行起锚点是 80（烘焙和远景着色器共用这两个数，amzzoo/temple#246）
+const lowOrigin=Object.freeze({row:clips.find(c=>c.name==='worshipV34').offset/columns,originY:80});
+export const MONK_ATLAS=Object.freeze({width:columns*cell,height:rows*cell,cell,columns,rows,azimuths,elevations,originY:84,lowOrigin});
 export const MONK_FRAMES={vat:{clips},atlas:MONK_ATLAS};
 
 export function createMonkLOD({nearLimit=60, enterPx=29, exitPx=23, fadeMs=280, incumbentBias=1.12}={}) {
