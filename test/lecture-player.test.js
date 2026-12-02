@@ -13,10 +13,10 @@ class Media extends EventTarget{
  removeAttribute(k){if(k==='src')this.src='';}
 }
 const wait=()=>new Promise(r=>setTimeout(r,0));
-async function setup({near=0.5,watch=false}={}){
+async function setup({near=0.5,watch=false,listenButton=null}={}){
  const nodes=new Map(),root={hidden:true,querySelector(s){if(!nodes.has(s))nodes.set(s,new Element());return nodes.get(s);}},media=new Media();
  let clock=Date.UTC(2026,10,26,12,0,8),online=true,fetchFails=false,gain=near,mute=false,positionless=watch;const frames=[];
- const player=createLecturePlayer({root,media,t:k=>k,now:()=>clock,config:()=>({'lecture.mode':1}),connected:()=>online,entered:()=>true,muted:()=>mute,volume:()=>gain,positionless:()=>positionless,manualVolume:0.6,onFrame:f=>frames.push(f),fetchProgram:async()=>{if(fetchFails)throw new Error('offline');return {ok:true,json:async()=>({version:1,firstDay:'2026-11-26',episodes:[{id:'a',title:'测试',kind:'audio',src:'/lecture-media/a.wav',duration:30,cues:[{start:0,end:20,text:'字幕'}]}]})};}});
+ const player=createLecturePlayer({root,media,listenButton,t:k=>k,now:()=>clock,config:()=>({'lecture.mode':1}),connected:()=>online,entered:()=>true,muted:()=>mute,volume:()=>gain,positionless:()=>positionless,manualVolume:0.6,onFrame:f=>frames.push(f),fetchProgram:async()=>{if(fetchFails)throw new Error('offline');return {ok:true,json:async()=>({version:1,firstDay:'2026-11-26',episodes:[{id:'a',title:'测试',kind:'audio',src:'/lecture-media/a.wav',duration:30,cues:[{start:0,end:20,text:'字幕'}]}]})};}});
  await wait();
  const status=()=>nodes.get('[data-lecture="status"]').textContent, button=root.querySelector('button');
  const step=async(ms=250)=>{clock+=ms;player.update();await wait();};
@@ -124,4 +124,27 @@ test('音量：讲堂里 1、门外渐弱到 0、隔墙 0；露天说法场范�
  assert.equal(g((a.x0+a.x1)/2,(a.z0+a.z1)/2),1,'说法场中间');
  assert.equal(g((a.x0+a.x1)/2,a.z1+20),0,'说法场外 20 米');
  assert.equal(g(0,-70),0,'大殿佛座前：听不到讲经');
+});
+
+// 顶部的耳机图标（amzzoo/temple#76 维护者 2026-12-02 12:43、13:15）
+class Icon extends Element{hidden=true;focused=0;cls=new Set();pulses=0;classList={add:(c)=>{this.cls.add(c);if(c==='pulse')this.pulses++;},remove:(c)=>this.cls.delete(c),toggle:(c,on)=>on?this.cls.add(c):this.cls.delete(c)};focus(){this.focused++;}}
+test('耳机图标：走近才出现、只闪一回；面板默认收起，展开不是开始听，收起不是停止听；走开收起、再走近不自动展开',async()=>{
+ const icon=new Icon(),h=await setup({near:0,listenButton:icon});try{
+  await h.step();
+  assert.equal(icon.hidden,true,'入寺、离讲堂远：没有图标');assert.equal(h.root.hidden,true);
+  h.gain(0.5);for(let i=0;i<4;i++)await h.step();
+  assert.equal(icon.hidden,false,'走近：图标出现');assert.equal(icon.pulses,1,'闪那一回只在出现时开始，不每帧重来');
+  assert.equal(h.root.hidden,true,'面板默认收起');assert.equal(icon.getAttribute('aria-expanded'),'false');
+  icon.dispatchEvent(new Event('click'));await h.step();
+  assert.equal(h.root.hidden,false,'点图标展开');assert.equal(icon.getAttribute('aria-expanded'),'true');
+  assert.equal(h.media.plays,0,'展开不是开始听');assert.equal(h.media.src,'','展开不拉取媒体');
+  click(h);await h.step();await h.step();
+  assert.equal(h.media.paused,false,'按「开始听」才听');assert.ok(icon.cls.has('on'),'收听中：图标换颜色');
+  h.nodes.get('[data-lecture="close"]').dispatchEvent(new Event('click'));await h.step();
+  assert.equal(h.root.hidden,true,'× 收起');assert.equal(icon.focused,1,'焦点回到图标');assert.equal(h.media.paused,false,'收起不是停止听');
+  h.gain(0);for(let i=0;i<12;i++)await h.step(250);
+  assert.equal(icon.hidden,true,'走开：图标收起');assert.equal(h.media.paused,true);
+  h.gain(0.5);for(let i=0;i<4;i++)await h.step();
+  assert.equal(icon.hidden,false);assert.equal(icon.pulses,2,'再走近：再闪一回');assert.equal(h.root.hidden,true,'再走近不自动展开');
+ }finally{h.player.dispose();}
 });
