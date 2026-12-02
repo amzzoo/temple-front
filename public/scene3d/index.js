@@ -20,6 +20,7 @@ import { sunDir, mix } from './sky.js';
 import { DISTANT_MIST, MIST_OFF, environmentAt, mistAt } from './environment.js';
 import { createRain } from './weather.js';
 import { createClouds } from './clouds.js';
+import { createLampGlow } from './lamp-glow.js';
 import { createLectureStage } from './lecture.js';
 import { createGarden } from './garden.js';
 import { createCarry } from './carry.js';
@@ -106,6 +107,7 @@ export function createScene3D(cv, opts) {
   const effects = createEffects(scene, WORLD, mobile,
     ground, renderer.capabilities.getMaxAnisotropy(),COL.outside,onLoad,texture=>renderer.initTexture(texture),{persist:!renderTest}); // 每个障碍画在它的占地上
   const clouds = createClouds(scene);
+  const lampGlow = createLampGlow(scene, WORLD); // 远处灯火柔光（#74）：夜里每盏油灯一团光晕，一次 draw
   // 时辰：照访客当地的钟点换天色、光线、灯笼、星星
   const rain = createRain(scene, lowPower);
   let lastSkyH = -1, lastWeather = null, lastMist = null, palette, monkLight;
@@ -354,6 +356,7 @@ export function createScene3D(cv, opts) {
     clouds.update(effects.clouds,palette,camera.position,lastWeather);
     camera.updateMatrixWorld();
     wallView.screenH=H*renderer.getPixelRatio();
+    lampGlow.update(palette?.glow??0,effects.lampGlow,wallView.screenH/(2*Math.tan(camera.fov*Math.PI/360)),tms);
     wallView.sunShadows=sunShadows.active();
     wallView.frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     people.update(Date.now(),tms,{p:S.people.get(S.me),group:me,body:meBody},{
