@@ -37,6 +37,7 @@ export const EFFECTS = [
   ['monkLod','fx_monkLod','nearLimit',0,200,1,60],
   ['monkAtlas','fx_monkAtlas','scale',[1,0.5],null,null,1], // 远景人物、远处人群的图集（amzzoo/temple#481）：1 完整（96 像素一格）、0.5 一半（48 像素一格，两张约少下载 2.2 MB）；手机默认一半；关掉就是完整的
   ['lotus','fx_lotus','density',0.2,2,0.1,1], // 莲池的莲叶、莲花（amzzoo/temple#382）：画在地图上的池子里（竹林精舍），只是画面
+  ['groundMix','fx_groundMix','strength',0,1,0.05,0.6], // 地面多材质（amzzoo/temple#74）：黄土、林地落叶、碎石、苔藓成片分布，乘在原来的颜色上
   ['weathering','fx_weathering','strength',0,1,0.05,0.5], // 墙脚风化、青苔（amzzoo/temple#74）：砖石立面靠近地面的一段变暗、带苔斑；只改 uniform，马上生效
   ['lampGlow','fx_lampGlow','strength',0,1.5,0.05,0.8], // 远处灯火柔光（amzzoo/temple#74）：夜里每盏石柱油灯一团光晕，一次 draw；近处有真的灯光，淡掉
   ['branches','fx_branches'], // 分叉树干（amzzoo/temple#74）：菩提树干上段分出伸进树冠的主枝、小枝，一次 draw
@@ -61,7 +62,7 @@ export function normalizeEffects(raw,mobile=false){
 // 不是自动画质（不量 FPS、不替访客改）。只动马上生效、吃设备的几项；要重建的（smooth、bevel、monkSmooth）、地势、地面图案不动。
 // "均衡"就是这台设备的默认值（手机照样关草、落叶、法线）。各档的内容是起点，维护者看过再调。
 export const PRESETS=['saver','balanced','fine'];
-const PRESET_SWITCHED=['bricks','grass','gravel','leaves','contact','normals','photo','allMaps','pbr','sunShadows','staticShadows','indoorShade','lampShadows','clouds','lotus','birds','weathering','lampGlow','branches'];
+const PRESET_SWITCHED=['bricks','grass','gravel','leaves','contact','normals','photo','allMaps','pbr','sunShadows','staticShadows','indoorShade','groundMix','lampShadows','clouds','lotus','birds','weathering','lampGlow','branches'];
 export const PRESET_KEYS=[...PRESET_SWITCHED,'anisotropy','dpr','monkLod','monkAtlas'];
 export function presetPatch(name,mobile=false){
   if(!PRESETS.includes(name))return null;
