@@ -139,7 +139,7 @@ export function createEffects(scene,world,mobile,ground,maxAnisotropy=1,outsideC
   },
   reset(){api.configure(normalizeEffects(null,mobile));},
   // 回传：在殿里剖开的屋顶有没有改变投不投影（静态投影要重画）
-  update(eye,positions,viewer=eye,view=null){const shadowsChanged=temple.update(viewer);walls.update(eye,options.bricks,options.variation.on?options.variation.strength:0,view);for(const m of Object.values(scatter))m.update(eye);contact.update(options.contact,positions);return shadowsChanged;},
+  update(eye,positions,viewer=eye,view=null){const shadowsChanged=temple.update(viewer,eye);walls.update(eye,options.bricks,options.variation.on?options.variation.strength:0,view);for(const m of Object.values(scatter))m.update(eye);contact.update(options.contact,positions);return shadowsChanged;},
   debug:()=>({options:structuredClone(options),geometry:stream.status(),uploads:uploads.length,walls:walls.debug(),scatter:Object.fromEntries(Object.entries(scatter).map(([k,m])=>[k,m.debug()])),contact:contact.debug()}),
   dispose(){if(ground.geometry!==flatGround)ground.geometry.dispose();ground.geometry=flatGround;stream.dispose();temple.dispose();branches.dispose();walls.dispose();paving.dispose();Object.values(scatter).forEach(m=>m.dispose());contact.dispose();horizon.dispose();atlases?.dispose();surfaces.dispose();cancelUploads();},
  };report();return api;
