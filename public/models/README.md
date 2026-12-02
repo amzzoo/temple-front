@@ -18,7 +18,7 @@ Q 版僧人，Tripo 1000 Mesh：1,189 个顶点、1,818 个三角形、单网格
 和[价格说明](https://www.tripo3d.ai/product-doc/getting-started/pricing-credits)写明付费期间生成的内容可以公开展示、修改、发布、分发、商用，
 取消订阅后保留。前提是原始输入素材没有第三方权利问题。原始 GLB 和生成 / 付费凭据由维护者有条件时归档。
 
-远景使用 `monk-impostor-atlas.png`（3072×2784，32×29 个 96 像素格，8 方位、2 俯角）。SHA-256 为 `7a85b5c3aebd3771df54a50f886f1170cbc7e6072c487ab363d84da13eff7f36`。运行时在需要远景图集时才从同源加载，并在当前页面复用。LOD 默认 60 个其他访客加自己，29/23 像素迟滞，280 ms 渐变。
+远景使用 `monk-impostor-atlas.webp`（3072×2784，32×29 个 96 像素格，8 方位、2 俯角），SHA-256 `c0cb9d64617b6b5d4a9ad9433f028c14a8089e68776d74de5db94411ab7cb1c1`。它是原来的 `monk-impostor-atlas.png`（SHA-256 `7a85b5c3aebd3771df54a50f886f1170cbc7e6072c487ab363d84da13eff7f36`）转成的**无损** WebP（`exact`：透明像素的颜色也留着），像素逐一相同，2.5 MB → 2.1 MB；V4.1 的 `monk2-impostor-atlas.webp` 同样从 PNG（`ac6294aa…`）转来，2.2 MB → 1.4 MB（amzzoo/temple#354）。运行时在需要远景图集时才从同源加载，并在当前页面复用。LOD 默认 60 个其他访客加自己，29/23 像素迟滞，280 ms 渐变。
 
 03 静坐按 [交接生成器](https://github.com/amzzoo/temple/blob/4bffca60d6cf2c469b821b0666fa5c9a60e76c82/experiments/temple-prototype/monk-handoff-v6.7.28/tools/publish_sit.py) 烘焙，修正脊柱、颈部和头部。VAT 的前 74 帧与原版逐字节一致，图集的前 28 列逐像素一致。
 
