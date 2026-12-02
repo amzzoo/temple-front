@@ -12,9 +12,11 @@ const byName=new Map(MONK2.vat.clips.map(c=>[c.name,c]));
 // Source phase comes from the existing authoritative action selector. Keep one-shot endpoint exact.
 export function variantClip(clip,legacyClips){
   const name=legacyClips.find(c=>c.start===clip[0])?.name;
-  const c=byName.get(name==='idleV6'?'idle':name)??byName.get('idle');
+  // V34 礼拜（amzzoo/temple#246）：原来的人物一段是一拜、已经按第几拜循环，V4.1 的一拜照同一个进度播（不再自己重复）
+  const v34=name==='worshipV34';
+  const c=byName.get(name==='idleV6'?'idle':v34?'worship':name)??byName.get('idle');
   let phase=Math.max(0,Math.min(1,clip[2]/clip[1]));
-  // 礼拜是三拜（服务器 ACTIONS.worship 6 秒、原来的人物也拜三次）；V4.1 的 worship 片段只有一拜，在同一段时间里播三遍（#354）
-  const reps=REPEAT[c.name]??1;if(reps>1&&phase<1)phase=(phase*reps)%1;
+  // 旧的礼拜片段是三拜；V4.1 的 worship 片段只有一拜，在同一段时间里播三遍（#354）
+  const reps=v34?1:REPEAT[c.name]??1;if(reps>1&&phase<1)phase=(phase*reps)%1;
   return [c.start,c.frames,phase*(c.oneShot?c.frames-1:c.frames)];
 }

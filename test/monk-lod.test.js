@@ -11,8 +11,10 @@ const {patchFragment,patchVertex}=await import('../public/scene3d/monk-vat.js');
 
 test('采用修正静坐的远景图集，走路仍循环，礼拜取最后一帧；朝向和俯角选择不同的图集行',()=>{
   const atlas=readFileSync(new URL(ATLAS_URL));
-  // 无损 WebP，从原来的 PNG（7a85b5c3…）转来、像素逐一相同（amzzoo/temple#354）
-  assert.equal(createHash('sha256').update(atlas).digest('hex'),'c0cb9d64617b6b5d4a9ad9433f028c14a8089e68776d74de5db94411ab7cb1c1');
+  // 无损 WebP：#246 的 V34 图集（PNG 6cf6370e…，前 29 行就是原来的 7a85b5c3…）转来、像素逐一相同（scripts/v34-worship-assets.py）
+  assert.equal(createHash('sha256').update(atlas).digest('hex'),'b77576b2fd269caa8f74be42c9a228271c3e516153e340188abc2e4b8f213c0e');
+  assert.deepEqual([MONK_ATLAS.width,MONK_ATLAS.height,MONK_ATLAS.rows,MONK_ATLAS.originY],[3072,3552,37,84]);
+  assert.deepEqual(MONK_ATLAS.lowOrigin,{row:29,originY:80},'V34 从第 29 行起，脚底锚点 80');
   assert.equal(atlas.toString('ascii',0,4)+atlas.toString('ascii',8,16),'RIFFWEBPVP8L','无损 WebP');
   const dims=atlas.readUInt32LE(21);assert.deepEqual([(dims&0x3fff)+1,((dims>>>14)&0x3fff)+1],[MONK_ATLAS.width,MONK_ATLAS.height]);
   const walk=impostorCell([16,24,23.5],0,-1,1,1);
@@ -73,4 +75,25 @@ test('实际 three.js 模板有替换点，近景和图集用相同噪声及互�
   assert.match(near,/float softLight = \.90 \+ \.10/);
   assert.match(far.vertex,/vMapUv = .*aCell/);
   assert.ok(!far.vertex.includes('#include <project_vertex>'));
+});
+
+test('V34 礼拜的远景（amzzoo/temple#246）：每一拜从同一格开始，格子在第 29 行以后；那几行的脚底锚点和烘焙一样是 80',async()=>{
+  const {vatClip,CLIPS}=await import('../public/scene3d/monk-vat.js');
+  const c=MONK_FRAMES.vat.clips.find(clip=>clip.name==='worshipV34'),{columns,lowOrigin}=MONK_ATLAS;
+  assert.deepEqual([c.start,c.frames,c.ms,c.atlasFrames,c.offset,c.oneShot],[183,48,6000,16,928,true]);
+  assert.equal(c.offset,lowOrigin.row*columns,'从新的一行起');
+  const anim={type:'worship',t0:0,dur:18000};
+  const cells=[0,1,2].map(bow=>[0,1500,3000,5999].map(t=>impostorCell(vatClip({anim},bow*6000+t,false),0,0,0,1)));
+  assert.deepEqual(cells[1],cells[0]);assert.deepEqual(cells[2],cells[0]);
+  assert.deepEqual({...cells[0][0]},{a:183,b:184,mix:0,col:0,row:29});
+  assert.deepEqual(cells[0][2],{a:207,b:208,mix:0,col:8,row:29});
+  assert.equal(cells[0][3].row*columns+cells[0][3].col,c.offset+c.atlasFrames-1,'一拜的最后一格');
+  for(const deg of [10,40])for(let k=0;k<8;k++){
+    const yaw=k*Math.PI/4,el=deg*Math.PI/180;
+    const {row}=impostorCell([183,48,20],0,Math.sin(yaw)*Math.cos(el),Math.sin(el),Math.cos(yaw)*Math.cos(el));
+    assert.ok(row>=lowOrigin.row&&row<MONK_ATLAS.rows,`${deg}° ${k}: ${row}`);
+  }
+  assert.ok(impostorCell(CLIPS.worship.slice(0,2).concat(0),0,0,0,1).row<lowOrigin.row,'旧礼拜还在原来的行');
+  const v=patchImpostor(THREE.ShaderLib.basic.vertexShader,THREE.ShaderLib.basic.fragmentShader).vertex;
+  assert.ok(v.includes(`position.y + (aCell.y >= 29. ? ${80/96-.5} : 0.375)`),'V34 的行锚点 80，其余 84');
 });

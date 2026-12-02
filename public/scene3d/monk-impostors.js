@@ -27,7 +27,10 @@ export function impostorCell(clip, yaw, dx, dy, dz, manifest=MONK_FRAMES) {
 }
 
 export function patchImpostor(vertex, fragment, atlasFormat=MONK_ATLAS, scale=VAT.scale) {
-  const {cell,width,height}=atlasFormat,sizeCell=atlasFormat.sizeCell??cell;
+  const {cell,width,height,originY=84,lowOrigin}=atlasFormat,sizeCell=atlasFormat.sizeCell??cell;
+  // 脚底锚点（monk-lod.js MONK_ATLAS）：照完整格子的像素换成方片的比例，一半解析度也一样；V34 那几行锚点低一点
+  const lift=y=>String(y/sizeCell-.5);
+  const groundY=lowOrigin?`(aCell.y >= ${lowOrigin.row}. ? ${lift(lowOrigin.originY)} : ${lift(originY)})`:lift(originY);
   vertex=vertex.replace('void main() {', `
 attribute vec2 aCell;
 attribute vec3 aFade;
@@ -41,7 +44,7 @@ void main() {
   vMapUv = (aCell * ${cell}. + .5 + corner * ${cell-1}.) / vec2(${width}.,${height}.);
 `).replace('#include <project_vertex>',`
   vec4 mvPosition = modelViewMatrix * instanceMatrix[3];
-  mvPosition.xy += vec2(position.x, position.y + .375) * ${scale * sizeCell / 75};
+  mvPosition.xy += vec2(position.x, position.y + ${groundY}) * ${scale * sizeCell / 75};
   gl_Position = projectionMatrix * mvPosition;
 `);
   fragment=patchMonkFade(fragment,false)

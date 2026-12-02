@@ -1,5 +1,5 @@
 // 静山寺 · 人物低模（#168：维护者决定默认用 Tripo 1000 Mesh，1,818 个三角形；GPU 顶点动画 VAT + Instancing）
-// - 资源在 public/models/（README 有格式和授权）。保留 V6 的行走、礼拜和静坐，追加 V33 的待机、供奉和起身。
+// - 资源在 public/models/（README 有格式和授权）。保留 V6 的行走、礼拜和静坐，追加 V33 的待机、供奉和起身，V34 的一拜（礼拜改用它）。
 // - 只是画法：画谁、在哪里、做什么动作，照旧由 people.js 决定（只画服务器确认过的人；看不到大家时不画别人，诚实原则 2）。
 //   people.js 的每个人还留着原来的模型当"替身"（看不见，但选人、名牌、姿势都照旧用它），这里每帧照替身的位置、朝向、姿势画出来。
 // - 近景保留正式站的雾及投影，人物表面用 V6 的柔光，与远景的烘焙图集相配。
@@ -33,7 +33,10 @@ export function vatClip(p, pnow, moving, phase = 0) {
   const a = p.anim;
   if (vatOwnsPose(a) && a.dur > 0) {
     const k = (pnow - a.t0) / a.dur;
-    if (k >= 0 && k < 1) { const [s, n] = CLIPS[a.type]; return [s, n, k * n]; }
+    if (k >= 0 && k < 1) {
+      if (a.type === 'worship') { const [s, n] = CLIPS.worshipV34; return [s, n, worshipBow(a, pnow).phase * n]; }
+      const [s, n] = CLIPS[a.type]; return [s, n, k * n];
+    }
   }
   const k=(pnow-p.riseAt)/CLIPS.rise[2];
   if(!p.sitting&&!moving&&k>=0&&k<1)return [CLIPS.rise[0],CLIPS.rise[1],k*CLIPS.rise[1]];
@@ -41,6 +44,13 @@ export function vatClip(p, pnow, moving, phase = 0) {
   if(n===1)return [s,n,0];
   const f = (((pnow / ms + phase) % 1) + 1) % 1;
   return [s, n, f * n];
+}
+// 礼拜（amzzoo/temple#246）：V34 的一段是一拜（6 秒）。从服务器的 t0 起算第几拜（0 起）、这一拜到哪里（0..1）；
+// 拜几次由规则表的 dur 决定（dur 一到 vatClip 就回到待机 / 行走）。提前结束不用另外处理：服务器确认动作结束、
+// anim 拿掉（或 dur 改短）就是同一条"动作结束"的路，近景、远景、V4.1 都跟着回去。
+export function worshipBow(anim, pnow) {
+  const ms = CLIPS.worshipV34[2], e = Math.max(0, pnow - anim.t0), bow = Math.floor(e / ms);
+  return { bow, phase: (e - bow * ms) / ms };
 }
 // 这个动作由 VAT 自己播（不用替身的整个人前倾）
 export const vatOwnsPose = (anim) => bodyActions.has(anim?.type);

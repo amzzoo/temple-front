@@ -19,7 +19,8 @@ const name=u=>String(u).split('/').pop();
 // 假的载入函数：记下要了哪个网址，回一张照档名大小的贴图（-half 是一半）
 function fakeLoader(){
   const got=[];
-  const fn=async u=>{got.push(name(u));const half=name(u).includes('-half');return new THREE.Texture({width:half?1536:3072,height:half?1392:2784});};
+  // 原来的人物 3072×3552（V34 加了 8 行，amzzoo/temple#246），V4.1 3072×2784
+  const fn=async u=>{got.push(name(u));const half=name(u).includes('-half'),h=name(u).startsWith('monk2')?2784:3552;return new THREE.Texture({width:half?1536:3072,height:half?h/2:h});};
   return {fn,got};
 }
 // 无损 / 有损 WebP 的画布大小（VP8L 或 VP8X 头）
@@ -35,8 +36,8 @@ test('半解析度的图集：两张都在、大小是一半、排法一样，�
     const full=fs.readFileSync(new URL(atlasUrl(variant,1))),half=fs.readFileSync(new URL(atlasUrl(variant,.5)));
     const f=variant?.atlas??MONK_ATLAS,h=atlasFormat(f,.5);
     assert.deepEqual(webpSize(full),[f.width,f.height]);
-    assert.deepEqual(webpSize(half),[1536,1392]);
-    assert.deepEqual([h.width,h.height,h.cell,h.sizeCell,h.columns,h.rows],[1536,1392,48,96,f.columns,f.rows]);
+    assert.deepEqual(webpSize(half),[1536,f.height/2]);
+    assert.deepEqual([h.width,h.height,h.cell,h.sizeCell,h.columns,h.rows],[1536,f.height/2,48,96,f.columns,f.rows]);
     assert.ok(half.length<full.length/2,`${name(atlasUrl(variant,.5))}：${half.length} 字节`);
   }
   assert.equal(atlasUrl(undefined,1),ATLAS_URL);
@@ -47,29 +48,31 @@ test('半解析度的图集：两张都在、大小是一半、排法一样，�
 test('载入：一半要的是 -half.webp、检查的是 1536×1392；两种解析度各自快取',async()=>{
   const {fn,got}=fakeLoader();
   const half=await loadMonkAtlas(fn,undefined,.5);
-  assert.deepEqual(half.image,{width:1536,height:1392});
+  assert.deepEqual(half.image,{width:1536,height:1776});
   assert.deepEqual(got,['monk-impostor-atlas-half.webp']);
-  await loadMonkAtlas(fn,MONK2,.5);
+  assert.deepEqual((await loadMonkAtlas(fn,MONK2,.5)).image,{width:1536,height:1392});
   assert.equal(got.at(-1),'monk2-impostor-atlas-half.webp');
   assert.notEqual(await loadMonkAtlas(fn),half,'完整的另外下载');
   assert.equal(await loadMonkAtlas(fn,undefined,.5),half,'同一张不再下载');
   assert.deepEqual(got,['monk-impostor-atlas-half.webp','monk2-impostor-atlas-half.webp','monk-impostor-atlas.webp']);
   // 网址对、大小不对（例如拿到完整的那张）就不用，不会画错格
-  await assert.rejects(loadMonkAtlas(async()=>new THREE.Texture({width:3072,height:2784}),undefined,.5),/dimensions/);
+  await assert.rejects(loadMonkAtlas(async()=>new THREE.Texture({width:3072,height:3552}),undefined,.5),/dimensions/);
+  await assert.rejects(loadMonkAtlas(async()=>new THREE.Texture({width:1536,height:1392}),undefined,.5),/dimensions/,'V34 以前的旧一半图集（少 8 行）不用');
 });
 
 test('着色器：一半的格子大小、除数是 1536 / 1392；画在画面上的大小和完整的一样',()=>{
   const {vertexShader:v,fragmentShader:fr}=THREE.ShaderLib.basic;
-  const quad=s=>s.match(/position\.y \+ \.375\) \* ([\d.]+);/)[1];
+  const quad=s=>s.match(/position\.y \+ (?:\(aCell\.y >= 29\. \? [\d.]+ : )?0?\.375\)?\) \* ([\d.]+);/)[1];
   for(const [f,scale] of [[MONK_ATLAS,1.3],[MONK2.atlas,MONK2.vat.scale]]){
     const full=patchImpostor(v,fr,f,scale).vertex,half=patchImpostor(v,fr,atlasFormat(f,.5),scale).vertex;
     assert.equal(quad(half),quad(full));
-    assert.ok(half.includes('(aCell * 48. + .5 + corner * 47.) / vec2(1536.,1392.)'),'一半：格子 48、除数 1536 / 1392');
-    assert.ok(full.includes('(aCell * 96. + .5 + corner * 95.) / vec2(3072.,2784.)'));
+    assert.ok(half.includes(`(aCell * 48. + .5 + corner * 47.) / vec2(1536.,${f.height/2}.)`),'一半：格子 48、除数 1536 / 一半的高');
+    assert.ok(full.includes(`(aCell * 96. + .5 + corner * 95.) / vec2(3072.,${f.height}.)`));
+    assert.equal(half.match(/position\.y \+ .*\) \*/)[0],full.match(/position\.y \+ .*\) \*/)[0],'脚底锚点照比例，一半一样');
   }
   const cf=patchCrowdAtlas(v,fr).vertex,ch=patchCrowdAtlas(v,fr,atlasFormat(MONK_ATLAS,.5)).vertex;
   assert.equal(quad(ch),quad(cf),'远处人群：大小一样');
-  assert.ok(ch.includes('* 48. + .5 + crowdCorner * 47.) / vec2(1536., 1392.)'),'远处人群：一半的格子');
+  assert.ok(ch.includes('* 48. + .5 + crowdCorner * 47.) / vec2(1536., 1776.)'),'远处人群：一半的格子');
   assert.ok(ch.includes('mod(index, 32.)'),'一行还是 32 格');
 });
 
