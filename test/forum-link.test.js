@@ -1,4 +1,4 @@
-// 论坛入口（amzzoo/temple#313）：寺外独立论坛的普通链接。新分页打开、不带来源、不预载；七种语言都有字和说明
+// 论坛入口（amzzoo/temple#313）：寺外独立论坛的普通链接。新分页打开、不带来源、不预载；每种语言都有字和说明
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -26,7 +26,7 @@ test('论坛入口：不预载、不嵌入（点了才连过去）', () => {
   assert.doesNotMatch(html, /<(iframe|link|script|img)\b[^>]*discourse/i);
 });
 
-test('论坛入口：七种语言都有字和说明，说明以看得到的字开头（读屏名字包含可见文字）', () => {
+test('论坛入口：每种语言都有字和说明，说明以看得到的字开头（读屏名字包含可见文字）', () => {
   for (const [lang, d] of Object.entries(I18N)) {
     assert.ok(d.forum && d.forum_tip, lang);
     assert.ok(d.forum_tip.startsWith(d.forum), `${lang}: ${d.forum_tip}`);
