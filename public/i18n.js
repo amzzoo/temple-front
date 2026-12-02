@@ -786,6 +786,21 @@ const lotusWords={
   "hi": "तालाब में कमल के पत्ते और फूल"
 };
 for(const [lang,w] of Object.entries(lotusWords))I18N[lang].fx_lotus=w;
+// 竹林精舍外围的密竹林（amzzoo/temple#511）
+const bambooWords={
+  zh:'竹林精舍外围的竹林',
+  'zh-Hant':'竹林精舍外圍的竹林',
+  en:'Bamboo forest around the Bamboo Grove',
+  ja:'竹林精舎のまわりの竹林',
+  ko:'죽림정사 둘레의 대숲',
+  vi:'Rừng tre quanh Trúc Lâm Tinh Xá',
+  th:'ป่าไผ่รอบเวฬุวัน',
+  "my": "ဝေဠုဝန်ကျောင်း ပတ်လည်ရှိ ဝါးတော",
+  "km": "ព្រៃឫស្សីជុំវិញវេឡុវ័ន",
+  "si": "වේළුවනාරාමය වටා ඇති උණ වනය",
+  "hi": "वेणुवन के चारों ओर बाँस का वन"
+};
+for(const [lang,w] of Object.entries(bambooWords))I18N[lang].fx_bamboo=w;
 
 // 墙脚风化、青苔（amzzoo/temple#74）：开关和强度（strength 共用已有的词条）
 const weatheringWords={

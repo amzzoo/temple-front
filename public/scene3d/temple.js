@@ -372,7 +372,7 @@ export function buildGeometryJob(world,job,options) {
   }
   if(job.id==='entrance'){
     append(extras(world),'stone');
-    for(const g of grove(world))append(g.geometry,'stone',g.c); // 照 V6 原型的竹林精舍（#511）：竹林、小径、桥、亭顶，照 20 米一格分开
+    for(const g of grove(world,{density:style?.bamboo?(style.bamboo.on?style.bamboo.density:0):1}))append(g.geometry,'stone',g.c); // 照 V6 原型的竹林精舍（#511）：竹林、小径、桥、亭顶，照 20 米一格分开
     if(!options)append(path(),'stone');
   }
   if(options)for(const id of job.regions){

@@ -124,7 +124,7 @@ export function createEffects(scene,world,mobile,ground,maxAnisotropy=1,outsideC
   },
   configure(patch){const before=options,next=normalizeEffects(Object.fromEntries(Object.keys(options).map(k=>[k,{...options[k],...patch?.[k]}])),mobile);
    options=next;
-   if(before.geometryStream.on!==next.geometryStream.on||JSON.stringify(before.smooth)!==JSON.stringify(next.smooth)||JSON.stringify(before.bevel)!==JSON.stringify(next.bevel)){
+   if(before.geometryStream.on!==next.geometryStream.on||JSON.stringify(before.smooth)!==JSON.stringify(next.smooth)||JSON.stringify(before.bevel)!==JSON.stringify(next.bevel)||JSON.stringify(before.bamboo)!==JSON.stringify(next.bamboo)){
     const glow=temple.glow.color.clone();
     stream.dispose();temple.dispose();build(glow);
    }

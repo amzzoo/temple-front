@@ -7,7 +7,8 @@ const align=value=>Math.ceil(value/4)*4;
 
 export function geometryOptions(options){
   return {smooth:{on:options.smooth.on,detail:options.smooth.detail},
-    bevel:{on:options.bevel.on,amount:options.bevel.amount}};
+    bevel:{on:options.bevel.on,amount:options.bevel.amount},
+    bamboo:{on:options.bamboo.on,density:options.bamboo.density}};
 }
 
 export async function geometryKey(world,options){
