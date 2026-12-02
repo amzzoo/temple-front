@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Room, walkable, clearPath, findPath, approachPoint, approachPerson, nearObject } from '../shared/room.js';
-import { SEATS, GRACE_MS, ACTIONS, WORLD, WALK_SPEED, MOVE_PER_SEC, NAME_ADJ, NAME_NOUN } from '../shared/rules.js';
+import { SEATS, GRACE_MS, ACTIONS, WORLD, WALK_SPEED, MOVE_PER_SEC, NAME_ADJ, NAME_NOUN, TOLERANCE_MS, WORSHIP_BOW_MS, WORSHIP_BOWS, worshipBow } from '../shared/rules.js';
 
 function setup(start = Date.UTC(2026, 10, 24, 10, 0, 0)) {
   const clock = { t: start };
@@ -65,6 +65,8 @@ test('冷却有 1 秒容差', () => {
   const { room, clock, tok } = setup();
   const a = room.join(tok(1)).person;
   assert.equal(room.act(a.id, 'worship').events.length, 1);
+  const at = room.where(a.id);
+  assert.equal(room.move(a.id, at.x, at.z, true).events[0]?.a, 'move'); // 三拜（18 秒）比冷却长：先中断，才看得到冷却（#246）
   clock.t += ACTIONS.worship.cooldown - 1500;
   assert.equal(room.act(a.id, 'worship').reply[0].reason, 'cooldown');
   clock.t += 600; // 冷却前 0.9 秒
@@ -297,11 +299,12 @@ test('快照和 join 带上进行中的动作 act{a, t0}：后进来的人从正
   const a = room.join(tok(1)).person, b = room.join(tok(2)).person;
   const t0 = clock.t;
   room.act(a.id, 'worship');
-  clock.t += 2500; // 三拜拜到第二下
+  clock.t += 8500; // 三拜拜到第二下（每拜 6 秒，#246）
   const c = room.join(tok(3));
   const snapA = room.snapshot(c.person.id).people.find((p) => p.id === a.id);
   assert.deepEqual(snapA.act, { a: 'worship', t0 });
-  assert.equal(room.snapshot('x').now - snapA.act.t0, 2500);
+  assert.equal(room.snapshot('x').now - snapA.act.t0, 8500);
+  assert.deepEqual(worshipBow(room.snapshot('x').now - snapA.act.t0), { bow: 1, into: 2500 });
   assert.equal(room.snapshot('x').people.find((p) => p.id === b.id).act, undefined); // 没在做动作的人没有 act
   // 鞠躬带上对象
   room.act(b.id, 'bow', { to: a.id });
@@ -412,11 +415,147 @@ test('礼拜开始时停在当前位置，做完后可以再走', () => {
     events: [], reply: [{ t: 'no', a: 'move', reason: 'worship', ...stop }],
   });
   assert.deepEqual(room.pub(a).act, { a: 'worship', t0 });
+  assert.deepEqual(room.act(a.id, 'worship').reply[0], { t: 'no', a: 'worship', reason: 'worship', wait: 1 }, '冷却已过，仍不能重开当前的三拜');
 
   clock.t += 1;
   assert.equal(room.move(a.id, target.x, target.z).events[0]?.a, 'move');
-  assert.equal(room.act(a.id, 'worship').reply[0]?.reason, 'cooldown');
   assert.equal(room.pub(a).dz, target.z);
+  assert.equal(room.act(a.id, 'worship').events.at(-1)?.a, 'worship', '拜完了、冷却也过了：可以再拜');
+});
+
+// ---------- 可中断的三拜（V34，#246 维护者决定 2026-11-28） ----------
+test('礼拜是三拜：每拜 6 秒、共 18 秒；worshipBow 照 now − t0 算第几拜', () => {
+  assert.equal(WORSHIP_BOW_MS, 6000);
+  assert.equal(WORSHIP_BOWS, 3);
+  assert.equal(ACTIONS.worship.dur, 18_000);
+  assert.equal(ACTIONS.worship.cooldown, 10_000, '冷却照旧 10 秒');
+  assert.deepEqual(worshipBow(0), { bow: 0, into: 0 });
+  assert.deepEqual(worshipBow(5999), { bow: 0, into: 5999 });
+  assert.deepEqual(worshipBow(6000), { bow: 1, into: 0 });
+  assert.deepEqual(worshipBow(13_000), { bow: 2, into: 1000 });
+  assert.equal(worshipBow(18_000), null);
+  assert.equal(worshipBow(-1), null);
+  assert.equal(worshipBow(NaN), null);
+});
+
+test('三拜的第一、二、三拜都能中断：没带 interrupt 的移动照旧拒绝；带了、走得通才结束，被拒绝的照样继续拜', () => {
+  for (const [elapsed, bow] of [[1000, 0], [7000, 1], [13_000, 2]]) {
+    const { room, clock, tok } = setup();
+    const a = room.join(tok(1)).person;
+    const at = room.where(a.id), t0 = clock.t;
+    assert.equal(room.act(a.id, 'worship').events.at(-1)?.a, 'worship');
+    clock.t += elapsed;
+    assert.equal(worshipBow(clock.t - room.pub(a).act.t0).bow, bow, `第 ${bow + 1} 拜`);
+    // 走到一半的路线还在送（没有中断的意思）：照旧拒绝
+    assert.deepEqual(room.move(a.id, at.x, at.z - 1), { events: [], reply: [{ t: 'no', a: 'move', reason: 'worship', ...at }] });
+    // 想中断，但目的地走不到：拒绝，礼拜不受影响
+    assert.deepEqual(room.move(a.id, 1000, 1000, true), { events: [], reply: [{ t: 'no', a: 'move', reason: 'blocked', ...at }] });
+    assert.deepEqual(room.pub(a).act, { a: 'worship', t0 });
+    assert.equal(room.act(a.id, 'worship').reply[0]?.reason, 'worship', '还在拜');
+    // 只有 true 算：别的值（字串、1）不算中断
+    assert.equal(room.move(a.id, at.x, at.z - 1, 'yes').reply[0]?.reason, 'worship');
+    assert.equal(room.move(a.id, at.x, at.z - 1, 1).reply[0]?.reason, 'worship');
+    // 中断：照一般的移动发 ev:move（看得到起拜的人都收到，画面据此结束礼拜、取消余下的磬声）
+    const to = { x: at.x, z: Math.round((at.z - 1) * 100) / 100 };
+    assert.deepEqual(room.move(a.id, to.x, to.z, true), { events: [{ t: 'ev', a: 'move', id: a.id, ...to }], reply: [] });
+    assert.equal(room.pub(a).act, undefined);
+    assert.equal(room.snapshot(a.id).people.find((p) => p.id === a.id).act, undefined, '后进来的人也看不到已经中断的礼拜');
+    // 中断以后是一般的走路：再走不用带 interrupt
+    clock.t += 1100;
+    assert.equal(room.move(a.id, at.x, at.z).events[0]?.a, 'move');
+  }
+});
+
+test('Esc = 走到原地：经服务器确认后原地结束三拜', () => {
+  const { room, clock, tok } = setup();
+  const a = room.join(tok(1)).person;
+  const at = room.where(a.id);
+  room.act(a.id, 'worship');
+  clock.t += 4000;
+  assert.deepEqual(room.move(a.id, at.x, at.z, true), { events: [{ t: 'ev', a: 'move', id: a.id, ...at }], reply: [] });
+  assert.equal(room.pub(a).act, undefined);
+  assert.deepEqual(room.where(a.id), at, '人没有动');
+});
+
+test('中断被限流（rate）拒绝：礼拜照样继续', () => {
+  const { room, clock, tok } = setup();
+  const a = room.join(tok(1)).person;
+  const at = room.where(a.id);
+  for (let i = 0; i < MOVE_PER_SEC; i++) assert.equal(room.move(a.id, at.x, at.z).events[0]?.a, 'move');
+  const t0 = clock.t;
+  room.act(a.id, 'worship');
+  clock.t += 100;
+  const r = room.move(a.id, at.x, at.z, true);
+  assert.equal(r.reply[0]?.reason, 'rate');
+  assert.equal(r.events.length, 0);
+  assert.deepEqual(room.pub(a).act, { a: 'worship', t0 });
+  clock.t += 1000;
+  assert.equal(room.move(a.id, at.x, at.z, true).events[0]?.a, 'move', '限流过了再按就中断');
+});
+
+test('冷却照旧从起拜算 10 秒：中断后照冷却；没中断、冷却过了也不能重开（回 no:worship 和还剩几毫秒）', () => {
+  const { room, clock, tok } = setup();
+  const a = room.join(tok(1)).person;
+  const at = room.where(a.id);
+  room.act(a.id, 'worship');
+  clock.t += 12_000; // 冷却已过，还在第三拜
+  assert.deepEqual(room.act(a.id, 'worship').reply, [{ t: 'no', a: 'worship', reason: 'worship', wait: 6000 }]);
+  // 第二次：中断在冷却之内
+  const b = room.join(tok(2)).person;
+  room.act(b.id, 'worship');
+  clock.t += 2000;
+  const bt = room.where(b.id);
+  assert.equal(room.move(b.id, bt.x, bt.z, true).events[0]?.a, 'move');
+  clock.t += 6500; // 起拜后 8.5 秒
+  assert.deepEqual(room.act(b.id, 'worship').reply, [{ t: 'no', a: 'worship', reason: 'cooldown', wait: 1500 }]);
+  clock.t += 600;  // 起拜后 9.1 秒：在 1 秒容差里
+  assert.equal(room.act(b.id, 'worship').events.at(-1)?.a, 'worship');
+  assert.deepEqual(room.where(a.id), at, '没中断的人一直在原地拜');
+});
+
+test('三拜到一半断线重连：快照里自己和别人都照服务器时间恢复到同一拜，之后照样能中断', () => {
+  const { room, clock, tok } = setup();
+  const a = room.join(tok(1)).person, b = room.join(tok(2)).person;
+  const t0 = clock.t;
+  room.act(a.id, 'worship');
+  clock.t += 7500;
+  room.disconnect(a.id);
+  clock.t += 1500; // 起拜后 9 秒：第二拜
+  const back = room.join(tok(1));
+  assert.equal(back.resumed, true);
+  const snap = room.snapshot(a.id);
+  const me = snap.people.find((p) => p.id === a.id);
+  assert.deepEqual(me.act, { a: 'worship', t0 });
+  assert.deepEqual(worshipBow(snap.now - me.act.t0), { bow: 1, into: 3000 });
+  assert.deepEqual(room.snapshot(b.id).people.find((p) => p.id === a.id).act, { a: 'worship', t0 }, '别人也看到同一个进度');
+  assert.deepEqual(back.events.map((e) => e.a), ['state'], '重连只发 state（别人那里的礼拜照旧在播），不重新起拜');
+  const at = room.where(a.id);
+  assert.equal(room.move(a.id, at.x, at.z - 1).reply[0]?.reason, 'worship');
+  assert.equal(room.move(a.id, at.x, at.z, true).events[0]?.a, 'move');
+  assert.equal(room.pub(a).act, undefined);
+});
+
+test('礼拜以外的动作不变：走动照旧直接结束动作，不用带 interrupt；新的动作照旧取代进行中的三拜', () => {
+  const { room, clock, tok } = setup();
+  const a = room.join(tok(1)).person;
+  const at = room.where(a.id);
+  for (const [k, dur] of [['gassho', 2500], ['muyu', 4000], ['bow', 1900], ['bell', 2000], ['incense', 3000], ['lamp', 2500]]) assert.equal(ACTIONS[k].dur, dur, k);
+  for (const k of ['gassho', 'muyu']) {
+    assert.equal(room.act(a.id, k).events.at(-1)?.a, k);
+    clock.t += 500;
+    assert.equal(room.move(a.id, at.x, at.z).events[0]?.a, 'move', k + ' 中走动');
+    assert.equal(room.pub(a).act, undefined);
+    clock.t += 1100;
+  }
+  clock.t += 10_000;
+  const t0 = clock.t;
+  room.act(a.id, 'worship');
+  clock.t += 3000;
+  assert.equal(room.act(a.id, 'gassho').events.at(-1)?.a, 'gassho');
+  assert.equal(room.pub(a).act.a, 'gassho', '每人同一时间只有一个进行中的动作，新的取代旧的（照旧）');
+  assert.ok(room.pub(a).act.t0 > t0);
+  clock.t += 100;
+  assert.equal(room.move(a.id, at.x, at.z).events[0]?.a, 'move', '三拜已经被合掌取代：走动不用带 interrupt');
 });
 
 test('旧存档（v1，没有位置和名字）也能读；坏位置放回山门内', () => {
