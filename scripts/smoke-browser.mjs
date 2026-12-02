@@ -51,7 +51,7 @@ const send = (method, params = {}) => new Promise((r) => { const i = ++id; wait.
 const ev = async (expression) => (await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })).result?.result?.value;
 await send('Runtime.enable');
 await send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 700, deviceScaleFactor: 1, mobile: false });
-await send('Page.enable'); await send('Page.navigate', { url: base + '/?demo&debug&lang=en' });
+await send('Page.enable'); await send('Page.navigate', { url: base + '/?demo&debug&lang=en&weather=rain' }); // 带雨：画面真的拿到天气（sceneOpts 的选项被注释吃掉过，temple-front#79）
 
 const result = await ev(`(async () => {
   const s = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -70,6 +70,7 @@ const result = await ev(`(async () => {
   for (let i = 0; i < 100 && after <= before && before !== Infinity; i++) { await s(250); after = done(); }
   if (before !== Infinity && after <= before) return { ok: false, why: '细节几何 25 秒都没有进度（' + notice.textContent + '）：渐进载入卡住了' };
   const stats = js.scene.debug && js.scene.debug.stats ? js.scene.debug.stats() : null;
+  if (stats && stats.rain !== true) return { ok: false, why: '开了 ?weather=rain，画面上没有雨（天气没交给画面？）' };
   // 画质档（效果面板最上面）：选「省电」草要关、选单要认得出是省电；再选回「均衡」（本机默认），不能有例外
   const preset = document.getElementById('effectPreset'), grass = document.getElementById('effect-grass');
   if (!preset || !grass) return { ok: false, why: '效果面板没有画质档或草的开关' };

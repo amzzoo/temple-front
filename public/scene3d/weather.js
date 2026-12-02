@@ -16,6 +16,7 @@ export function createRain(scene, lowPower = false) {
   const mesh = new THREE.LineSegments(geometry, material);
   mesh.visible = false; mesh.frustumCulled = false; scene.add(mesh);
   return {
+    get visible() { return mesh.visible; },
     mesh, count,
     update(time, focus, opacity) {
       mesh.visible = opacity > 0;
