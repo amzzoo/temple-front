@@ -35,6 +35,7 @@ export const EFFECTS = [
   ['monkLod','fx_monkLod','nearLimit',0,200,1,60],
   ['monkAtlas','fx_monkAtlas','scale',[1,0.5],null,null,1], // 远景人物、远处人群的图集（amzzoo/temple#481）：1 完整（96 像素一格）、0.5 一半（48 像素一格，两张约少下载 2.2 MB）；手机默认一半；关掉就是完整的
   ['lotus','fx_lotus','density',0.2,2,0.1,1], // 莲池的莲叶、莲花（amzzoo/temple#382）：画在地图上的池子里（竹林精舍），只是画面
+  ['weathering','fx_weathering','strength',0,1,0.05,0.5], // 墙脚风化、青苔（amzzoo/temple#74）：砖石立面靠近地面的一段变暗、带苔斑；只改 uniform，马上生效
   ['birds','fx_birds','count',0,16,1,8], // 鸟（amzzoo/temple#382）：停在菩提树、佛塔顶上，偶尔飞过；靠近才听得见鸟叫。只是画面，不算人数
 ];
 export const defaults = (mobile=false) => Object.fromEntries(EFFECTS.map(([id,,param,,,,value]) => {
@@ -56,7 +57,7 @@ export function normalizeEffects(raw,mobile=false){
 // 不是自动画质（不量 FPS、不替访客改）。只动马上生效、吃设备的几项；要重建的（smooth、bevel、monkSmooth）、地势、地面图案不动。
 // "均衡"就是这台设备的默认值（手机照样关草、落叶、法线）。各档的内容是起点，维护者看过再调。
 export const PRESETS=['saver','balanced','fine'];
-const PRESET_SWITCHED=['bricks','grass','gravel','leaves','contact','normals','photo','allMaps','pbr','sunShadows','lampShadows','clouds','lotus','birds'];
+const PRESET_SWITCHED=['bricks','grass','gravel','leaves','contact','normals','photo','allMaps','pbr','sunShadows','lampShadows','clouds','lotus','birds','weathering'];
 export const PRESET_KEYS=[...PRESET_SWITCHED,'anisotropy','dpr','monkLod','monkAtlas'];
 export function presetPatch(name,mobile=false){
   if(!PRESETS.includes(name))return null;

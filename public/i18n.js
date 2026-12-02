@@ -787,6 +787,22 @@ const lotusWords={
 };
 for(const [lang,w] of Object.entries(lotusWords))I18N[lang].fx_lotus=w;
 
+// 墙脚风化、青苔（amzzoo/temple#74）：开关和强度（strength 共用已有的词条）
+const weatheringWords={
+  "zh": "墙脚风化、青苔",
+  "zh-Hant": "牆腳風化、青苔",
+  "en": "Weathering and moss at wall bases",
+  "ja": "壁の根元の風化とコケ",
+  "ko": "벽 밑동의 풍화와 이끼",
+  "vi": "Phong hóa và rêu ở chân tường",
+  "th": "ความผุกร่อนและตะไคร่ที่โคนกำแพง",
+  "my": "နံရံခြေရင်းရှိ ဟောင်းနွမ်းမှုနှင့် ရေညှိ",
+  "km": "ការពុកផុយ និងស្លែនៅជើងជញ្ជាំង",
+  "si": "බිත්ති පාමුල දිරාපත්වීම සහ පාසි",
+  "hi": "दीवारों के निचले हिस्से पर घिसाव और काई"
+};
+for(const [lang,w] of Object.entries(weatheringWords))I18N[lang].fx_weathering=w;
+
 const renderTestKeys=["banner", "title", "count", "entrance", "plaza", "exit", "loading", "model_off", "assets_failed", "unavailable", "population", "wait_population", "scene", "actors"];
 const renderTestWords={
   "zh": ["模拟渲染测试 · 人群仅在此浏览器生成", "人物渲染测试", "模拟他人", "山门视角", "广场视角", "退出测试", "场景资源仍在准备，性能读数会变化", "动画人物模型已关闭", "人物资源载入失败", "模拟渲染测试无法启动", "模拟 {count} · 视锥内 {visible} · 剔除 {culled} · VAT {vatOther} · 图集 {atlas} · 自己 {self} · 远处人群 {crowdDrawn} / {crowd}（{crowdMode}） · 人群上传 {crowdKB} KB/帧", "模拟 {count} · 自己 {self} · 远处人群 {crowd}", "全场景 {fps} FPS · 帧时间 {ms} / P95 {p95} ms · {frames} 帧 · DPR {dpr} · 绘制 {calls} · 三角形 {triangles} · 几何 {geometries} · 纹理 {textures} · GPU 利用率未知", "人物颜色绘制（含自己）{calls} 次 · 三角形 {triangles} · 使用几何 {geometries} / 纹理 {textures}"],
