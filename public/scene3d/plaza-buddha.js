@@ -73,8 +73,8 @@ export async function loadPlazaBuddha({fetchBytes=async url=>{
   const bitmaps=results.filter(r=>r.status==='fulfilled').map(r=>r.value);
   const failed=results.find(r=>r.status==='rejected');
   if(failed){bitmaps.forEach(b=>b.close?.());throw failed.reason;}
-  const maps=[];let geometry,material,environment;
-  const dispose=()=>{geometry?.dispose();material?.dispose();environment?.dispose();maps.forEach(t=>t.dispose());bitmaps.forEach(b=>b.close?.());};
+  const maps=[];let geometry,material,environment,reflectionTarget,disposed=false;
+  const dispose=()=>{if(disposed)return;disposed=true;geometry?.dispose();material?.dispose();reflectionTarget?.dispose();environment?.dispose();maps.forEach(t=>t.dispose());bitmaps.forEach(b=>b.close?.());};
   try{
     for(let i=0;i<bitmaps.length;i++){
       const t=new THREE.Texture(bitmaps[i]);t.flipY=false;t.wrapS=t.wrapT=THREE.RepeatWrapping;
@@ -89,6 +89,16 @@ export async function loadPlazaBuddha({fetchBytes=async url=>{
     environment=createBuddhaEnvironment();
     material=new THREE.MeshStandardMaterial({envMap:environment,envMapIntensity:buddhaReflectionIntensity(),map:maps[1],normalMap:maps[0],roughnessMap:maps[2],metalnessMap:maps[2],roughness:1,metalness:1,side:THREE.DoubleSide});
     const mesh=new THREE.Mesh(geometry,material);mesh.name='plaza-buddha-mesh';mesh.scale.setScalar(BUDDHA_HEIGHT);mesh.castShadow=true;mesh.receiveShadow=true;
-    return {mesh,dispose,setLight:day=>{material.envMapIntensity=buddhaReflectionIntensity(day);}};
+    return {mesh,dispose,setLight:day=>{material.envMapIntensity=buddhaReflectionIntensity(day);},
+      // Own the filtered render target explicitly. The renderer's implicit PMREM
+      // cache retains scratch geometries/textures across map changes.
+      prepareReflection(renderer,makeGenerator=r=>new THREE.PMREMGenerator(r)){
+        if(disposed||reflectionTarget)return;
+        const generator=makeGenerator(renderer);
+        try{
+          reflectionTarget=generator.fromEquirectangular(environment);
+          material.envMap=reflectionTarget.texture;material.needsUpdate=true;
+        }finally{generator.dispose();}
+      }};
   }catch(e){dispose();throw e;}
 }

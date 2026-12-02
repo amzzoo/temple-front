@@ -102,7 +102,7 @@ export function createScene3D(cv, opts) {
   // 最先画、不写深度：地势起伏（#73）的地面低于 0 的地方不会被它盖住（外围的地形都在它上面）
   outside.material.depthWrite = false; outside.renderOrder = -1;
   const ground = flat(WORLD.walk, 0, COL.court);ground.receiveShadow=true;scene.add(ground); // 可走的庭院
-  const lectureStage = createLectureStage(scene, WORLD, {onBuddhaReady:()=>sunShadows.invalidate()});
+  const lectureStage = createLectureStage(scene, WORLD, {renderer,onBuddhaReady:()=>sunShadows.invalidate()});
   let earAt = 0;
   let loadKey=''; // 静态投影：载入完一件（几何、树叶、贴图）才重画，载入进度的其他回报不算
   const effects = createEffects(scene, WORLD, mobile,

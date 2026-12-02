@@ -68,10 +68,10 @@ test('#76 P2 分堂：在听的那一处才有海报；别处有节目只画人�
 });
 
 test('late Buddha load is disposed after map switch',async()=>{
-  const scene=new THREE.Scene();let finish,disposed=0;
-  const stage=createLectureStage(scene,buildWorld(),{loadBuddha:()=>new Promise(r=>finish=r)});
-  await flush();stage.dispose();finish({mesh:new THREE.Group(),dispose:()=>disposed++});
-  await flush();assert.equal(disposed,1);assert.equal(scene.getObjectByName('plaza-buddha'),undefined);
+  const scene=new THREE.Scene();let finish,disposed=0,prepared=0;
+  const stage=createLectureStage(scene,buildWorld(),{renderer:{},loadBuddha:()=>new Promise(r=>finish=r)});
+  await flush();stage.dispose();finish({mesh:new THREE.Group(),dispose:()=>disposed++,prepareReflection:()=>prepared++});
+  await flush();assert.equal(disposed,1);assert.equal(prepared,0);assert.equal(scene.getObjectByName('plaza-buddha'),undefined);
 });
 test('original Buddha GLB geometry, PBR maps and resource disposal',async()=>{
   const bytes=await readFile(new URL('../public/models/plaza-buddha.glb',import.meta.url));
@@ -93,5 +93,11 @@ test('original Buddha GLB geometry, PBR maps and resource disposal',async()=>{
   const dusk=mat.envMapIntensity;a.setLight(0);assert.ok(mat.envMapIntensity<dusk);
   assert.equal(mat.emissive.getHex(),0,'not self luminous');
   let envDisposed=0;env.addEventListener('dispose',()=>envDisposed++);
-  a.dispose();assert.equal(closed,3);assert.equal(envDisposed,1);
+  let created=0,generated=0,generatorDisposed=0,targetDisposed=0;
+  const filtered=new THREE.Texture();filtered.mapping=THREE.CubeUVReflectionMapping;
+  const makeGenerator=()=>{created++;return {fromEquirectangular(source){assert.equal(source,env);generated++;return {texture:filtered,dispose(){targetDisposed++;}};},dispose(){generatorDisposed++;}};};
+  a.prepareReflection({},makeGenerator);a.prepareReflection({},makeGenerator);
+  assert.equal(mat.envMap,filtered);assert.equal(created,1);assert.equal(generated,1);assert.equal(generatorDisposed,1);
+  a.dispose();a.dispose();a.prepareReflection({},makeGenerator);
+  assert.equal(closed,3);assert.equal(envDisposed,1);assert.equal(targetDisposed,1);assert.equal(created,1);
 });

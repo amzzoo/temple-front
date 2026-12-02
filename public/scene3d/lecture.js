@@ -6,7 +6,7 @@ import { lectureGain, lecturePlaces } from '../shared/lectures.js';
 import { monkGeometry } from './people.js';
 import { loadPlazaBuddha } from './plaza-buddha.js';
 
-export function createLectureStage(scene,world,{loadBuddha=loadPlazaBuddha,onBuddhaReady=()=>{}}={}) {
+export function createLectureStage(scene,world,{loadBuddha=loadPlazaBuddha,onBuddhaReady=()=>{},renderer=null}={}) {
   const places=lecturePlaces(world), group=new THREE.Group();group.visible=false;scene.add(group);
   // #102: the outdoor statue is independent of the lecture programme and visitor actors.
   const dais=places.find(p=>p.id==='dais');
@@ -17,6 +17,7 @@ export function createLectureStage(scene,world,{loadBuddha=loadPlazaBuddha,onBud
     Promise.resolve().then(()=>disposed?null:loadBuddha()).then(asset=>{
       if(!asset)return;
       if(disposed){asset.dispose();return;}
+      if(renderer){try{asset.prepareReflection?.(renderer);}catch(e){asset.dispose();throw e;}}
       statue=asset;asset.setLight?.(buddhaDay);statueRoot.add(asset.mesh);buddhaState='ready';onBuddhaReady();
     }).catch(e=>{if(!disposed){buddhaState='failed';console.warn('[plaza-buddha]',e);}});
   }
