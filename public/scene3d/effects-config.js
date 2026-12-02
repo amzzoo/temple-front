@@ -51,6 +51,30 @@ export function normalizeEffects(raw,mobile=false){
     }
   }return out;
 }
+// 画质档（ARCHITECTURE 第 9 节、第 12 节第 5 阶段的"前台画质选单"）：访客自己按一下换一整组，之后每一项照样能自己调。
+// 不是自动画质（不量 FPS、不替访客改）。只动马上生效、吃设备的几项；要重建的（smooth、bevel、monkSmooth）、地势、地面图案不动。
+// "均衡"就是这台设备的默认值（手机照样关草、落叶、法线）。各档的内容是起点，维护者看过再调。
+export const PRESETS=['saver','balanced','fine'];
+const PRESET_SWITCHED=['bricks','grass','gravel','leaves','contact','normals','photo','allMaps','pbr','sunShadows','lampShadows','clouds','lotus','birds'];
+export const PRESET_KEYS=[...PRESET_SWITCHED,'anisotropy','dpr','monkLod'];
+export function presetPatch(name,mobile=false){
+  if(!PRESETS.includes(name))return null;
+  const base=defaults(mobile),out=Object.fromEntries(PRESET_KEYS.map(id=>[id,{...base[id]}]));
+  if(name==='saver'){
+    for(const id of PRESET_SWITCHED)out[id].on=false;
+    out.anisotropy.samples=1;out.dpr.pixelRatio=0.75;out.monkLod.nearLimit=20;
+  }else if(name==='fine'){
+    for(const id of PRESET_SWITCHED)out[id].on=true;
+    out.anisotropy.samples=8;out.dpr.pixelRatio=0;out.sunShadows.resolution=2048;out.pbr.distance=40;out.monkLod.nearLimit=120;
+  }
+  return out;
+}
+// 现在的设定正好是哪一档；自己调过其中任何一项就是 'custom'。
+export function matchPreset(options,mobile=false){
+  for(const name of PRESETS){const p=presetPatch(name,mobile);
+    if(PRESET_KEYS.every(id=>Object.entries(p[id]).every(([k,v])=>options?.[id]?.[k]===v)))return name;}
+  return 'custom';
+}
 export function seeded(seed=73){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
 export const bounds = poly => ({x0:Math.min(...poly.map(p=>p[0])),x1:Math.max(...poly.map(p=>p[0])),z0:Math.min(...poly.map(p=>p[1])),z1:Math.max(...poly.map(p=>p[1]))});
 export function inPolygon(x,z,poly){let yes=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [a,b]=poly[i],[c,d]=poly[j];if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)yes=!yes;}return yes;}

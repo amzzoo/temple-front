@@ -620,6 +620,20 @@ for(const [lang,dict] of Object.entries(I18N)){
   renderTestKeys.forEach((key,i)=>{dict["test_"+key]=words[i];});
 }
 
+// 画质档（effects-config.js 的 PRESETS）：访客自己选，一次换一整组；调过任何一项就显示"自定"
+const presetWords={
+  zh:['画质','自定','省电','均衡','精细'],
+  'zh-Hant':['畫質','自訂','省電','均衡','精細'],
+  en:['Quality','Custom','Battery saver','Balanced','Detailed'],
+  ja:['画質','カスタム','省電力','バランス','高精細'],
+  ko:['화질','사용자 지정','절전','균형','정밀'],
+  vi:['Chất lượng','Tùy chỉnh','Tiết kiệm pin','Cân bằng','Chi tiết'],
+  th:['คุณภาพภาพ','กำหนดเอง','ประหยัดพลังงาน','สมดุล','ละเอียด'],
+};
+for(const [lang,words] of Object.entries(presetWords)){
+  [I18N[lang].fx_preset,I18N[lang].fx_preset_custom,I18N[lang].fx_preset_saver,I18N[lang].fx_preset_balanced,I18N[lang].fx_preset_fine]=words;
+}
+
 export const LANGS = Object.keys(I18N);
 export const CJK = new Set(['zh', 'zh-Hant', 'ja', 'ko']);
 

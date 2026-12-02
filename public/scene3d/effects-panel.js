@@ -1,4 +1,4 @@
-import {EFFECTS} from './effects-config.js';
+import {EFFECTS,PRESETS,presetPatch,matchPreset} from './effects-config.js';
 const REBUILD=new Set(['smooth','bevel']);
 // 面板只调用本机效果模块，不拿 send/Room/cfg。
 export function mountEffectsPanel(root,effects,t){
@@ -13,6 +13,13 @@ export function mountEffectsPanel(root,effects,t){
  const readout=(param,value)=>t('fx_'+param)+' '+value+(param==='samples'||param==='range'?'×':'');
  const heading=document.createElement('h2'),note=document.createElement('p'),reset=document.createElement('button'),apply=document.createElement('button');note.className='envNote';reset.type=apply.type='button';
  root.append(heading,note);
+ // 画质档：一次换一整组（effects-config.js 的 presetPatch），之后下面每一项照样能调；调过就显示"自定"。
+ const presetRow=document.createElement('div'),presetLabel=document.createElement('label'),preset=document.createElement('select');
+ presetRow.className='effectRow';preset.id='effectPreset';presetLabel.htmlFor=preset.id;
+ for(const name of ['custom',...PRESETS]){const item=document.createElement('option');item.value=name;preset.append(item);}
+ preset.options[0].disabled=true;
+ presetRow.append(presetLabel,preset);root.append(presetRow);
+ preset.addEventListener('change',()=>{const patch=presetPatch(preset.value,effects.mobile);if(!patch)return;clearTimeout(timer);pending={...pending,...patch};flush();});
  for(const [id,label,param,min,max,step]of EFFECTS){
   const row=document.createElement('div');row.className='effectRow';
   const title=document.createElement('label'),toggle=document.createElement('input'),name=document.createElement('span');toggle.type='checkbox';toggle.id='effect-'+id;title.htmlFor=toggle.id;title.append(toggle,name);
@@ -44,6 +51,9 @@ export function mountEffectsPanel(root,effects,t){
  reset.addEventListener('click',()=>{clearTimeout(timer);pending={};staged={};effects.reset();update();});
  function update(){const options=effects.options;heading.textContent=t('fx_title');note.textContent=t('fx_note');reset.textContent=t('fx_reset');
   apply.textContent=t('fx_applyRebuild');apply.disabled=!Object.keys(staged).length;
+  presetLabel.textContent=t('fx_preset');
+  for(const option of preset.options)option.textContent=t('fx_preset_'+option.value);
+  preset.value=matchPreset(Object.fromEntries(Object.keys(options).map(id=>[id,{...options[id],...pending[id]}])),effects.mobile);
   for(const {id,label,param,toggle,name,range,value,select} of rows){
    const current={...options[id],...pending[id],...staged[id]};
    toggle.checked=!toggle.disabled&&current.on;
