@@ -803,6 +803,22 @@ const weatheringWords={
 };
 for(const [lang,w] of Object.entries(weatheringWords))I18N[lang].fx_weathering=w;
 
+// 远处灯火柔光（amzzoo/temple#74）：开关和强度（strength 共用已有的词条）
+const lampGlowWords={
+  "zh": "远处灯火柔光",
+  "zh-Hant": "遠處燈火柔光",
+  "en": "Soft glow of distant lamps",
+  "ja": "遠くの灯火のやわらかな光",
+  "ko": "먼 등불의 은은한 빛",
+  "vi": "Ánh sáng dịu của đèn ở xa",
+  "th": "แสงนวลของตะเกียงที่อยู่ไกล",
+  "my": "အဝေးရှိ မီးအိမ်များ၏ နူးညံ့သော အလင်း",
+  "km": "ពន្លឺទន់ៗនៃចង្កៀងនៅឆ្ងាយ",
+  "si": "දුර ඇති පහන්වල මෘදු එළිය",
+  "hi": "दूर के दीपों की कोमल रोशनी"
+};
+for(const [lang,w] of Object.entries(lampGlowWords))I18N[lang].fx_lampGlow=w;
+
 const renderTestKeys=["banner", "title", "count", "entrance", "plaza", "exit", "loading", "model_off", "assets_failed", "unavailable", "population", "wait_population", "scene", "actors"];
 const renderTestWords={
   "zh": ["模拟渲染测试 · 人群仅在此浏览器生成", "人物渲染测试", "模拟他人", "山门视角", "广场视角", "退出测试", "场景资源仍在准备，性能读数会变化", "动画人物模型已关闭", "人物资源载入失败", "模拟渲染测试无法启动", "模拟 {count} · 视锥内 {visible} · 剔除 {culled} · VAT {vatOther} · 图集 {atlas} · 自己 {self} · 远处人群 {crowdDrawn} / {crowd}（{crowdMode}） · 人群上传 {crowdKB} KB/帧", "模拟 {count} · 自己 {self} · 远处人群 {crowd}", "全场景 {fps} FPS · 帧时间 {ms} / P95 {p95} ms · {frames} 帧 · DPR {dpr} · 绘制 {calls} · 三角形 {triangles} · 几何 {geometries} · 纹理 {textures} · GPU 利用率未知", "人物颜色绘制（含自己）{calls} 次 · 三角形 {triangles} · 使用几何 {geometries} / 纹理 {textures}"],
