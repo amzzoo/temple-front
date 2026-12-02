@@ -70,6 +70,14 @@ const result = await ev(`(async () => {
   for (let i = 0; i < 100 && after <= before && before !== Infinity; i++) { await s(250); after = done(); }
   if (before !== Infinity && after <= before) return { ok: false, why: '细节几何 25 秒都没有进度（' + notice.textContent + '）：渐进载入卡住了' };
   const stats = js.scene.debug && js.scene.debug.stats ? js.scene.debug.stats() : null;
+  // 画质档（效果面板最上面）：选「省电」草要关、选单要认得出是省电；再选回「均衡」（本机默认），不能有例外
+  const preset = document.getElementById('effectPreset'), grass = document.getElementById('effect-grass');
+  if (!preset || !grass) return { ok: false, why: '效果面板没有画质档或草的开关' };
+  const pick = async (v) => { preset.value = v; preset.dispatchEvent(new Event('change')); await s(600); };
+  await pick('saver');
+  if (preset.value !== 'saver' || grass.checked) return { ok: false, why: '选了省电，选单是 ' + preset.value + '、草' + (grass.checked ? '还开着' : '关了') };
+  await pick('balanced');
+  if (preset.value !== 'balanced') return { ok: false, why: '选回均衡，选单是 ' + preset.value };
   // 同一条连线上重建一次画面（#414 换地图的做法：拆掉旧的、在同一个 renderer 上建新的）：还在入寺状态、照样画得出来
   let rebuilt = null;
   if (js.rebuild) {

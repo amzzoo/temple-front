@@ -98,7 +98,7 @@ export function createEffects(scene,world,mobile,ground,maxAnisotropy=1,outsideC
   if(!options.treeCards.on&&atlases){atlases.dispose();atlases=null;}
  }
  const api={
-  get temple(){return temple;},get options(){return structuredClone(options);}, limits,
+  get temple(){return temple;},get options(){return structuredClone(options);}, limits, mobile,
   get lampOptions(){return options.lamps;},get lampShadows(){return options.lampShadows.on;},
   get sunShadows(){return options.sunShadows.on;},get shadowResolution(){return options.sunShadows.resolution;},get clouds(){return options.clouds.on;},
   get pixelRatio(){return options.dpr.on?options.dpr.pixelRatio:null;},

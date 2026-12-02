@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import './_browser-paths.js';
 import * as THREE from '../public/vendor/three.module.min.js';
 import {WORLD} from '../shared/rules.js';
-import {defaults,normalizeEffects,inPolygon} from '../public/scene3d/effects-config.js';
+import {defaults,normalizeEffects,inPolygon,PRESETS,PRESET_KEYS,presetPatch,matchPreset} from '../public/scene3d/effects-config.js';
 import {beveledBox} from '../public/scene3d/bevel.js';
 import {wallChunks,selectChunks,createWalls} from '../public/scene3d/walls.js';
 import {scatterPoints} from '../public/scene3d/scatter.js';
@@ -268,4 +268,25 @@ test('地面防重复（#74）：替换点在 three 的原始着色器里都还�
   assert.equal(u.jsTile.value,0);assert.equal(u.jsTileFarOn.value,1,'只开远处淡化');
   assert.notEqual(s.material('stone').customProgramCacheKey(),'js-ground-tiling-1','只改地面');
   s.dispose();
+});
+
+test('画质档：一次换一整组、都在范围内，均衡就是本机默认，调过一项就是自定，不动要重建的几项',()=>{
+  for(const mobile of [false,true]){
+    assert.equal(matchPreset(defaults(mobile),mobile),'balanced');
+    for(const name of PRESETS){
+      const patch=presetPatch(name,mobile);
+      assert.deepEqual(Object.keys(patch),PRESET_KEYS);
+      for(const id of ['smooth','bevel','monkSmooth','relief','paving'])assert.ok(!(id in patch),id);
+      const applied=normalizeEffects({...defaults(mobile),...patch},mobile);
+      for(const id of PRESET_KEYS)assert.deepEqual(applied[id],patch[id],name+' '+id);
+      assert.equal(matchPreset(applied,mobile),name);
+    }
+  }
+  const saver=presetPatch('saver');
+  assert.equal(saver.grass.on,false);assert.equal(saver.sunShadows.on,false);assert.equal(saver.dpr.pixelRatio,0.75);
+  const fine=presetPatch('fine',true);
+  assert.equal(fine.grass.on,true);assert.equal(fine.sunShadows.on,true);assert.equal(fine.sunShadows.resolution,2048);
+  const tweaked=defaults();tweaked.grass.density=1.2;
+  assert.equal(matchPreset(tweaked),'custom');
+  assert.equal(presetPatch('auto'),null);
 });
