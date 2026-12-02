@@ -1,4 +1,6 @@
 // 讲堂投影与录播讲经人物：独立展示物，不加入 Room.people，也不参与人物点选。
+// 分堂（amzzoo/temple#76 P2）：每一处（四间讲堂、露天说法场）只有在自己的节目正在播时才画讲经人物；访客在听的那一处才挂海报、放视频。
+// 每间讲堂门口一块门牌（画面上的牌子）：写堂名、讲者、语言；没有节目也没有外部链接的写"筹备中"，不误标已开讲。
 import * as THREE from '../vendor/three.module.min.js';
 import { lectureGain, lecturePlaces } from '../shared/lectures.js';
 import { monkGeometry } from './people.js';
@@ -15,7 +17,7 @@ export function createLectureStage(scene,world) {
   const frameMaterial=new THREE.MeshLambertMaterial({color:0x30271e});
   const figureMaterial=new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true});
   const stages=places.map(p=>{
-    const root=new THREE.Group();root.position.set(p.x,p.y||0,p.z);root.rotation.y=p.yaw||0;group.add(root);
+    const root=new THREE.Group();root.visible=false;root.position.set(p.x,p.y||0,p.z);root.rotation.y=p.yaw||0;group.add(root);
     const frame=new THREE.Mesh(geometry,frameMaterial);frame.position.set(0,3.9,-0.03);frame.scale.set(7.4,4.3,1);root.add(frame);
     const cloth=new THREE.Mesh(geometry,clothMaterial);cloth.position.set(0,3.9,0);cloth.scale.set(7,3.94,1);root.add(cloth);
     const image=new THREE.Mesh(geometry,posterMaterial);image.position.set(0,3.9,0.02);image.scale.set(7,3.94,1);root.add(image);
@@ -23,8 +25,30 @@ export function createLectureStage(scene,world) {
     const platform=new THREE.Mesh(platformGeometry,frameMaterial);platform.position.set(0,0.225,0.05);root.add(platform);
     const figure=new THREE.Mesh(figureGeometry,figureMaterial);figure.position.set(0,p.builtInPlatform?0:0.45,0.12);figure.scale.setScalar(1.55);root.add(figure);
     const plaque=new THREE.Mesh(geometry,posterMaterial);plaque.position.set(0,2.7,0.18);plaque.scale.set(3.2,1.6,1);root.add(plaque);
-    return {frame,cloth,image,figure,plaque,rollers,platform,builtInPlatform:p.builtInPlatform,screen:p.screen!==false}; // 露天说法场（screen: false，amzzoo/temple#76）：不立幕布，视频节目也画讲经人物
+    return {id:p.id,main:!!p.main,root,frame,cloth,image,figure,plaque,rollers,platform,builtInPlatform:p.builtInPlatform,screen:p.screen!==false}; // 露天说法场（screen: false，amzzoo/temple#76）：不立幕布，视频节目也画讲经人物
   });
+  // 门牌：门外侧、门洞旁边，两根柱子撑一块木牌，面向院子
+  const signGroup=new THREE.Group();scene.add(signGroup);
+  const signGeometry=new THREE.PlaneGeometry(2.4,1.2), postGeometry=new THREE.CylinderGeometry(0.06,0.07,2.5,6), boardGeometry=new THREE.BoxGeometry(2.56,1.34,0.08);
+  const signs=places.filter(p=>p.door).map(p=>{
+    const d=p.door,tx=-d.nz,tz=d.nx,off=(d.w||4)/2+1.6, root=new THREE.Group();
+    root.position.set(d.x+d.nx*1.0+tx*off,0,d.z+d.nz*1.0+tz*off);root.rotation.y=Math.atan2(d.nx,d.nz);signGroup.add(root);
+    const c=document.createElement('canvas');c.width=512;c.height=256;const texture=new THREE.CanvasTexture(c);texture.colorSpace=THREE.SRGBColorSpace;
+    const material=new THREE.MeshBasicMaterial({map:texture});
+    const face=new THREE.Mesh(signGeometry,material);face.position.set(0,1.9,0.05);root.add(face);
+    const board=new THREE.Mesh(boardGeometry,frameMaterial);board.position.set(0,1.9,0);root.add(board);
+    for(const x of [-1.15,1.15]){const post=new THREE.Mesh(postGeometry,frameMaterial);post.position.set(x,1.25,-0.06);root.add(post);}
+    return {id:p.id,n:+(/\d+$/.exec(p.id)?.[0]||0),canvas:c,texture,material,key:''};
+  });
+  const drawSign=(g,sign,words)=>{
+    const lines=sign?[sign.name||`${words.hall||''} ${g.n||''}`.trim(),...(sign.ready?[sign.speaker,sign.lang]:[words.preparing])].filter(Boolean):[`${words.hall||''} ${g.n||''}`.trim()];
+    const key=lines.join('|');if(key===g.key)return;g.key=key;
+    const x=g.canvas.getContext('2d');x.fillStyle='#3a2a1c';x.fillRect(0,0,512,256);x.strokeStyle='#b8955a';x.lineWidth=6;x.strokeRect(10,10,492,236);
+    x.fillStyle='#ead39a';x.textAlign='center';x.textBaseline='middle';
+    const ys=lines.length===1?[128]:lines.length===2?[96,170]:[78,146,200];
+    lines.forEach((t,i)=>{x.font=i===0?'bold 58px serif':(sign&&!sign.ready?'40px serif':'34px serif');x.fillText(t,256,ys[i],470);});
+    g.texture.needsUpdate=true;
+  };
   let texture=null,video=null,lastText='',lastFrame={active:false};
   const setText=(label,episode)=>{
     const value=[label,episode?.speaker,episode?.title].filter(Boolean).join('\n');if(value===lastText)return;lastText=value;
@@ -33,17 +57,27 @@ export function createLectureStage(scene,world) {
   };
   return {
     places,
-    setFrame(f){lastFrame=f;group.visible=!!f.active;if(!f.active)return;setText(f.label,f.episode);
+    setFrame(f){lastFrame=f;
+      const halls=new Map((f.halls||[]).map(h=>[h.id,h]));
+      for(const g of signs)drawSign(g,halls.get(g.id),f.words||{});
+      // 哪一处有节目在播就画哪一处的讲经人物；访客在听的那一处（没有位置的照主堂）才有海报、视频
+      const here=(s)=>f.place?s.id===f.place:s.main;
+      let any=false;for(const s of stages){s.root.visible=!!halls.get(s.id)?.playing;any||=s.root.visible;}
+      group.visible=any;if(!any)return;
+      if(f.active)setText(f.label,f.episode);
       const showVideo=f.episode?.kind==='video';
       if(showVideo&&f.media!==video){texture?.dispose();video=f.media;texture=new THREE.VideoTexture(video);texture.colorSpace=THREE.SRGBColorSpace;}
       const ready=showVideo&&f.listening&&video?.videoWidth>0;
       const map=ready?texture:poster;if(posterMaterial.map!==map){posterMaterial.map=map;posterMaterial.needsUpdate=true;}
-      for(const s of stages){const screen=showVideo&&s.screen;s.frame.visible=s.cloth.visible=s.image.visible=screen;s.figure.visible=s.plaque.visible=!screen;s.platform.visible=!screen&&!s.builtInPlatform;s.rollers.forEach(m=>m.visible=screen);
+      for(const s of stages){const cur=!!f.active&&here(s),screen=cur&&showVideo&&s.screen;s.frame.visible=s.cloth.visible=s.image.visible=screen;s.figure.visible=!screen;s.plaque.visible=cur&&!screen;s.platform.visible=!screen&&!s.builtInPlatform;s.rollers.forEach(m=>m.visible=screen);
         if(ready){const a=video.videoWidth/video.videoHeight,box=6.7/3.77;s.image.scale.set(a>box?6.7:3.77*a,a>box?6.7/a:3.77,1);}else{s.image.scale.set(6.7,3.77,1);}}
     },
     update(t){if(!group.visible)return;for(const s of stages)s.figure.rotation.x=lastFrame.episode?.kind==='audio'?Math.sin(t/900)*0.018:0;},
     volumeAt: (position) => lectureGain(position, places),
-    debug:()=>({visible:group.visible,kind:lastFrame.episode?.kind,places:places.length,videoReady:!!video?.videoWidth}),
-    dispose(){scene.remove(group);texture?.dispose();poster.dispose();geometry.dispose();figureGeometry.dispose();rollerGeometry.dispose();platformGeometry.dispose();for(const m of [posterMaterial,clothMaterial,frameMaterial,figureMaterial])m.dispose();},
+    // 离得最近（收听程度最大）的那一处；都听不到就是 null
+    placeAt(position){let best=null,g=0;for(const p of places){const v=lectureGain(position,[p]);if(v>g){g=v;best=p;}}return best;},
+    signs:()=>signs.map(g=>({id:g.id,text:g.key})),
+    debug:()=>({visible:group.visible,shown:stages.filter(s=>s.root.visible).map(s=>s.id),signs:signs.map(g=>g.key),kind:lastFrame.episode?.kind,places:places.length,videoReady:!!video?.videoWidth}),
+    dispose(){scene.remove(group);scene.remove(signGroup);for(const g of signs){g.texture.dispose();g.material.dispose();}signGeometry.dispose();postGeometry.dispose();boardGeometry.dispose();texture?.dispose();poster.dispose();geometry.dispose();figureGeometry.dispose();rollerGeometry.dispose();platformGeometry.dispose();for(const m of [posterMaterial,clothMaterial,frameMaterial,figureMaterial])m.dispose();},
   };
 }

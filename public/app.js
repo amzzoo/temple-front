@@ -201,6 +201,7 @@ const lecture = createLecturePlayer({
   now: () => Date.now() + S.offset, config: () => CFG, connected: () => canAct() || S.status === 'watch', entered: () => scene.FX.entered,
   muted: () => !Sound.on,
   volume: () => { if (S.status === 'watch') return 0; const p = S.people.get(S.me); return scene.lectureVolume?.(p ? posAt(p, Date.now()) : null) || 0; }, // 离讲堂、露天说法场多近：> 0 才显示"开始听"；按了以后照它定音量（#76 P1）
+  place: () => { const p = S.people.get(S.me); return p ? scene.lecturePlace?.(posAt(p, Date.now())) || null : null; }, places: () => scene.lecturePlaces || [], // 离得最近的那间讲堂（#76 P2）
   positionless: () => S.status === 'watch', manualVolume: WATCH_VOLUME, // 观礼的人没有自己的位置：不自动播放，自己按"开始听"才用固定音量听（#76、#148 Codex P2）
   onFrame: (frame) => { Sound.lecture = !!frame.listening; scene.setLecture?.(frame); }, // #382：讲堂在放，鸟和风铃让位
 });

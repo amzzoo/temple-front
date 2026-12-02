@@ -5,26 +5,35 @@
 // - 离开：渐弱到真正 0，stopAfterMs 后暂停（门口来回走不反复启停），再过 releaseMs 放掉音源、不再下载；放掉以后再走近要再按一次
 // - 浏览器还是不让播：按钮变成"启用声音"，再按一下（又是真的点击）；只提示，不反复试。全寺静音照样生效
 // - 观礼（positionless）没有自己的位置：一直显示，按了"开始听"才用 manualVolume 听
-import { normalizeProgram, playingAt, captionAt } from './shared/lectures.js';
+import { normalizeProgram, playingAt, captionAt, programFor, hallSign } from './shared/lectures.js';
+// 分堂（amzzoo/temple#76 P2）：每间讲堂、露天说法场各有自己的节目单（programFor）。只放一路声音：离得最近的那一处（place()）；
+// 走开了还记着那一处（好渐弱）。进了另一处就放掉原来的音源，要再按"开始听"（不把访客没选的内容自动播出来）。
+// 没有位置（观礼）的照主堂。门牌（hallSign）的字和"筹备中"交给画面（onFrame 的 halls）。
+const MAIN = { id: 'main', main: true };
 
 // 怎样开始听：'click' = 访客按了才听（P1）。私有仓库那份测试照这个选新旧两套（#358 的做法），之后一起清掉
 export const LECTURE_START = 'click';
 // 收听入口（amzzoo/temple#76 维护者 2026-12-02 12:43、13:15）：listenButton 是顶部工具栏的耳机图标。走近有节目的讲堂才出现，
 // 出现那一下柔和闪 3 次（CSS 动画只跑 3 次，不每帧重来）；面板默认收起，点图标或 × 才展开 / 收起。展开不是开始听，收起不是停止听；
 // 走出听区照旧淡出、暂停、放掉音源，面板也收起，再走近（或进另一间讲堂）不自动展开。没给 listenButton（旧的用法、测试）就照旧直接显示面板
-export function createLecturePlayer({ root, media, listenButton = null, t, now, config, connected, entered, muted, volume, positionless = () => false, manualVolume = 0.6, stopAfterMs = 1500, releaseMs = 10000, onFrame, fetchProgram = () => fetch(new URL('lectures.json', import.meta.url), {cache:'no-store'}) }) {
+export function createLecturePlayer({ root, media, listenButton = null, t, now, config, connected, entered, muted, volume, positionless = () => false, manualVolume = 0.6, stopAfterMs = 1500, releaseMs = 10000, onFrame, place = () => null, places = () => [], fetchProgram = () => fetch(new URL('lectures.json', import.meta.url), {cache:'no-store'}) }) {
   const title=root.querySelector('[data-lecture="title"]'), status=root.querySelector('[data-lecture="status"]');
   const credit=root.querySelector('[data-lecture="credit"]'), caption=root.querySelector('[data-lecture="caption"]'), button=root.querySelector('button');
   let program=null, loadFailed=false, failed=false, pending=false, generation=0, source=null, cycle=null, frame={state:'empty'}, disposed=false;
   const closeButton=listenButton?root.querySelector('[data-lecture="close"]'):null, about=root.querySelector('[data-lecture="about"]'), sourceEl=root.querySelector('[data-lecture="source"]');
-  let expanded=false, shown=false;
+  let expanded=false, shown=false, hall=null;
+  const progAt=(p)=>program?programFor(program,p||MAIN):null;
   let manual=false, blocked=false, zeroSince=null, level=0; // manual：访客按了"开始听"（放掉音源、按"停止听"就回到 false）
   const text=(el,value)=>{if(el.textContent!==value)el.textContent=value;};
   const release=()=>{if(!source)return;media.pause();media.removeAttribute('src');media.load();source=null;cycle=null;}; // 不再下载
   function update() {
     if(disposed)return;
-    const options=config(), clock=now();
-    frame=program?playingAt(clock,program,options):{state:'empty'};
+    const options=config(), clock=now(), here=positionless()?null:place();
+    if(here&&here.id!==hall?.id){ // 换了一处：放掉原来的音源，回到"开始听"之前
+      if(hall){release();manual=false;blocked=false;failed=false;pending=false;generation++;}
+      hall=here;renderLinks(progAt(hall)?.links);
+    }
+    frame=program?playingAt(clock,progAt(hall),options):{state:'empty'};
     const active=connected()&&!loadFailed&&frame.state==='playing'&&options['lecture.enabled']!==0;
     const episode=active?frame.episode:null, posless=!!positionless();
     const near=posless?0:Math.max(0,Math.min(1,volume()||0));
@@ -67,7 +76,8 @@ export function createLecturePlayer({ root, media, listenButton = null, t, now, 
       }
     }
     const listening=!!(episode&&keep&&!failed&&!media.paused&&!media.ended&&media.readyState>=2);
-    text(title,episode?.title||t('lecture_title'));
+    const sign=program&&hall?hallSign(program,hall):null;
+    text(title,episode?.title||sign?.name||t('lecture_title'));
     text(credit,episode?[t('lecture_recorded'),episode.speaker].filter(Boolean).join(' · '):'');
     // 来源、授权的长文和外部链接收在「来源与授权」里，默认关着（#76 维护者 12:43 第 3 点）
     if(sourceEl)text(sourceEl,episode?.source||'');
@@ -76,7 +86,7 @@ export function createLecturePlayer({ root, media, listenButton = null, t, now, 
     if(!connected())message=t('lecture_offline');
     else if(loadFailed||failed)message=t('lecture_error');
     else if(frame.state==='waiting')message=t('lecture_wait',{t:new Date(frame.nextAt).toLocaleString(document.documentElement.lang||undefined)});
-    else if(!active)message=t('lecture_empty');
+    else if(!active)message=t(sign&&!sign.ready?'lecture_preparing':'lecture_empty');
     else if(blocked)message=t('lecture_unlock_hint');
     else if(listening)message=t('lecture_listening');
     else if(want)message=t('lecture_loading');
@@ -86,7 +96,10 @@ export function createLecturePlayer({ root, media, listenButton = null, t, now, 
     button.disabled=!connected()&&!want;
     button.setAttribute('aria-pressed',String(want||listening));
     if(listenButton)listenButton.classList.toggle('on',listening); // 收听中：图标换成金色，不闪
-    onFrame({active,episode,listening,time:frame.position||0,media,label:t('lecture_recorded'),connected:connected()});
+    const on=connected()&&!loadFailed&&!!program&&options['lecture.enabled']!==0;
+    const halls=program&&!loadFailed?places().map(p=>({...hallSign(program,p),main:!!p.main,playing:on&&playingAt(clock,progAt(p),options).state==='playing'})):[];
+    onFrame({active,episode,listening,time:frame.position||0,media,label:t('lecture_recorded'),connected:connected(),
+      place:hall?.id||null,halls,words:{hall:t('lecture_title'),preparing:t('lecture_preparing')}});
   }
   // 外部收听（amzzoo/temple#76）：没有授权转载的开示只放外链。新分页打开、不带来源（noopener noreferrer），不预载、不嵌入；写明会去哪个网站
   const linksEl=root.querySelector('[data-lecture="links"]');
@@ -103,7 +116,7 @@ export function createLecturePlayer({ root, media, listenButton = null, t, now, 
   }
   async function refresh(){
     try{const r=await fetchProgram();if(!r.ok)throw new Error('节目单不可用');const next=normalizeProgram(await r.json());if(disposed)return;
-      if(JSON.stringify(next)!==JSON.stringify(program)){generation++;release();failed=false;program=next;renderLinks(next.links);}
+      if(JSON.stringify(next)!==JSON.stringify(program)){generation++;release();failed=false;program=next;renderLinks(progAt(hall).links);}
       loadFailed=false;
     }catch{if(!disposed){loadFailed=true;media.pause();}}
     update();
@@ -120,7 +133,7 @@ export function createLecturePlayer({ root, media, listenButton = null, t, now, 
   function startNow(){
     if(disposed||!connected()||loadFailed)return;
     const options=config();if(options['lecture.enabled']===0)return;
-    const ep=program&&playingAt(now(),program,options).episode;if(!ep)return;
+    const ep=program&&playingAt(now(),progAt(hall),options).episode;if(!ep)return;
     if(source!==ep.src){generation++;source=ep.src;cycle=null;media.src=source;media.load();}
     level=0;media.volume=0;
     const own=generation;pending=true;
@@ -139,6 +152,6 @@ export function createLecturePlayer({ root, media, listenButton = null, t, now, 
   media.addEventListener('error',mediaError);
   const timer=setInterval(update,250);
   refresh();update();
-  return { update,refresh,debug:()=>({state:frame.state,episode:frame.episode?.id,position:frame.position,manual,blocked,listening:!media.paused,source,level,failed,loadFailed}),
+  return { update,refresh,debug:()=>({hall:hall?.id||null,state:frame.state,episode:frame.episode?.id,position:frame.position,manual,blocked,listening:!media.paused,source,level,failed,loadFailed}),
     dispose(){disposed=true;generation++;clearInterval(timer);media.pause();media.removeAttribute('src');media.load();button.removeEventListener('click',toggle);listenButton?.removeEventListener('click',flip);closeButton?.removeEventListener('click',close);for(const event of ['loadedmetadata','canplay','ended'])media.removeEventListener(event,mediaChanged);media.removeEventListener('error',mediaError);onFrame({active:false});} };
 }

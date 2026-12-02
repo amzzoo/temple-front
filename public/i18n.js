@@ -956,3 +956,6 @@ export function personName(lang, n) {
 }
 
 export const translator = (lang) => (k, v) => format(I18N[lang][k] ?? I18N.en[k] ?? k, v);
+// 分堂（amzzoo/temple#76 P2）：这间讲堂还没有节目、也没有外部链接（门牌和收听面板上写的）
+const preparingWords={zh:'筹备中','zh-Hant':'籌備中',en:'In preparation',th:'อยู่ระหว่างเตรียมการ',vi:'Đang chuẩn bị',ja:'準備中',ko:'준비 중',my:'ပြင်ဆင်ဆဲ',km:'កំពុងរៀបចំ',si:'සූදානම් වෙමින්',hi:'तैयारी जारी है'};
+for(const [lang,w] of Object.entries(preparingWords))I18N[lang].lecture_preparing=w;
