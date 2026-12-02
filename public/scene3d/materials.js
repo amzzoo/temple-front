@@ -6,6 +6,7 @@ import {createPhotoTextures} from './photo-textures.js';
 import {tilingUniforms,configureTiling,patchTiling} from './ground-tiling.js';
 import {patchPbrDistance} from './pbr-distance.js';
 import {weatheringUniforms,configureWeathering,patchWeathering} from './weathering.js';
+import {groundMixUniforms,configureGroundMix,patchGroundMix} from './ground-mix.js';
 // UV repeat counts account for the scene's UV units and the physical tile sizes.
 const photoRepeat={brick:[.56/2.5,.4/2.5],ground:[2.5,2.5],stone:[1/1.53,1/1.53],paving:[1/1.8,1/1.8],wood:[1,1]};
 // 世界坐标的米制 UV，整面墙合并后砖缝仍连续。
@@ -25,7 +26,7 @@ export function createSurfaces(maxAnisotropy=1, loadImage=null, reportPhotos, st
   brick.needsUpdate=true;
   const normal=normalMap(height,n),grain=normalMap(Float32Array.from({length:n*n},()=>.5+r()*.1),n),terrain=terrainTexture(),mats=new Map();
   const textures=[brick,normal,grain,terrain],tiling=tilingUniforms();
-  const pbrRange={value:24},weather=weatheringUniforms();
+  const pbrRange={value:24},weather=weatheringUniforms(),groundMix=groundMixUniforms();
   let options;
   function anisotropy(){
     return options.anisotropy.on?Math.min(maxAnisotropy,Math.round(options.anisotropy.samples)):1;
@@ -47,11 +48,12 @@ export function createSurfaces(maxAnisotropy=1, loadImage=null, reportPhotos, st
         if(ground){
           Object.assign(shader.uniforms,tiling);
           patchTiling(shader,'#include <normal_fragment_maps>');
+          Object.assign(shader.uniforms,groundMix);patchGroundMix(shader); // 地面多材质（#74）：开关、强度只改 uniform
         }
         patchPbrDistance(shader,THREE.ShaderChunk,ground);
         if(!ground){Object.assign(shader.uniforms,weather);patchWeathering(shader);} // 墙脚风化、青苔（#74）：开关、强度只改 uniform，不重新编译
       };
-      m.customProgramCacheKey=()=>ground?'temple-ground-pbr':'temple-pbr-weather';
+      m.customProgramCacheKey=()=>ground?'temple-ground-pbr-mix':'temple-pbr-weather';
       mats.set(kind,m);
       if(options)apply();
     }
@@ -67,7 +69,7 @@ export function createSurfaces(maxAnisotropy=1, loadImage=null, reportPhotos, st
     for(const texture of textures)filterTexture(texture);
     configureTiling(tiling,options);
     pbrRange.value=options.pbr.on?options.pbr.distance:0;
-    configureWeathering(weather,options);
+    configureWeathering(weather,options);configureGroundMix(groundMix,options);
     for(const [kind,m] of mats){
       const photo=photos?.get(kind);
       const showColor=kind==='ground' ? options.terrain.on : kind!=='brick'||options.bricks.on;
