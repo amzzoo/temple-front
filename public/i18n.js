@@ -818,6 +818,21 @@ const lampGlowWords={
   "hi": "दूर के दीपों की कोमल रोशनी"
 };
 for(const [lang,w] of Object.entries(lampGlowWords))I18N[lang].fx_lampGlow=w;
+// 分叉树干（amzzoo/temple#74）
+const branchesWords={
+  "zh": "分叉树干",
+  "zh-Hant": "分叉樹幹",
+  "en": "Branching tree trunks",
+  "ja": "枝分かれした幹",
+  "ko": "갈라지는 나뭇가지",
+  "vi": "Thân cây phân nhánh",
+  "th": "ลำต้นแตกกิ่ง",
+  "my": "အကိုင်းခွဲသော ပင်စည်",
+  "km": "ដើមឈើមានមែកបែក",
+  "si": "අතු බෙදෙන කඳ",
+  "hi": "शाखाओं में बँटता तना"
+};
+for(const [lang,w] of Object.entries(branchesWords))I18N[lang].fx_branches=w;
 
 const renderTestKeys=["banner", "title", "count", "entrance", "plaza", "exit", "loading", "model_off", "assets_failed", "unavailable", "population", "wait_population", "scene", "actors"];
 const renderTestWords={
