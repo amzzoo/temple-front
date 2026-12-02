@@ -14,6 +14,7 @@ import {PHOTO_COUNT} from './photo-textures.js';
 import {createGeometryStream} from './geometry-stream.js';
 import {createRelief} from './height.js';
 import {reliefGround} from './relief.js';
+import {patchPavingBias,setPavingBias} from './exp-paving-bias.js'; // #74 实验分支
 const STORAGE='js_effects_v1';
 // 渐进载入这一帧做不做（纯函数）：访客刚操作过（650 ms 内）或画面慢（这一帧隔了 40 ms 以上）就先让路，平常每 75 ms 做一点。
 // 但一直慢（低阶手机每帧都超过 40 ms、软件绘图）或一直在拖时，也至少每 STARVE_MS 做一点：不然几何永远载不完，院落、灯、佛塔一直是代理方块
@@ -81,9 +82,9 @@ export function createEffects(scene,world,mobile,ground,maxAnisotropy=1,outsideC
  }
  build();
  const walls=createWalls(scene,world,surfaces.material('brickDetail'));
- const paving=createPaving(scene,world,surfaces.material('paving'),options.paving,heightAt);
+ const paving=createPaving(scene,world,patchPavingBias(surfaces.material('paving')),options.paving,heightAt);
  const scatter={grass:createGrass(scene,world,options.grass,heightAt),gravel:createGravel(scene,world,options.gravel,heightAt),leaves:createLeaves(scene,world,options.leaves,heightAt)};
- const contact=createContact(scene,world,heightAt);surfaces.configure(options,false);
+ const contact=createContact(scene,world,heightAt);setPavingBias(options);surfaces.configure(options,false);
  const horizon=createHorizon(scene,world,outsideColor);
  function applyFoliage(){
   if(!foliageReady)return;
@@ -115,7 +116,7 @@ export function createEffects(scene,world,mobile,ground,maxAnisotropy=1,outsideC
    if(!run)return;
    lastWork=now;
    if(!foliageReady){foliageReady=true;applyFoliage();}
-   else if(!photosStarted){photosStarted=true;surfaces.configure(options);}
+   else if(!photosStarted){photosStarted=true;setPavingBias(options);surfaces.configure(options);}
    else if(uploads.length&&(!stream.busy||preferUpload)){uploadOne();preferUpload=false;}
    else{stream.tick(view);preferUpload=true;}
    report();
@@ -126,7 +127,7 @@ export function createEffects(scene,world,mobile,ground,maxAnisotropy=1,outsideC
     const glow=temple.glow.color.clone();
     stream.dispose();temple.dispose();build(glow);
    }
-   temple.configure(options);surfaces.configure(options,photosStarted);
+   temple.configure(options);setPavingBias(options);surfaces.configure(options,photosStarted);
    if(before.photo.on&&!next.photo.on)cancelUploads();
    applyFoliage();report();
    const reliefChanged=JSON.stringify(before.relief)!==JSON.stringify(next.relief);
