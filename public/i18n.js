@@ -818,6 +818,22 @@ const lampGlowWords={
   "hi": "दूर के दीपों की कोमल रोशनी"
 };
 for(const [lang,w] of Object.entries(lampGlowWords))I18N[lang].fx_lampGlow=w;
+
+// 静态投影（amzzoo/temple#74）
+const staticShadowWords={
+  "zh": "静态投影（建筑、树的影子）",
+  "zh-Hant": "靜態投影（建築、樹的影子）",
+  "en": "Static shadows (buildings, trees)",
+  "ja": "静的な影（建物・木）",
+  "ko": "정적 그림자(건물·나무)",
+  "vi": "Bóng tĩnh (nhà, cây)",
+  "th": "เงาคงที่ (อาคาร ต้นไม้)",
+  "my": "ငြိမ်သော အရိပ် (အဆောက်အအုံ၊ သစ်ပင်)",
+  "km": "ស្រមោលថេរ (អគារ ដើមឈើ)",
+  "si": "ස්ථිතික සෙවණැලි (ගොඩනැගිලි, ගස්)",
+  "hi": "स्थिर छाया (भवन, पेड़)"
+};
+for(const [lang,w] of Object.entries(staticShadowWords))I18N[lang].fx_staticShadows=w;
 // 分叉树干（amzzoo/temple#74）
 const branchesWords={
   "zh": "分叉树干",

@@ -76,7 +76,7 @@ export function createScene3D(cv, opts) {
   const hemi = new THREE.HemisphereLight(0xeef2f6, 0x5b5346, 1.6); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff1dc, 1.4); sun.position.set(-12, 20, 10); scene.add(sun);
   const mobile = lowPower || matchMedia('(pointer: coarse)').matches;
-  const sunShadows = createSunShadows(scene, sun);
+  const sunShadows = createSunShadows(scene, sun, WORLD);
   const templeLights = createTempleLights(scene, WORLD, mobile ? 1 : 2);
   // 星星：天上一圈点，晚上才看得到（不受雾影响）
   const starPos = new Float32Array(300 * 3);
@@ -105,7 +105,7 @@ export function createScene3D(cv, opts) {
   const lectureStage = createLectureStage(scene, WORLD);
   let earAt = 0;
   const effects = createEffects(scene, WORLD, mobile,
-    ground, renderer.capabilities.getMaxAnisotropy(),COL.outside,onLoad,texture=>renderer.initTexture(texture),{persist:!renderTest}); // 每个障碍画在它的占地上
+    ground, renderer.capabilities.getMaxAnisotropy(),COL.outside,(p)=>{sunShadows.invalidate();onLoad?.(p);},texture=>renderer.initTexture(texture),{persist:!renderTest}); // 每个障碍画在它的占地上
   const clouds = createClouds(scene);
   const lampGlow = createLampGlow(scene, WORLD); // 远处灯火柔光（#74）：夜里每盏油灯一团光晕，一次 draw
   // 时辰：照访客当地的钟点换天色、光线、灯笼、星星
@@ -150,7 +150,7 @@ export function createScene3D(cv, opts) {
   // 自己：和大家一样的僧人，脚下一圈淡淡的光（认得出哪一个是自己）
   const me = new THREE.Group();
   const meBody = new THREE.Mesh(people.geo.selfStand,new THREE.MeshLambertMaterial({vertexColors:true,flatShading:people.flatShading}));
-  meBody.castShadow=true;
+  meBody.castShadow=true;meBody.userData.dynamicCaster=true; // 静态投影重画时不把自己画进去（#74）
   meBody.userData.id = null; me.add(meBody);
   const meRing = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 32), new THREE.MeshBasicMaterial({ color: COL.meRing, transparent: true, opacity: 0.45, depthWrite: false }));
   meRing.rotation.x = -Math.PI / 2; meRing.position.y = 0.03; me.add(meRing);
@@ -342,7 +342,7 @@ export function createScene3D(cv, opts) {
     if (sq) { const c2 = posAt(sq, Date.now()); selRing.position.set(c2.x, gy(c2.x, c2.z) + 0.035, c2.z); selRing.material.opacity = 0.6 + 0.25 * Math.sin(tms / 300); }
     selRing.visible = !!sq;
     if (hour) applySky(hour());
-    sunShadows.update(focus,effects.sunShadows,Boolean(palette && palette.glow<0.25),effects.shadowResolution);
+    sunShadows.update(focus,effects.sunShadows,Boolean(palette && palette.glow<0.25),effects.shadowResolution,effects.staticShadows,tms);
     templeLights.update(focus,palette?.glow??0,live ? S.offerings?.lamp?.length??0 : 0,effects.lampOptions,effects.lampShadows);
     rain.update(tms, focus, palette?.rainOpacity || 0);
     const age = (tms - markerT) / 900; marker.material.opacity = age < 1 ? 0.8 * (1 - age) : 0;
@@ -390,7 +390,7 @@ export function createScene3D(cv, opts) {
     if (tms - last < 1000 / fps() - 2) return;
     const interval=tms-last;
     last = tms; const started = performance.now(); update(tms);
-    const submitStart=performance.now();renderer.render(scene, camera);
+    const submitStart=performance.now();const restoreCasters=sunShadows.beforeRender(scene);renderer.render(scene, camera);restoreCasters?.();
     submissions.push(performance.now()-submitStart);if(submissions.length>60)submissions.shift();
     timings.push(performance.now()-started);if(timings.length>240)timings.shift();
     if(firstFrame){firstFrame=false;onFirstFrame?.();}
