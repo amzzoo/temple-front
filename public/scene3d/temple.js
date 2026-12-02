@@ -491,7 +491,15 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
   const mat=surfaces?.material('stone')||flatMaterial();
   const objects={},meshes=[],roofs=[],proxies=new Map(),proxyMaterial=progressive?flatMaterial():null;
   const glow=new THREE.MeshBasicMaterial({color:STONE.flame});
-  let leafFallback=null,leafCards=null;
+  let leafFallback=null,leafCards=null,leafRange=options?.treeCards?.distance??36;
+  // 叶片卡片只在镜头 leafRange 米内画，更远用简单的树冠（#74）；切换了就回传 true，静态投影跟着重画
+  const leafNear=eye=>{
+    if(!leafCards)return false;
+    const near=!eye||Math.hypot(eye.x-leafFallback.position.x,eye.z-leafFallback.position.z)<=leafRange;
+    if(near===leafCards.visible)return false;
+    leafCards.visible=near;leafFallback.visible=!near;return true;
+  };
+  let lastEye=null;
   function add(mesh){meshes.push(mesh);scene.add(mesh);}
   function setFoliage(texture){
     if(!leafFallback||(leafCards?.material.map??null)===texture)return;
@@ -505,6 +513,7 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
       leafCards=createBodhiCards(texture);
       leafCards.position.copy(leafFallback.position);
       scene.add(leafCards);
+      leafNear(lastEye);
     }
   }
   for(const [key,poly] of Object.entries(WORLD.blocks)){
@@ -581,13 +590,14 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
     // 现在画面上挡视线的建筑（墙、柱、屋顶；照当下显示：在殿里剖开的屋顶不算）：点远处的蒲团时判断有没有被挡住（amzzoo/temple#344）
     occluders:()=>[...meshes.filter(m=>m.visible&&m.material!==SHADOW_ONLY&&!m.userData.lampFlames),...proxies.values()],
     jobs:progressive?jobs.filter(job=>job.id!=='entrance'):[],
-    update(nextViewer){
-      viewer=nextViewer;
-      let changed=false;
+    update(nextViewer,eye=nextViewer){
+      viewer=nextViewer;lastEye=eye;
+      let changed=leafNear(eye);
       for(const {mesh,poly} of roofs)changed=cutaway(mesh,poly)||changed;
       return changed; // 屋顶藏起来或露出来：投影跟着变
     },
     configure(next){
+      leafRange=next.treeCards?.distance??leafRange;leafNear(lastEye);
       const nextIndoor=next.indoorShade?.on??true;
       if(nextIndoor!==indoor){indoor=nextIndoor;for(const {mesh,poly} of roofs)cutaway(mesh,poly);}
       const strength=next.variation.on?next.variation.strength:0;
