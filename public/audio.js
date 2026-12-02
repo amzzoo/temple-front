@@ -31,6 +31,7 @@ export const Sound = {
     o.type = type; o.frequency.value = f;
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, a), t + atk); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g); this.out(g, wet); o.start(t); o.stop(t + dur + 0.05);
+    return o;
   },
   noise(dur, type, f, q, a, when = 0, atk = 0.003, wet = 0.4) {
     const c = this.ctx, t = c.currentTime + when, s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();
@@ -47,7 +48,27 @@ export const Sound = {
     }
     this.noise(0.18, 'lowpass', 700, 0.7, 0.25 * v, 0, 0.002, 0.3);
   },
-  qing(v = 1) { if (!this.ctx) return; for (const [f, a, d] of [[528, 1, 4.5], [1412, 0.42, 3.2], [2692, 0.16, 2], [531, 0.5, 4]]) this.tone(f, a * 0.09 * v, d, 0, 'sine', 0.003, 0.6); },
+  qing(v = 1) { // 回传这一声的几个音：中断礼拜时停得下来
+    if (!this.ctx) return [];
+    return [[528, 1, 4.5], [1412, 0.42, 3.2], [2692, 0.16, 2], [531, 0.5, 4]].map(([f, a, d]) => this.tone(f, a * 0.09 * v, d, 0, 'sine', 0.003, 0.6));
+  },
+  // 三拜的磬声（#246）：每拜开始后 0.6 秒敲一声。elapsed：礼拜已经进行了多久（重连、后进来时不重播已敲的）。
+  // bowMs、bows 由调用的人照规则表（shared/rules.js 的 WORSHIP_BOW_MS、WORSHIP_BOWS）给。回传停止函数：中断礼拜时清掉余下的、停下正在响的
+  worship(elapsed, bowMs, bows) {
+    const timers = [], notes = [], t0 = performance.now() - elapsed;
+    for (let i = 0; i < bows; i++) {
+      const at = i * bowMs + 600;
+      if (at < elapsed) continue;
+      timers.push(setTimeout(() => {
+        if (this.ctx?.state === 'running' && performance.now() - t0 < (i + 1) * bowMs) notes.push(...this.qing(0.8));
+      }, at - elapsed));
+    }
+    return () => {
+      for (const id of timers) clearTimeout(id);
+      for (const n of notes) { try { n.stop(); } catch {} }
+      timers.length = notes.length = 0;
+    };
+  },
   strike() { if (!this.ctx) return; this.noise(0.35, 'highpass', 2200, 0.7, 0.06, 0, 0.02, 0.2); this.noise(0.9, 'lowpass', 500, 0.5, 0.05, 0.15, 0.2, 0.3); },
   chime() { if (!this.ctx) return; this.tone(1318, 0.05, 2.8, 0, 'sine', 0.004, 0.7); this.tone(1976, 0.03, 2.2, 0.06, 'sine', 0.004, 0.7); this.tone(2637, 0.015, 1.6, 0.12, 'sine', 0.004, 0.7); },
   soft() { if (!this.ctx) return; this.tone(660, 0.03, 1.6, 0, 'sine', 0.01, 0.7); this.tone(990, 0.015, 1.2, 0.05, 'sine', 0.01, 0.7); },

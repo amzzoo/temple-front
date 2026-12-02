@@ -1,7 +1,7 @@
 // 静山寺 · 入口：连线、界面、动作。
 // 诚实原则：① 生产环境里，画面上的每个人都对应一个真实连线；演示模式只能显式打开，并一直显示横幅。
 //           ② 连不上时不画别人、不显示人数。③ 所有"成功"提示都等服务器确认后才出现。
-import { PROTOCOL, ACTIONS, SEATS, WORLD, setWorld } from './shared/rules.js';
+import { PROTOCOL, ACTIONS, SEATS, WORLD, setWorld, WORSHIP_BOW_MS, WORSHIP_BOWS } from './shared/rules.js';
 import { I18N, LANGS, CJK, detectLang, translator, personName } from './i18n.js';
 import { Sound } from './audio.js';
 import { createLecturePlayer } from './lecture.js';
@@ -76,6 +76,7 @@ renderLoading();
 // status: idle（未入寺） connecting live offline demo stopped
 const W = watchState(); // 观礼（#116）：还没真的入寺、连上时要观礼
 const S = { crowd: { s: 2, cells: new Map() }, me: null, people: new Map(), offerings: { incense: [], lamp: [] }, garden: null, leaves: null, offset: 0, status: 'idle', map: 'nalanda' }; // map：画面现在是哪一张地图（#414），快照的 map 不一样就换
+let stopWorshipSound = null; // 自己三拜的磬声：Sound.worship 回传的停止函数（#246；放在前面，setStatus 早早就会用到）
 let framed = false; try { framed = window.top !== window.self; } catch { framed = true; }
 const RENDER_TEST=qp.has('render-test');
 const DEMO = RENDER_TEST || qp.has('demo') || framed;
@@ -108,8 +109,9 @@ const sceneOpts = {
   // 点地面（拖动镜头不算，#45）：收起名牌，走过去；正在追人鞠躬的话，新的走路取代它
   walkTo: (p) => {
     hidePop();
-    if (isWorshiping(S.people.get(S.me))) return;
-    walker.to(p, null, (r) => { if (r !== 'rate' && r !== 'worship') toast(t(r === 'offline' ? 'offline_act' : 'blocked')); });
+    // 礼拜中点地面 = 中断礼拜走过去（#246）：第一段带旗标，服务器接受了才结束；被拒绝就照样拜
+    walker.to(p, null, (r) => { if (r !== 'rate' && r !== 'worship') toast(t(r === 'offline' ? 'offline_act' : 'blocked')); },
+      { interruptWorship: isWorshiping(S.people.get(S.me)) });
   },
   // 点到一个人（拖动镜头不算）：打开他的名牌（可以鞠躬）；点到自己就说明这是自己
   tapPerson: (p) => { if (p.id === S.me) { hidePop(); return toast(t('my_cushion')); } select(p, false); },
@@ -228,7 +230,7 @@ function updOnline() {
   $('#online').textContent = RENDER_TEST?'':S.status === 'demo' ? t('demo_count') : S.status === 'live' || S.status === 'watch' ? t('online', { n }) : ''; // 观礼（#116）：人数照样是全寺真的人数（不含观礼的人）
   document.body.classList.toggle('off', !canAct() && S.status !== 'idle');
 }
-function setStatus(s) { S.status = s; updOnline(); if (s !== 'live' && s !== 'demo') { hidePop(); Med.pending = 0; Med.cushion = null; } lecture.update(); } // 断线：等确认的坐下作废（重连后照常再选）
+function setStatus(s) { S.status = s; updOnline(); if (s !== 'live' && s !== 'demo') { hidePop(); Med.pending = 0; Med.cushion = null; endWorshipSound(); } lecture.update(); } // 断线：等确认的坐下作废（重连后照常再选）；余下的磬声不敲（重连后照快照的进度再排）
 
 // ---------- 冷却显示（以服务器为准，本地只是提示） ----------
 const CD = {};
@@ -240,13 +242,13 @@ setInterval(() => {
   document.querySelectorAll('#bar button').forEach((b) => {
     const a = b.dataset.act, left = cool(a);
     b.style.setProperty('--p', left ? (left / CD[a].dur).toFixed(3) : '0'); // 魔兽式的扇形遮罩：剩下的比例（ARCHITECTURE §4）
-    b.classList.toggle('wait', !!left);
+    b.classList.toggle('wait', !!left || (a === 'worship' && isWorshiping(S.people.get(S.me)))); // 还在三拜：冷却过了也不能重开（#246）
     const near = ACTIONS[a]?.near; b.hidden = !!(near && !WORLD.objects[near]); // 这张地图没有那个物件（竹林精舍没有香炉、钟、灯台，#414）就不放那个按钮
   });
 }, 200);
 const SLOW = { incense: 'slow_incense', bell: 'slow_bell', worship: 'slow_worship', lamp: 'slow_lamp' };
 const REASON = {
-  cooldown: (a) => SLOW[a] || 'slow_wait', room: () => 'slow_bell', target: () => 'gone', pair: () => 'pair_bow',
+  cooldown: (a) => SLOW[a] || 'slow_wait', worship: () => 'slow_worship', room: () => 'slow_bell', target: () => 'gone', pair: () => 'pair_bow',
   mine: (a) => 'mine_' + a, full: (a) => 'full_' + a, far: () => 'far', taken: (a) => (a === 'worship' ? 'mat_taken' : 'cushion_taken'), // 礼拜垫（#359）、蒲团（#344）有人
   changed: () => 'garden_changed', growing: () => 'garden_growing', dry: () => 'garden_dry', empty: (a) => (a === 'brick' ? 'brick_empty' : 'water_empty'), clean: () => 'sweep_clean', // 菜园（#366）、挑水（#369）、落叶（#368）
 };
@@ -261,6 +263,7 @@ function walkThen(key, a) {
 }
 function doAct(a, extra = {}) {
   if (!canAct()) return toast(t('offline_act'));
+  if (a === 'worship' && isWorshiping(S.people.get(S.me))) return toast(t('slow_worship')); // 还在三拜（#246）
   if (cool(a)) return toast(t(SLOW[a] || 'slow_wait'));
   if (ACTIONS[a]?.cooldown) setCool(a, cdOf(a));
   send({ t: 'do', a, ...extra });
@@ -385,7 +388,11 @@ function endMed(full, fromServer) {
 $('#sitStop').addEventListener('click', () => endMed(false));
 
 addEventListener('keydown', (e) => {
-  if (e.code === 'Escape') { document.querySelectorAll('.ov.on').forEach((o) => o.classList.remove('on')); hidePop(); cancelChase(); $('#langMenu').classList.remove('on'); }
+  if (e.code !== 'Escape') return;
+  const overlays = document.querySelectorAll('.ov.on');
+  // 没有打开的面板、名牌、语言选单：Esc 中断礼拜 = 走到原地（#246）。本地不先停，等服务器的 ev:move 才结束
+  if (!overlays.length && !Sel.p && !$('#langMenu').classList.contains('on') && !e.repeat && canAct() && isWorshiping(S.people.get(S.me))) walker.stop(true);
+  overlays.forEach((o) => o.classList.remove('on')); hidePop(); cancelChase(); $('#langMenu').classList.remove('on');
 });
 
 // ---------- 选中再鞠躬、点场景里的物件 ----------
@@ -431,7 +438,7 @@ function bowTo(id, tries = 0) {
   if (tries >= 3) return toast(t('far'));
   const spot = approachPerson(here(q), here(S.people.get(S.me)), cfgOf('bow.reach', ACTIONS.bow.reach)); // 站在后台设定的鞠躬距离以内
   if (!spot) return toast(t('blocked'));
-  walker.to(spot, () => bowTo(id, tries + 1), (r) => { if (r !== 'rate') toast(t(r === 'offline' ? 'offline_act' : 'blocked')); }, 'bow:' + id);
+  walker.to(spot, () => bowTo(id, tries + 1), (r) => { if (r !== 'rate') toast(t(r === 'offline' ? 'offline_act' : 'blocked')); }, { tag: 'bow:' + id });
 }
 const cancelChase = () => { for (const id of S.people.keys()) if (walker.drop('bow:' + id)) return id; return null; };
 // 追的人离开了或暂离了：停下，说明原因
@@ -483,7 +490,7 @@ function sendStop(now) {
 }
 function steer(force) {
   const me = S.people.get(S.me);
-  if (!me || !canAct() || isWorshiping(me)) return;
+  if (!me || !canAct()) return;
   const dir = clickOnly() ? null : steerDir(Steer.held, scene.camYaw()), now = performance.now(); // 只能点地面走：当成放开
   if (!dir) { if (Steer.dir) { Steer.dir = null; Steer.stopping = true; } if (Steer.stopping) sendStop(now); return; } // 放开了：停在原地
   const from = here(me);
@@ -497,14 +504,14 @@ function steer(force) {
   if (now - Steer.last < steerMs()) return;
   Steer.last = now; Steer.dir = dir; Steer.stopping = false;
   hidePop();
-  walker.to(to, null, () => {}); // 被拒绝（太快、走不过去）就停下，键还按着下一次会再试
+  walker.to(to, null, () => {}, { interruptWorship: isWorshiping(me) }); // 被拒绝（太快、走不过去）就停下，键还按着下一次会再试；礼拜中 = 中断（#246），被拒绝就照样拜
 }
 setInterval(() => { if (Steer.held.size || Steer.dir || Steer.stopping) steer(false); }, 150);
 addEventListener('keydown', (e) => {
   if (!STEER_KEYS[e.code] || !steerOn(e)) return;
   e.preventDefault();
   if (clickOnly()) { if (!e.repeat) tellClickOnly(); return; }
-  if (!Steer.held.has(e.code)) { Steer.held.add(e.code); steer(true); }
+  if (!e.repeat && !Steer.held.has(e.code)) { Steer.held.add(e.code); steer(true); } // 自动重复的不算：开始礼拜时清掉了按着的键，要重新按下才中断（#246）
 });
 addEventListener('keyup', (e) => { if (Steer.held.delete(e.code)) steer(true); });
 addEventListener('blur', () => { if (Steer.held.size) { Steer.held.clear(); steer(true); } }); // 切走视窗：当成放开
@@ -634,10 +641,19 @@ function isWorshiping(p) {
   const a = p?.anim;
   return a?.type === 'worship' && performance.now() - a.t0 < a.dur;
 }
+// 自己三拜的磬声（#246）：走动中断、换了别的动作、断线、重新入寺都停掉余下的
+function endWorshipSound() { stopWorshipSound?.(); stopWorshipSound = null; }
 // 每人同一时间只有一个进行中的动作（和服务器的 p.act 一致）：新的动作取代旧的。
 function startAct(p, a, t0, to) {
   p.anim = animFor(a, p, S.people.get(to), localT0(t0));
   p.riseAt = undefined;
+  if (p.id !== S.me) return;
+  endWorshipSound();
+  if (isWorshiping(p)) { // 自己在礼拜（起拜、重连、快照恢复）：冷却从起拜算，磬声从这一拜开始，已敲的不重播
+    const elapsed = performance.now() - p.anim.t0;
+    setCool('worship', Math.max(0, cdOf('worship') - elapsed), true);
+    stopWorshipSound = Sound.worship(elapsed, WORSHIP_BOW_MS, WORSHIP_BOWS);
+  }
 }
 // 有动画长度（ACTIONS[a].dur）的动作都有动画：三拜、鞠躬、合掌、敲木鱼、上香、点灯、敲钟（姿势在 scene3d/anim.js）。
 // t0 是本地 performance 时间：后进来的人从正确的进度开始。鞠躬朝向对象（to）；对象不在画面上时照样鞠躬，只是不转身。
@@ -688,11 +704,12 @@ function handle(m) {
       if (Number.isInteger(CFG.courts)) clearReload(store, location); // 地图对上了：清掉记号
       const known = new Set(S.people.keys());
       walker.cancel();
+      endWorshipSound(); // 照快照的 act 再排（restoreAct）
       S.me = m.watch ? null : m.you; S.offset = m.now - Date.now(); // 观礼（#116）：没有自己的小人
       const next = new Map(); for (const p of m.people) next.set(p.id, p);
       for (const id of known) if (!next.has(id)) S.people.delete(id);
       for (const p of m.people) addPerson(p, !known.has(p.id));
-      for (const p of m.people) restoreAct(p); // 只恢复画面，不重播声音、不再提示"有人向你鞠躬"
+      for (const p of m.people) restoreAct(p); // 只恢复当前进度，不再提示"有人向你鞠躬"；自己的礼拜只排还没敲的磬声
       S.offerings = { incense: [], lamp: [], ...m.offerings };
       S.leaves = m.leaves || null; // 落叶（#368）
       S.garden = m.garden || null; // 菜园（#366）：服务器没有（旧版、演示模式）就不画菜
@@ -733,7 +750,7 @@ function handle(m) {
         Med.standMove = null; // 静坐中那一步被拒绝：服务器上还在静坐，本地也照样静坐（#58）
         walker.onReject(m); break;
       }
-      if (m.reason === 'cooldown' && m.wait) setCool(m.a, m.wait, true); else if (CD[m.a]) CD[m.a].until = 0;
+      if (m.reason === 'cooldown' && m.wait) setCool(m.a, m.wait, true); else if (m.reason !== 'worship' && CD[m.a]) CD[m.a].until = 0; // 还在三拜（#246）：冷却照旧
       toast(t((REASON[m.reason] || (() => 'slow_wait'))(m.a)));
       break;
     }
@@ -763,15 +780,16 @@ function ev(m) {
       break;
     }
     case 'join': addPerson(m.l ? { ...m.p, l: m.l } : m.p, true); restoreAct(m.p); break; // l：名单外的哪一层（#137：1 远处、2 更远，只收到位置和状态，看不到他的动作）
-    case 'tier': { const p = S.people.get(m.id); if (p) p.l = m.l | 0; break; }               // 看得到的人换了层（#137）
+    case 'tier': { const p = S.people.get(m.id); if (p) { p.l = m.l | 0; if (p.l > 0) p.anim = null; } break; } // 看得到的人换了层（#137）；到了远处两层就收不到他的动作和中断，进行中的动作先结束（#491）
     case 'leave': { chaseLost(m.id, 'gone'); const p = S.people.get(m.id); if (p) { p.leaving = now; setTimeout(() => { if (S.people.get(m.id) === p) S.people.delete(m.id); if (Sel.p === p) hidePop(); }, 1500); } break; }
     case 'move': {
       const p = S.people.get(m.id); if (!p) break;
       const c = posAt(p, Date.now()); // 从画面上此刻的位置出发
       p.x = c.x; p.z = c.z; p.dx = m.x; p.dz = m.z; p.mt = Date.now();
-      p.anim = null; // 和服务器一致：一走动，进行中的动作就结束了
+      p.anim = null; // 和服务器一致：一走动，进行中的动作就结束了（三拜也是：服务器接受了中断才发这个 move，#246）
       p.riseAt = undefined;
       if (m.id === me) {
+        endWorshipSound();
         // 服务器接受了静坐中送出的那一步：服务器已经让我起身，本地静坐也结束（#44、#58）
         const s = Med.standMove;
         if (Med.on && s && Math.abs(s.x - m.x) < 0.011 && Math.abs(s.z - m.z) < 0.011) { Med.standMove = null; endMed(false, true); }
@@ -803,8 +821,7 @@ function ev(m) {
       // 同批 move 已确认停下的位置，礼拜时无需走完画面上余下的插值。
       if (p) { p.x = p.dx; p.z = p.dz; p.mt = Date.now(); }
       if (m.by === me) {
-        walker.cancel(); Steer.dir = null; Steer.stopping = false;
-        [0, 2, 4].forEach((s) => setTimeout(() => Sound.qing(0.8), s * 1000 + 600));
+        walker.cancel(); Steer.held.clear(); Steer.dir = null; Steer.stopping = false; // 磬声在 startAct 排（Sound.worship）；按着的键要重新按下才中断
       }
       break;
     }

@@ -25,7 +25,7 @@ test('追人走到一半取消（Esc / 点地面）：停下，到了也不会�
     const { me, sent } = setup();
     const walker = createWalker({ send: (m) => { sent.push(m); return true; }, me: () => me });
     let bowed = 0;
-    walker.to({ x: 0, z: 10 }, () => { bowed++; }, null, 'bow:7');
+    walker.to({ x: 0, z: 10 }, () => { bowed++; }, null, { tag: 'bow:7' });
     assert.equal(sent.length, 1);
     confirm(walker, me, sent[0]);
     mock.timers.tick(500);
@@ -58,4 +58,39 @@ test('服务器拒绝某一步（no:move）：只改此刻的位置，目的地�
   afterReject(q, { t: 'no', a: 'move', reason: 'blocked' }, 9); // 没带位置就不动
   assert.deepEqual([q.x, q.z, q.mt], [1, 1, 5]);
   afterReject(null, { x: 1, z: 1 }, 0); // 没有这个人也不出错
+});
+
+// 可中断的三拜（amzzoo/temple#246、#491，PROTOCOL 35）：礼拜中送的第一段 move 带 interruptWorship: true，后面几段不带
+test('礼拜中走路：只有第一段带 interruptWorship；没要求就不带', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.UTC(2026, 11, 2, 12) });
+  try {
+    const { createWalker } = await import('../public/walk.js');
+    const { me, sent } = setup();
+    const walker = createWalker({ send: (m) => { sent.push(m); return true; }, me: () => me });
+    walker.to({ x: -8, z: 16 }, null, null, { interruptWorship: true }); // 要绕路：至少两段
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].interruptWorship, true, '第一段带旗标');
+    confirm(walker, me, sent[0]);
+    mock.timers.tick(20_000);
+    assert.ok(sent.length >= 2, '走完第一段接着送第二段');
+    for (const m of sent.slice(1)) assert.equal('interruptWorship' in m, false, '后面几段不带旗标（礼拜已经结束了）');
+
+    const before = sent.length;
+    walker.to({ x: 0, z: 12 }, null, null);
+    assert.equal('interruptWorship' in sent[before], false, '没要求中断就不带');
+    walker.to({ x: 0, z: 12 }, null, null, { tag: 'bow:3' });
+    assert.equal('interruptWorship' in sent.at(-1), false);
+    assert.equal(walker.tag(), 'bow:3', '选项物件里的 tag 照样是记号');
+  } finally { mock.timers.reset(); }
+});
+
+test('stop(true)：Esc 中断礼拜 = 在此刻的位置送一个带旗标的 move；stop() 不带', async () => {
+  const { createWalker } = await import('../public/walk.js');
+  const me = { x: 3.456, z: 7.891, dx: 3.456, dz: 7.891, mt: Date.now() };
+  const sent = [];
+  const walker = createWalker({ send: (m) => { sent.push(m); return true; }, me: () => me });
+  walker.stop(true);
+  assert.deepEqual(sent, [{ t: 'move', x: 3.46, z: 7.89, interruptWorship: true }]);
+  walker.stop();
+  assert.deepEqual(sent[1], { t: 'move', x: 3.46, z: 7.89 });
 });

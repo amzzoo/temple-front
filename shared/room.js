@@ -443,13 +443,16 @@ export class Room {
   moveEv(p) { return { t: 'ev', a: 'move', id: p.id, x: p.dx, z: p.dz }; }
 
   // 从此刻的位置直线走向 (x, z)。目的地要能站、直线不能穿过建筑和水池；绕路由客户端拆成几段。
-  // 被拒绝时回传服务器认为的位置，让画面改正。静坐中移动 = 起身，礼拜中停在原地。
-  move(id, x, z) {
+  // 被拒绝时回传服务器认为的位置，让画面改正。静坐中移动 = 起身。
+  // 礼拜中（三拜 18 秒，#246）：没带 interrupt 的移动照旧拒绝（no:worship，例如走到一半的路线还在送），礼拜继续；
+  // 带了 interrupt（访客按方向键、点地面、Esc = 走到原地）就照一般的移动检查，通过了才结束礼拜（发 ev:move，看得到起拜的人都收到）；
+  // 被拒绝（blocked、rate）就什么都不改，礼拜照样继续。
+  move(id, x, z, interrupt = false) {
     const p = this.people.get(id);
     if (!p || !p.online) return { events: [], reply: [] };
     const t = this.now(), cur = posAt(p, t);
     const no = (reason, wait) => ({ events: [], reply: [{ t: 'no', a: 'move', reason, x: r2(cur.x), z: r2(cur.z), ...(wait ? { wait: Math.ceil(wait) } : {}) }] });
-    if (p.act?.a === 'worship' && t - p.act.t0 < this.actions.worship.dur) return no('worship');
+    if (interrupt !== true && this.worshipLeft(p, t) > 0) return no('worship');
     p.moves = p.moves.filter((m) => t - m < 1000);
     if (p.moves.length >= MOVE_PER_SEC) return no('rate', 1000 - (t - p.moves[0]));
     if (typeof x !== 'number' || typeof z !== 'number') return no('blocked');
@@ -465,6 +468,9 @@ export class Room {
   }
 
   // ---------- 动作 ----------
+  // 礼拜还剩几毫秒（没在礼拜、已经拜完、走动中断了都是 0）
+  worshipLeft(p, t) { return p.act?.a === 'worship' ? Math.max(0, this.actions.worship.dur - (t - p.act.t0)) : 0; }
+
   act(id, a, arg = {}) {
     if (a === 'garden') return this.work(id, arg);
     if (a === 'water') return this.haul(id);
@@ -476,7 +482,8 @@ export class Room {
     const t = this.now(), M = this.mapOf(p);
     const no = (reason, wait) => ({ events: [], reply: [{ t: 'no', a, reason, ...(wait ? { wait: Math.ceil(wait) } : {}) }] });
 
-
+    // 还在三拜（#246）：冷却（10 秒，从起拜算）过了也不重新开始，回 no:worship 和还剩几毫秒；中断了（走动）才照冷却算
+    if (a === 'worship') { const left = this.worshipLeft(p, t); if (left > 0) return no('worship', left); }
     if (r.cooldown) {
       const wait = r.cooldown - TOLERANCE_MS - (t - (p.last[a] || 0));
       if (wait > 0) return no('cooldown', wait + TOLERANCE_MS);
@@ -648,7 +655,7 @@ export class Room {
     const objs = M.world.objects, gate = Object.keys(objs).find((k) => objs[k].to === to);
     if (!gate) return no('target'); // 这张图没有往那里的入口
     if (!nearObject(gate, posAt(p, t), M.world)) return no('far');
-    if (p.act?.a === 'worship' && t - p.act.t0 < this.actions.worship.dur) return no('worship');
+    if (this.worshipLeft(p, t) > 0) return no('worship');
     const ok = admit();
     if (ok !== true) return no('busy', ok);
     this.unsit(p); p.sitting = false; // 起身，放掉蒲团（unsit 照旧图）
