@@ -8,7 +8,7 @@ import {CLIPS,vatClip} from './monk-vat.js';
 export const TEST_COUNTS=Object.freeze([0,100,500,1000,3000,10000]);
 export const TEST_SEED=168;
 const ACTIONS=['idle','walk','sit','worship'];
-const WORSHIP_CYCLE=11000;
+const WORSHIP_CYCLE=12000; // 一拜（V34，6 秒）之后待机 6 秒
 
 export function createTestActors(world,count) {
   if(!TEST_COUNTS.includes(count))throw new RangeError('Invalid render test count');
@@ -81,7 +81,7 @@ export function sampleTestActor(actor,elapsed) {
     if(cycle>1)actor.heading+=Math.PI;
   }
   actor.clip=vatClip(action==='worship'?{
-    anim:{type:'worship',dur:CLIPS.worship[2],t0:elapsed-(elapsed+phase*WORSHIP_CYCLE)%WORSHIP_CYCLE},
+    anim:{type:'worship',dur:CLIPS.worshipV34[2],t0:elapsed-(elapsed+phase*WORSHIP_CYCLE)%WORSHIP_CYCLE},
   }:{sitting:action==='sit'},elapsed,legMs>0,phase);
   return actor;
 }

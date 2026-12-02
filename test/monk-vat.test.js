@@ -5,13 +5,13 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import './_browser-paths.js';
 import * as THREE from '../public/vendor/three.module.min.js';
-import { VAT, CLIPS, FILES, BYTES, vatClip, vatOwnsPose, phaseOf, patchVertex, patchFragment, createMonkVat } from '../public/scene3d/monk-vat.js';
+import { VAT, CLIPS, FILES, BYTES, vatClip, worshipBow, vatOwnsPose, phaseOf, patchVertex, patchFragment, createMonkVat } from '../public/scene3d/monk-vat.js';
 import { ACTIONS } from '../shared/rules.js';
 const { createPeople, vatMatrix } = await import('../public/scene3d/people.js');
 
 const file = (u) => fs.readFileSync(new URL(u)); // 资料的网址相对模块（#301），在 Node 里就是 file:// 网址
 const SHA = {
-  vat: '644847a4535e5dc88e3b82fd14a8088cd80b1b48534495acf964974352eafb9b', uv: '68df7517d641db15df1fed693259aef9f216864c15e548814583279fa72b462d',
+  vat: 'c600a798283431c50641a7c3c49410fd7559858c51b9efca68e91b93c38aa541', uv: '68df7517d641db15df1fed693259aef9f216864c15e548814583279fa72b462d',
   index: '350eafc57f39718931189f5843c30576f143adb4527378f48b278f8ae193293d', color: '14606e6632cfe8e5476a82472cc4d8edbc91124122b3bc636a48328aea00eaa8',
 };
 
@@ -29,6 +29,15 @@ test('资料：SHA-256 与发布资源一致，大小对得上格式；编号都
     'e2b07b81cd9b2d4988dd83422aea5574d514bda217cdcf2021eb664571b7ea42');
   assert.deepEqual(frame(CLIPS.rise[0]),frame(CLIPS.sit[0]));
   assert.deepEqual(frame(CLIPS.rise[0]+CLIPS.rise[1]-1),frame(CLIPS.idle[0]));
+  // V34 礼拜（amzzoo/temple#246）：前 183 帧原样不动；183 起 48 帧，位置（float16）就是原预览的 26c263e5…，首末帧相同
+  const [w0, wn, wms] = CLIPS.worshipV34;
+  assert.deepEqual([w0, wn, wms, VAT.rows, vat.length], [183, 48, 6000, 693, 5_677_056]);
+  assert.equal(crypto.createHash('sha256').update(vat.subarray(0, w0 * frameBytes)).digest('hex'),
+    '644847a4535e5dc88e3b82fd14a8088cd80b1b48534495acf964974352eafb9b');
+  const pos = crypto.createHash('sha256');
+  for (let f = w0; f < w0 + wn; f++) for (let v = 0; v < VAT.verts; v++) pos.update(frame(f).subarray(2 * v * 8, 2 * v * 8 + 6));
+  assert.equal(pos.digest('hex'), '26c263e5afe752d89a9620448906562888d052c74f5870defc4ddd70c6a3bce9');
+  assert.deepEqual(frame(w0), frame(w0 + wn - 1));
 });
 
 test('V33 动作使用确认的开始时间和规则时长，起身从确认的出定状态开始', () => {
@@ -48,12 +57,31 @@ test('V33 动作使用确认的开始时间和规则时长，起身从确认的�
   assert.equal(vatClip({riseAt:500,sitting:true},750,false)[0],CLIPS.sit[0]);
 });
 
-test('动作选段：礼拜照服务器的 t0 播一次（后进来的人从对的进度开始），静坐、行走、待机循环；相位固定', () => {
-  const dur = ACTIONS.worship.dur, p = { anim: { type: 'worship', t0: 1000, dur } };
-  assert.deepEqual(vatClip(p, 1000, false), [CLIPS.worship[0], CLIPS.worship[1], 0]);
-  const mid = vatClip(p, 1000 + dur / 2, false);
-  assert.equal(mid[0], CLIPS.worship[0]); assert.ok(Math.abs(mid[2] - CLIPS.worship[1] / 2) < 1e-9);
-  assert.equal(vatClip(p, 1000 + dur, false)[0], CLIPS.idle[0], '播完就回到待机');
+test('礼拜（V34，amzzoo/temple#246）：一拜 6 秒，从服务器的 t0 按第几拜循环；三拜 18 秒，第 1、2、3 拜进度一样；dur 一到就回去', () => {
+  const [s, n, ms] = CLIPS.worshipV34, t0 = 1000, p = { anim: { type: 'worship', t0, dur: 3 * ms } };
+  for (const bow of [0, 1, 2]) {
+    const at = t0 + bow * ms;
+    assert.deepEqual(worshipBow(p.anim, at), { bow, phase: 0 }, `第 ${bow + 1} 拜开始`);
+    assert.deepEqual(vatClip(p, at, false), [s, n, 0]);
+    assert.deepEqual(vatClip(p, at + ms / 2, false), [s, n, n / 2], `第 ${bow + 1} 拜的一半`);
+    assert.deepEqual(worshipBow(p.anim, at + ms / 4), { bow, phase: .25 });
+    const end = vatClip(p, at + ms - 1, false);
+    assert.ok(end[0] === s && end[2] > n - 1 && end[2] < n, `第 ${bow + 1} 拜的最后`);
+  }
+  assert.deepEqual(vatClip(p, t0 + 3 * ms, false), [CLIPS.idle[0], 1, 0], '三拜播完回到待机');
+  assert.deepEqual(vatClip(p, t0 - 1, false), [CLIPS.idle[0], 1, 0], '还没开始');
+  // 提前结束（服务器确认中断）就是动作结束：anim 拿掉或 dur 改短，同一帧就回到待机 / 行走
+  assert.deepEqual(vatClip({ anim: { ...p.anim, dur: ms + 2000 } }, t0 + ms + 2500, false), [CLIPS.idle[0], 1, 0]);
+  assert.equal(vatClip({ anim: { ...p.anim, dur: ms + 2000 } }, t0 + ms + 2500, true)[0], CLIPS.walk[0]);
+  // 规则表现在的 dur（不论 6 秒一拜还是 18 秒三拜）：开始是一拜的开头，晚进来的人从同一帧开始
+  const dur = ACTIONS.worship.dur, q = { anim: { type: 'worship', t0, dur } };
+  assert.deepEqual(vatClip(q, t0, false), [s, n, 0]);
+  assert.deepEqual(vatClip(q, t0 + dur - ms / 2, false), [s, n, n / 2]);
+  assert.equal(vatClip(q, t0 + dur, false)[0], CLIPS.idle[0], '播完就回到待机');
+  assert.deepEqual(CLIPS.worship, [40, 34, 5000], '旧的礼拜片段留着（远处人群用）');
+});
+
+test('动作选段：静坐、行走、待机循环；相位固定', () => {
   assert.equal(vatClip({ sitting: true }, 5, true)[0], CLIPS.sit[0], '静坐优先');
   assert.equal(vatClip({}, 5, true)[0], CLIPS.walk[0]);
   assert.equal(vatClip({ anim: { type: 'bow', t0: 0, dur: 1900 } }, 5, false)[0], CLIPS.idle[0], '鞠躬照旧用替身的前倾');
