@@ -130,6 +130,28 @@ const brickSite = () => merge([
 // 墙的长短、方向每一段都不一样，所以每个障碍各有一个照它的占地做的样子。先用简单的形状，#73 第 2 步换成真的建筑
 const extent = (poly) => { const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]); return { w: Math.max(...xs) - Math.min(...xs), d: Math.max(...zs) - Math.min(...zs) }; };
 const brickWall = (h) => (poly) => () => { const { w, d } = extent(poly); return merge([part(box(w - 0.2, h, d - 0.2), STONE.brick, { y: h / 2 }), part(box(w, 0.25, d), STONE.brickDark, { y: h + 0.12 })]); };
+// Courtyard decoration stays inside the original collision envelope and top height.
+// The simple low-poly stone trims join the existing brick mesh, with no extra materials.
+const courtWall = (poly) => () => {
+  const {w,d}=extent(poly),along=w>=d,len=along?w:d,thick=along?d:w,ps=[];
+  const add=(width,height,depth,color,y,x=0,z=0,bevel=false)=>{
+    const g=bevel?box(width,height,depth):new THREE.BoxGeometry(width,height,depth);
+    ps.push(part(g,color,{x,y,z}));g.dispose();
+  };
+  // Brick core retains the old silhouette; masonry plinth and coping are within WORLD.
+  add(w-.2,2.8,d-.2,STONE.brick,1.4,0,0,true);
+  add(w,.26,d,STONE.sandDark,.13);
+  add(w-.06,.14,d-.06,STONE.sand,2.87);
+  add(w,.10,d,STONE.sandDark,2.99);
+  // Sparse bonded stone pilasters, kept away from the segment ends and gate opening.
+  const n=Math.max(0,Math.floor(len/5.5));
+  const width=Math.min(.48,len/4);
+  for(let i=1;i<=n;i++){
+    const t=-len/2+len*i/(n+1);
+    add(along?width:thick,2.54,along?thick:width,STONE.sand,1.53,along?t:0,along?0:t);
+  }
+  return join(ps);
+};
 const platform = (h, col = STONE.sand) => (poly) => () => { const { w, d } = extent(poly); return merge([part(box(w, h, d), col, { y: h / 2 }), part(box(w - 0.4, 0.08, d - 0.4), STONE.sandDark, { y: h + 0.04 })]); };
 const railing = (poly) => () => {
   const { w, d } = extent(poly), along = w >= d, len = along ? w : d, n = Math.max(1, Math.round(len / 1.6)), ps = [];
@@ -170,7 +192,7 @@ const pondShape = (poly) => () => {
 };
 const SHAPES = [
   [/^hall[WES]/, brickWall(4.4)],             // 大殿的墙
-  [/^court\d+/, brickWall(2.8)],              // 院落的墙
+  [/^court\d+/, courtWall],              // 院落的墙
   [/^lecture\d+Wall/, brickWall(3.2)],        // 讲堂的墙
   [/^lecture\d+Seat$/, platform(0.7)],        // 讲坛
   [/^altar$/, platform(1.0, STONE.sandDark)], // 佛座（佛像在 #74）
