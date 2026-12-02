@@ -78,7 +78,8 @@ export function grove(world, { density = 1 } = {}) {
   out.push({ geometry: merge(bridge), c: { x: 0, z: 13 } });
   for (const p of Object.values(PAVILIONS)) out.push({ geometry: pavilionTop(), c: p });
   // 南山门：两根门柱（WORLD 的障碍）上面的横梁、檐
-  out.push({ geometry: merge([boxAt(7, 0.48, 1.0, C.red, { y: 4.6 }), boxAt(7.6, 0.42, 1.5, C.sand, { y: 5.05 }), boxAt(6.4, 0.2, 1.2, C.red, { y: 5.35 })]), c: { x: 0, z: GATE_Z } });
+  // 高度跟 temple.js 的门柱（柱头 6.5 米）：横梁要高过到达点的镜头
+  out.push({ geometry: merge([boxAt(7, 0.48, 1.0, C.red, { y: 6.7 }), boxAt(7.6, 0.42, 1.5, C.sand, { y: 7.15 }), boxAt(6.4, 0.2, 1.2, C.red, { y: 7.45 })]), c: { x: 0, z: GATE_Z } });
   // 禅修场两旁的树（x=±24，z −40 到 −20）
   for (let z = -40; z <= -20; z += 5) for (const x of [-24, 24]) {
     out.push({ geometry: merge([
