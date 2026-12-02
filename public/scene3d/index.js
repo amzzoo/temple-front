@@ -26,6 +26,7 @@ import { createCarry } from './carry.js';
 import { createSweep } from './sweep.js';
 import { createCircuitMarker } from './circuit.js';
 import { createBirds, dayNight } from './birds.js';
+import { createLotus } from './lotus.js';
 import { createSunShadows, createTempleLights } from './lighting.js';
 
 // 浏览器能不能用 WebGL 2（three.js 0.185 只用 WebGL 2；不能就请访客换浏览器）
@@ -139,6 +140,7 @@ export function createScene3D(cv, opts) {
   const sweepPiles = createSweep(scene, WORLD, (x, z) => gy(x, z)); // 要打扫的落叶（#368）：只画服务器确认过的堆数 // 挑水的扁担和水桶（#369）：只画服务器说挑着水的人 // 菜园的菜和水面（#366）：只画服务器确认过的状态
   const circuitMark = createCircuitMarker(scene, WORLD, (x, z) => gy(x, z)); // 绕塔的起点（#360）：佛塔本身不能点，点这块石板
   const birds = createBirds(scene, WORLD); // 鸟（#382）：画面的装饰，不是访客
+  const lotus = createLotus(scene, WORLD, (x, z) => gy(x, z)); // 莲池的莲叶、莲花（#382）：画面的装饰，只在有池子的地图
   const people = createPeople(scene,S,effects.monkAppearance,undefined,gy,renderTest); // 别人（人物低模用默认选项）
   const crowd = createCrowd(scene, S, () => effects.relief, renderTest); // 远处人群（#116）：名单外的真人，格子人数，大概位置；渲染测试只画模拟的格子（#333）
   if (effects.crowdOn && effects.crowdLook.atlas) crowd.preload(); // R5（#333 第 3 步）：图集先载，人群出现时已经在了（和远景人物共用一份，只下载一次）
@@ -326,6 +328,7 @@ export function createScene3D(cv, opts) {
     } else me.visible = false;
     crowd.update(Date.now(), tms, effects.crowdOn, { ...effects.crowdLook, brightness: monkLight?.brightness ?? 1, light: monkLight }); // 画法、淡一点、此刻的光线（和远景人物同一种亮度）
     lectureStage.update(tms);
+    lotus.update(tms, effects.lotus);
     { const near = birds.update(tms, effects.birds, focus); if (tms - earAt > 1000) { earAt = tms; opts.birdsNear?.(near, hour ? dayNight(hour()) : null); } } // 一秒告诉声音一次：最近的鸟多近、现在白天还是夜里
     garden.update(S.status === 'live' || S.status === 'demo' ? S.garden : null, Date.now() + (S.offset || 0), tms);
     carry.update(Date.now()); bricks.update(Date.now());
@@ -485,7 +488,7 @@ export function createScene3D(cv, opts) {
         if (o.isLight) o.dispose?.(); // 灯的阴影贴图（shadow.map）不在任何材质上，要灯自己放
       });
       for (const t of [scene.background, scene.environment]) if (t && t.isTexture) t.dispose();
-      for (const m of [effects, people, crowd, garden, carry, bricks, sweepPiles, circuitMark, birds, lectureStage, clouds, rain, templeLights, sunShadows]) try { m?.dispose?.(); } catch (e) { console.warn('[3d] dispose', e); }
+      for (const m of [effects, people, crowd, garden, carry, bricks, sweepPiles, circuitMark, birds, lotus, lectureStage, clouds, rain, templeLights, sunShadows]) try { m?.dispose?.(); } catch (e) { console.warn('[3d] dispose', e); }
       scene.clear();
       renderer.renderLists.dispose(); if (ownRenderer) renderer.dispose(); // 借来的 renderer 留给下一个画面
     },
