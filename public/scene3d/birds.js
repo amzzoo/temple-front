@@ -38,6 +38,18 @@ export function perches(world) {
   return out;
 }
 
+// 风铃（#382 "宝网发微妙音"的意象，只是参考）：佛塔伞盖、亭子檐下各挂一串，风吹偶尔响。照 WORLD 推，没有就没有
+const BELL_HEAR_M = 16;
+export function bellSpots(world) {
+  const out = [], mid = (poly) => ({ x: poly.reduce((s, p) => s + p[0], 0) / poly.length, z: poly.reduce((s, p) => s + p[1], 0) / poly.length });
+  for (const [k, poly] of Object.entries(world.blocks || {})) if (/^stupa\d*$/.test(k)) out.push(mid(poly));
+  const posts = Object.entries(world.blocks || {}).filter(([k]) => /^pavilion[EW][NS]$/.test(k)).map(([, p]) => mid(p));
+  if (posts.length) out.push({ x: posts.reduce((s, p) => s + p.x, 0) / posts.length, z: posts.reduce((s, p) => s + p.z, 0) / posts.length });
+  return out;
+}
+// 离最近的风铃多近：0 = 听不见，1 = 就在旁边（纯函数，测试直接用）
+export const bellNear = (spots, ear) => !ear ? 0 : Math.max(0, ...spots.map((b) => 1 - Math.hypot(b.x - ear.x, b.z - ear.z) / BELL_HEAR_M));
+
 const hash = (n) => { let x = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35); return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
 
 // 第 i 只鸟在本机时间 t（秒）的样子：{ x, y, z, yaw, fly }（纯函数，测试直接用）

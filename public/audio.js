@@ -2,7 +2,7 @@
 // 浏览器要求用户点过一次才能出声，所以 init() 只在点击时调用。
 
 export const Sound = {
-  ctx: null, master: null, dry: null, wet: null, noiseBuf: null, on: true, night: 0, day: 0, near: 0, ambientTimer: 0, // near：离最近的鸟多近（0..1，#382；画面每秒更新）
+  ctx: null, master: null, dry: null, wet: null, noiseBuf: null, on: true, night: 0, day: 0, near: 0, bells: 0, ambientTimer: 0, // near：离最近的鸟多近（0..1，#382；画面每秒更新）
 
   init() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
@@ -62,7 +62,19 @@ export const Sound = {
       // 鸟叫（#382）：靠近树上、塔上的鸟才听得见，越近越常叫、越大声；不在全寺一直放
       if (this.day > 0.3 && this.near > 0 && Math.random() < 0.14 * this.day * this.near) this.bird(this.near);
       if (this.near > 0.5 && Math.random() < 0.02 * this.near) this.noise(1.6, 'bandpass', 900, 0.6, 0.012 * this.near, 0, 0.5, 0.6); // 风吹树叶，轻轻的
+      if (this.bells > 0 && Math.random() < 0.035 * this.bells) this.windBells(this.bells); // 风铃（#382）：佛塔、亭子旁边才听得见，平均十几秒一阵
     }, 400);
+  },
+  // 风铃：五声音阶里随机两到四个音，轻、长、多一点殿堂的回音；越近越大声
+  windBells(v = 1) {
+    if (!this.ctx) return;
+    const notes = [1568, 1760, 2093, 2349, 2637], n = 2 + ((Math.random() * 3) | 0);
+    let when = 0;
+    for (let i = 0; i < n; i++) {
+      const f = notes[(Math.random() * notes.length) | 0];
+      this.tone(f, 0.012 * v, 2.4 + Math.random(), when, 'sine', 0.003, 0.7); this.tone(f * 2.76, 0.003 * v, 1.2, when, 'sine', 0.003, 0.7); // 小铃的泛音
+      when += 0.18 + Math.random() * 0.4;
+    }
   },
   bird(v = 1) {
     const c = this.ctx, n = 2 + ((Math.random() * 3) | 0), base = 2400 + Math.random() * 1400;

@@ -52,3 +52,17 @@ test('竹林精舍（没有菩提树、佛塔）也有地方停：池边三处�
   assert.ok(P.length >= 6, `${P.length}`);
   R.setWorld({ map: 'nalanda', courts: 4 });
 });
+
+test('风铃（amzzoo/temple#382）：佛塔、竹林的亭子旁边听得见，远了听不见', async () => {
+  const R = await import('../shared/rules.js');
+  const { bellSpots, bellNear } = await import('../public/scene3d/birds.js');
+  for (const map of ['nalanda', 'bamboo']) {
+    R.setWorld(map === 'bamboo' ? { map } : { map, courts: 4 });
+    const S = bellSpots(R.WORLD);
+    assert.equal(S.length, 1, map);
+    assert.ok(bellNear(S, { x: S[0].x + 3, z: S[0].z }) > 0.7, map + ' 近');
+    assert.equal(bellNear(S, { x: S[0].x + 30, z: S[0].z }), 0, map + ' 远');
+    assert.equal(bellNear(S, null), 0);
+  }
+  R.setWorld({ map: 'nalanda', courts: 4 });
+});
