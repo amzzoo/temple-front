@@ -803,6 +803,21 @@ const weatheringWords={
 };
 for(const [lang,w] of Object.entries(weatheringWords))I18N[lang].fx_weathering=w;
 
+// 远处灯火柔光（amzzoo/temple#74）：开关和强度（strength 共用已有的词条）
+const lampGlowWords={
+  "zh": "远处灯火柔光",
+  "zh-Hant": "遠處燈火柔光",
+  "en": "Soft glow of distant lamps",
+  "ja": "遠くの灯火のやわらかな光",
+  "ko": "먼 등불의 은은한 빛",
+  "vi": "Ánh sáng dịu của đèn ở xa",
+  "th": "แสงนวลของตะเกียงที่อยู่ไกล",
+  "my": "အဝေးရှိ မီးအိမ်များ၏ နူးညံ့သော အလင်း",
+  "km": "ពន្លឺទន់ៗនៃចង្កៀងនៅឆ្ងាយ",
+  "si": "දුර ඇති පහන්වල මෘදු එළිය",
+  "hi": "दूर के दीपों की कोमल रोशनी"
+};
+for(const [lang,w] of Object.entries(lampGlowWords))I18N[lang].fx_lampGlow=w;
 // 分叉树干（amzzoo/temple#74）
 const branchesWords={
   "zh": "分叉树干",
