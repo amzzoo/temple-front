@@ -211,11 +211,12 @@ const seatedBuddha = () => merge([
   part(cyl(0.38, 0.55, 1.05, 18), 0xc98a33, { y: 1.97 }),
   part(new THREE.SphereGeometry(0.3, 14, 10), 0xc98a33, { y: 2.78 }),
 ]);
-// 竹林精舍的山门柱（#511，照原型 gateModel()：石础、圆柱、红色柱头；横梁在 bamboo-grove.js）
+// 竹林精舍的山门柱（#511，照原型 gateModel()：石础、圆柱、红色柱头；横梁在 bamboo-grove.js）。
+// 比原型高约 2 米（柱头 6.5 米）：到达点（z=39）的预设镜头离地约 5.5 米、正好在山门旁边，横梁要高过镜头才不会一进来就挡住整个画面（线上实测）
 const groveGatePost = () => () => merge([
   part(box(1.4, 0.42, 1.5), STONE.sandDark, { y: 0.21 }),
-  part(cyl(0.38, 0.38, 3.8, 12), 0xd2b98e, { y: 2.3 }),
-  part(box(1, 0.34, 1), 0x8a3a2a, { y: 4.25 }),
+  part(cyl(0.4, 0.4, 5.9, 12), 0xd2b98e, { y: 3.35 }),
+  part(box(1, 0.34, 1), 0x8a3a2a, { y: 6.35 }),
 ]);
 const SHAPES = [
   [/^hall[WES]/, brickWall(4.4)],             // 大殿的墙
