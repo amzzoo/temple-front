@@ -101,8 +101,11 @@ export function createPeople(scene, S, appearance={on:false,detail:1}, vatOption
   const variants=vatOptions?.variants??(!vatOptions&&!renderTest);
   const vat2=variants?createMonkVat(scene,{...vatOptions,variant:MONK2,onDraw:renderTest?count=>record("vat",count,MONK2.vat.tris,2):undefined}):null;
   const atlas2=variants?createMonkImpostors(scene,vatOptions?.loadAtlas,renderTest?count=>record("atlas",count,2,1):undefined,MONK2):null;
-  const ready2=()=>!!(vat2?.ready&&atlas2?.ready);
-  const choose=id=>ready2()&&monkVariantOf(id)===1;
+  // #481：第二种僧人的低模（约 1.6 MB）画面上真的有这种僧人才下载，远景图集（约 1.4 MB）远处真的有这种僧人才下载；
+  // 没下载好之前照旧画成第一种；画面上只有一种僧人时，另一种不下载。
+  let monkOn=false,want2=false;
+  const need2=()=>{if(vat2&&monkOn&&!want2){want2=true;vat2.configure(true);}};
+  const choose=id=>!!vat2?.ready&&monkVariantOf(id)===1;
   const lod=createMonkLOD(),sphere=new THREE.Sphere(new THREE.Vector3(),1.15),viewCenter=new THREE.Vector3();
   const testMatrix=new THREE.Matrix4();
   let lodOptions={on:true,nearLimit:60};
@@ -208,10 +211,12 @@ export function createPeople(scene, S, appearance={on:false,detail:1}, vatOption
       }):[];
       testVisible=actors;
     }else actors=update(now,pnow,useLod?view:null);
+    if(vat2&&monkOn&&!want2&&(monkVariantOf(S.me)===1&&self?.p||actors.some(a=>monkVariantOf(a.id)===1)))need2();
     for(const actor of actors){actor.variant=choose(actor.id);if(actor.variant)actor.clip=variantClip(actor.clip,MONK_FRAMES.vat.clips);}
     if(useLod){
       const tiers=lod.update(actors,pnow,{nearLimit:Math.round(lodOptions.nearLimit)});
-      if(tiers.far.length)impostors.load();
+      if(tiers.far.some(e=>!e.actor.variant))impostors.load();
+      if(tiers.far.some(e=>e.actor.variant))atlas2?.load();
       impostors.draw(tiers.far.filter(e=>!e.actor.variant),view.camera.position,brightness,view.monkLight);
       atlas2?.draw(tiers.far.filter(e=>e.actor.variant),view.camera.position,brightness,view.monkLight);
       for(const {actor,coverage} of tiers.near){
@@ -241,7 +246,7 @@ export function createPeople(scene, S, appearance={on:false,detail:1}, vatOption
   const meshes = () => [...shown.values()].filter((e) => e.shown && !S.people.get(e.mesh.userData.id)?.leaving).map((e) => e.mesh);
 
   return {update:frame,meshes,configure(next,monkModel=false,nextLod=lodOptions){
-    configure(next);lodOptions=nextLod;vat.configure(monkModel);vat2?.configure(monkModel);if(monkModel)atlas2?.load();
+    configure(next);lodOptions=nextLod;monkOn=monkModel;vat.configure(monkModel);if(!monkModel){want2=false;vat2?.configure(false);}else if(want2)vat2?.configure(true);
   },resetLOD:()=>lod.reset(),testPositions:()=>testVisible,
   testStats:()=>renderTest&&({visible:testVisible.length,culled:Math.max(0,renderTest.count-testVisible.length),
     vatState:vat.ready?'ready':vat.state==='ready'?'off':vat.state,atlasState:impostors.state,...drawn,
