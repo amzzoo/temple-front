@@ -2,9 +2,22 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { lectureGain, lecturePlaces } from '../shared/lectures.js';
 import { monkGeometry } from './people.js';
+import { loadPlazaBuddha } from './plaza-buddha.js';
 
-export function createLectureStage(scene,world) {
+export function createLectureStage(scene,world,{loadBuddha=loadPlazaBuddha,onBuddhaReady=()=>{}}={}) {
   const places=lecturePlaces(world), group=new THREE.Group();group.visible=false;scene.add(group);
+  // #102: the outdoor statue is independent of the lecture programme and visitor actors.
+  const dais=places.find(p=>p.id==='dais');
+  const statueRoot=new THREE.Group();statueRoot.name='plaza-buddha';
+  let disposed=false,statue=null,buddhaState=dais?'loading':'absent';
+  if(dais){
+    statueRoot.position.set(dais.x,dais.y||0,dais.z);statueRoot.rotation.y=dais.yaw||0;scene.add(statueRoot);
+    Promise.resolve().then(()=>disposed?null:loadBuddha()).then(asset=>{
+      if(!asset)return;
+      if(disposed){asset.dispose();return;}
+      statue=asset;statueRoot.add(asset.mesh);buddhaState='ready';onBuddhaReady();
+    }).catch(e=>{if(!disposed){buddhaState='failed';console.warn('[plaza-buddha]',e);}});
+  }
   const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=512;
   const context=canvas.getContext('2d'), poster=new THREE.CanvasTexture(canvas);poster.colorSpace=THREE.SRGBColorSpace;
   const geometry=new THREE.PlaneGeometry(1,1), figureGeometry=monkGeometry(true);
@@ -14,7 +27,7 @@ export function createLectureStage(scene,world) {
   const clothMaterial=new THREE.MeshLambertMaterial({color:0xeee7d4,side:THREE.DoubleSide});
   const frameMaterial=new THREE.MeshLambertMaterial({color:0x30271e});
   const figureMaterial=new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true});
-  const stages=places.map(p=>{
+  const stages=places.filter(p=>p.id!=='dais').map(p=>{
     const root=new THREE.Group();root.position.set(p.x,p.y||0,p.z);root.rotation.y=p.yaw||0;group.add(root);
     const frame=new THREE.Mesh(geometry,frameMaterial);frame.position.set(0,3.9,-0.03);frame.scale.set(7.4,4.3,1);root.add(frame);
     const cloth=new THREE.Mesh(geometry,clothMaterial);cloth.position.set(0,3.9,0);cloth.scale.set(7,3.94,1);root.add(cloth);
@@ -23,7 +36,7 @@ export function createLectureStage(scene,world) {
     const platform=new THREE.Mesh(platformGeometry,frameMaterial);platform.position.set(0,0.225,0.05);root.add(platform);
     const figure=new THREE.Mesh(figureGeometry,figureMaterial);figure.position.set(0,p.builtInPlatform?0:0.45,0.12);figure.scale.setScalar(1.55);root.add(figure);
     const plaque=new THREE.Mesh(geometry,posterMaterial);plaque.position.set(0,2.7,0.18);plaque.scale.set(3.2,1.6,1);root.add(plaque);
-    return {frame,cloth,image,figure,plaque,rollers,platform,builtInPlatform:p.builtInPlatform,screen:p.screen!==false}; // 露天说法场（screen: false，amzzoo/temple#76）：不立幕布，视频节目也画讲经人物
+    return {frame,cloth,image,figure,plaque,rollers,platform,builtInPlatform:p.builtInPlatform,screen:p.screen!==false}; // 室内讲堂保持原节目展示
   });
   let texture=null,video=null,lastText='',lastFrame={active:false};
   const setText=(label,episode)=>{
@@ -43,7 +56,7 @@ export function createLectureStage(scene,world) {
     },
     update(t){if(!group.visible)return;for(const s of stages)s.figure.rotation.x=lastFrame.episode?.kind==='audio'?Math.sin(t/900)*0.018:0;},
     volumeAt: (position) => lectureGain(position, places),
-    debug:()=>({visible:group.visible,kind:lastFrame.episode?.kind,places:places.length,videoReady:!!video?.videoWidth}),
-    dispose(){scene.remove(group);texture?.dispose();poster.dispose();geometry.dispose();figureGeometry.dispose();rollerGeometry.dispose();platformGeometry.dispose();for(const m of [posterMaterial,clothMaterial,frameMaterial,figureMaterial])m.dispose();},
+    debug:()=>({visible:group.visible,kind:lastFrame.episode?.kind,places:places.length,videoReady:!!video?.videoWidth,buddhaState}),
+    dispose(){if(disposed)return;disposed=true;scene.remove(statueRoot);statue?.dispose();statue=null;scene.remove(group);texture?.dispose();poster.dispose();geometry.dispose();figureGeometry.dispose();rollerGeometry.dispose();platformGeometry.dispose();for(const m of [posterMaterial,clothMaterial,frameMaterial,figureMaterial])m.dispose();},
   };
 }

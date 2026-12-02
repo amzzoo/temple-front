@@ -7,7 +7,7 @@ const root = new URL('../', import.meta.url);
 const cwd = fileURLToPath(root);
 const outside = new Set(['.gitattributes', '.github/workflows/ci.yml', '.github/workflows/auto-merge.yml', '.github/workflows/pages.yml', '.github/workflows/trigger-private-sync.yml', '.gitignore', 'README.md', 'LICENSE', 'package.json', 'docs/AUDIT.md', 'docs/PUBLIC-FILES.tsv', 'docs/SOURCE.md', 'scripts/audit.mjs', 'scripts/auto-merge.mjs', 'scripts/geometry-version.mjs', 'scripts/half-atlas.py','scripts/prebuild-scene-geometry.mjs', 'scripts/v34-worship-assets.py', 'scripts/serve.mjs', 'scripts/smoke-browser.mjs', 'test/_browser-paths.js']);
 const shared = /^shared\/(?:bamboo|bricks|crowd|cushions|garden|lectures|perf|room|rules|settings|sweep|wire|world)\.js$/;
-const allowed = /^public\/(?:[a-z0-9-]+\.(?:js|json|html|svg|webmanifest)|models\/(?:README\.md|monk2?-(?:vat\.bin|uv\.bin|index\.bin|color\.jpg|impostor-atlas(?:-half)?\.webp)|monk2-manifest\.json)|scene-data\/(?:manifest\.json|[a-f0-9]{64}\.bin)|scene3d\/[a-z0-9-]+\.js|textures\/(?:README\.md|(?:brick|ground|stone|paving|wood)-(?:color|normal|rough|ao)\.webp)|vendor\/(?:README\.md|three\.(?:module\.min\.js|core\.min\.js|LICENSE))|lecture-media\/(?:README\.md|lotus\/(?:README\.md|cbeta-header\.xml|lotus-text\.json)))$/;
+const allowed = /^public\/(?:[a-z0-9-]+\.(?:js|json|html|svg|webmanifest)|models\/(?:README\.md|plaza-buddha\.glb|monk2?-(?:vat\.bin|uv\.bin|index\.bin|color\.jpg|impostor-atlas(?:-half)?\.webp)|monk2-manifest\.json)|scene-data\/(?:manifest\.json|[a-f0-9]{64}\.bin)|scene3d\/[a-z0-9-]+\.js|textures\/(?:README\.md|(?:brick|ground|stone|paving|wood)-(?:color|normal|rough|ao)\.webp)|vendor\/(?:README\.md|three\.(?:module\.min\.js|core\.min\.js|LICENSE))|lecture-media\/(?:README\.md|lotus\/(?:README\.md|cbeta-header\.xml|lotus-text\.json)))$/;
 const files = new Set();
 for (const entry of execFileSync('git', ['ls-files', '--stage', '-z'], { cwd, encoding: 'utf8', maxBuffer: 4*1024*1024 }).split('\0').filter(Boolean)) {
   const m = /^100644 [a-f0-9]+ 0\t([^\r\n\t]+)$/.exec(entry);
@@ -36,6 +36,10 @@ for (const p of files) {
     assert.ok(u.origin==='https://local.invalid' && local.has(u.pathname.slice(1)), 'Missing module/resource '+p+': '+spec);
   }
 }
+assert.ok(files.has('public/models/plaza-buddha.glb'),'Missing plaza Buddha');
+const buddha=await readFile(new URL('public/models/plaza-buddha.glb',root));
+assert.equal(buddha.length,1813064);
+assert.equal(createHash('sha256').update(buddha).digest('hex'),'8881b63855ee02519ed7a441f0bbbe693e930f55122789f3ec5f4880cbb4143e');
 const manifest = JSON.parse(await readFile(new URL('public/scene-data/manifest.json',root),'utf8'));
 for (const jobs of Object.values(manifest.worlds)) for (const hash of Object.values(jobs)) {
   const data = await readFile(new URL('public/scene-data/'+hash+'.bin',root));
