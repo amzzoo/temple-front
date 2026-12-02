@@ -197,7 +197,7 @@ const lecture = createLecturePlayer({
   root: $('#lecturePanel'), media: $('#lectureMedia'), t: (key, values) => t(key, values),
   now: () => Date.now() + S.offset, config: () => CFG, connected: () => canAct() || S.status === 'watch', entered: () => scene.FX.entered,
   muted: () => !Sound.on,
-  volume: () => { if (S.status === 'watch') return 0; const p = S.people.get(S.me); return scene.lectureVolume?.(p ? posAt(p, Date.now()) : null) || 0; }, // 走近讲堂、露天说法场就自动听到（#76）
+  volume: () => { if (S.status === 'watch') return 0; const p = S.people.get(S.me); return scene.lectureVolume?.(p ? posAt(p, Date.now()) : null) || 0; }, // 离讲堂、露天说法场多近：> 0 才显示"开始听"；按了以后照它定音量（#76 P1）
   positionless: () => S.status === 'watch', manualVolume: WATCH_VOLUME, // 观礼的人没有自己的位置：不自动播放，自己按"开始听"才用固定音量听（#76、#148 Codex P2）
   onFrame: (frame) => scene.setLecture?.(frame),
 });
@@ -1005,7 +1005,7 @@ document.addEventListener('visibilitychange', () => {
 function enterTemple(automatic=false) {
   if(loadStage!==3||sceneEntered)return;
   if(automatic){$('#intro').style.transition='none';scene.FX.veil=0;}
-  else { Sound.init(); lecture.unlock(); } // 入寺那一下点击：替讲堂的声音拿到播放许可，之后走近就自动听到（#76；iOS 只认点击里的播放）
+  else Sound.init(); // 讲堂不在这里先拿播放许可、不拉取媒体（#76 P1）：走近讲堂按了"开始听"才在那一下点击里播
   $('#intro').classList.add('gone');
   scene.FX.entered=true;sceneEntered=true;
   if(scene.renderTest)$('#renderTestPanel').hidden=false;
