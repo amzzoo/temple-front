@@ -32,18 +32,20 @@ export function flowerGeometry() {
   return merge(ps);
 }
 
-const ponds = (world) => Object.entries(world.blocks || {}).filter(([k]) => /^pond\d*$/.test(k)).map(([, poly]) => {
+const ponds = (world) => Object.entries(world.blocks || {}).filter(([k]) => /^pond(\d*|[WE])$/.test(k)).map(([, poly]) => {
   const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
   return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, rx: (x1 - x0) / 2 - 0.25, rz: (z1 - z0) / 2 - 0.25 };
 });
 
 // 每个池子里的叶子和花（纯函数，测试直接用）：density 1 约每 1.6 平方米一片叶子，三片里有一朵花；都在水面的椭圆里、不碰到池边
+export const PER_POND = 50;
 export function lotusLayout(world, density = 1) {
   const pads = [], flowers = [];
   ponds(world).forEach((p, pi) => {
     if (p.rx <= 0.3 || p.rz <= 0.3) return;
-    const n = Math.max(0, Math.round((Math.PI * p.rx * p.rz / 1.6) * density));
+    // 大池（#511 照原型的两口 16×22 方池）不铺满：一口池最多 PER_POND 片（乘密度），水面照样看得到
+    const n = Math.max(0, Math.round(Math.min(Math.PI * p.rx * p.rz / 1.6, PER_POND) * density));
     for (let i = 0; i < n; i++) {
       const s = pi * 1000 + i, a = hash(s * 3 + 1) * Math.PI * 2, d = Math.sqrt(hash(s * 3 + 2));
       const r = 0.22 + hash(s * 3 + 3) * 0.28; // 叶子半径
