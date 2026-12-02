@@ -106,7 +106,7 @@ export function createMonkVat(scene, { fetchBytes = (u) => fetch(u).then((r) => 
     geo.setAttribute('aAnim', anim); geo.setAttribute('aFade', fade);
     mesh = new THREE.InstancedMesh(geo, mat, cap); mesh.customDepthMaterial = depth; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     if (old) { mesh.instanceMatrix.array.set(old.instanceMatrix.array); anim.array.set(oldAnim.array); fade.array.set(oldFade.array); }
-    mesh.frustumCulled = false; mesh.castShadow = true; mesh.count = 0; mesh.name = variant?variant.prefix+'-vat':'monk-vat';
+    mesh.frustumCulled = false; mesh.castShadow = true; mesh.userData.dynamicCaster = true; mesh.count = 0; mesh.name = variant?variant.prefix+'-vat':'monk-vat';
     if(onDraw)mesh.onAfterRender=()=>onDraw(mesh.count);
     scene.add(mesh);
   }

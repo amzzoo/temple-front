@@ -20,6 +20,7 @@ export const EFFECTS = [
   ['pbr','fx_pbr','distance',4,80,1,24],
   ['lamps','fx_lamps','strength',0,2,0.1,1],
   ['sunShadows','fx_sunShadows','resolution',[512,1024,2048],null,null,1024],
+  ['staticShadows','fx_staticShadows'], // 静态投影（amzzoo/temple#74）：建筑、墙、树投到地上的阴影，只在太阳方向变了才重画；开实时太阳阴影时停用
   ['horizon','fx_horizon'],
   ['treeCards','fx_treeCards'],
   ['geometryStream','fx_geometryStream'],
@@ -41,7 +42,7 @@ export const EFFECTS = [
   ['birds','fx_birds','count',0,16,1,8], // 鸟（amzzoo/temple#382）：停在菩提树、佛塔顶上，偶尔飞过；靠近才听得见鸟叫。只是画面，不算人数
 ];
 export const defaults = (mobile=false) => Object.fromEntries(EFFECTS.map(([id,,param,,,,value]) => {
-  const on = !['sunShadows','lampShadows'].includes(id) && !(mobile && ['grass','leaves','normals'].includes(id));
+  const on = !['sunShadows','lampShadows'].includes(id) && !(mobile && ['grass','leaves','normals','staticShadows'].includes(id));
   const initial=mobile&&id==='monkSmooth'?1:mobile&&id==='contact'?.20:mobile&&id==='monkAtlas'?0.5:value;
   return [id, param ? {on, [param]:initial} : {on}];
 }));
@@ -59,7 +60,7 @@ export function normalizeEffects(raw,mobile=false){
 // 不是自动画质（不量 FPS、不替访客改）。只动马上生效、吃设备的几项；要重建的（smooth、bevel、monkSmooth）、地势、地面图案不动。
 // "均衡"就是这台设备的默认值（手机照样关草、落叶、法线）。各档的内容是起点，维护者看过再调。
 export const PRESETS=['saver','balanced','fine'];
-const PRESET_SWITCHED=['bricks','grass','gravel','leaves','contact','normals','photo','allMaps','pbr','sunShadows','lampShadows','clouds','lotus','birds','weathering','lampGlow','branches'];
+const PRESET_SWITCHED=['bricks','grass','gravel','leaves','contact','normals','photo','allMaps','pbr','sunShadows','staticShadows','lampShadows','clouds','lotus','birds','weathering','lampGlow','branches'];
 export const PRESET_KEYS=[...PRESET_SWITCHED,'anisotropy','dpr','monkLod','monkAtlas'];
 export function presetPatch(name,mobile=false){
   if(!PRESETS.includes(name))return null;
