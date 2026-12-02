@@ -144,7 +144,7 @@ export function createScene3D(cv, opts) {
   const lotus = createLotus(scene, WORLD, (x, z) => gy(x, z)); // 莲池的莲叶、莲花（#382）：画面的装饰，只在有池子的地图
   const people = createPeople(scene,S,effects.monkAppearance,undefined,gy,renderTest); // 别人（人物低模用默认选项）
   const crowd = createCrowd(scene, S, () => effects.relief, renderTest); // 远处人群（#116）：名单外的真人，格子人数，大概位置；渲染测试只画模拟的格子（#333）
-  if (effects.crowdOn && effects.crowdLook.atlas) crowd.preload(); // R5（#333 第 3 步）：图集先载，人群出现时已经在了（和远景人物共用一份，只下载一次）
+  if (effects.crowdOn && effects.crowdLook.atlas) crowd.preload(effects.monkAtlasScale); // R5（#333 第 3 步）：图集先载，人群出现时已经在了（和远景人物共用一份，只下载一次）
   // 自己：和大家一样的僧人，脚下一圈淡淡的光（认得出哪一个是自己）
   const me = new THREE.Group();
   const meBody = new THREE.Mesh(people.geo.selfStand,new THREE.MeshLambertMaterial({vertexColors:true,flatShading:people.flatShading}));
@@ -305,7 +305,7 @@ export function createScene3D(cv, opts) {
     const nativeDpr=devicePixelRatio||1;
     const dpr=selectedDpr===0?nativeDpr:selectedDpr??Math.min(nativeDpr,lowPower?1:1.5);
     if(dpr!==renderer.getPixelRatio())renderer.setPixelRatio(dpr);
-    people.configure(effects.monkAppearance, effects.monkModelOn,effects.monkLod);
+    people.configure(effects.monkAppearance, effects.monkModelOn,effects.monkLod,effects.monkAtlasScale);
     if(meBody.material.flatShading!==people.flatShading){
       meBody.material.flatShading=people.flatShading;
       meBody.material.needsUpdate=true;

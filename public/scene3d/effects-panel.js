@@ -65,6 +65,7 @@ export function mountEffectsPanel(root,effects,t){
      const choice=option.value;
      if(param==='bias')option.textContent=choice==='0'?t('fx_auto'):choice==='99'?t('fx_baseMip'):choice;
      else if(param==='pixelRatio')option.textContent=choice==='0'?t('fx_native'):choice+'×';
+     else if(param==='scale')option.textContent=t(choice==='0.5'?'fx_atlasHalf':'fx_atlasFull');
      else option.textContent=choice;
     }
    }
