@@ -43,3 +43,12 @@ test('白天鸟叫、夜里虫鸣：照访客当地的钟点', () => {
   const audio = fs.readFileSync(new URL('../public/audio.js', import.meta.url), 'utf8');
   assert.match(audio, /this\.near > 0 && Math\.random\(\) < 0\.14 \* this\.day \* this\.near\) this\.bird\(this\.near\)/, '靠近才叫、越近越大声');
 });
+
+test('竹林精舍（没有菩提树、佛塔）也有地方停：池边三处、竹丛梢头（amzzoo/temple#382、#414）', async () => {
+  const R = await import('../shared/rules.js');
+  R.setWorld({ map: 'bamboo' });
+  const P = perches(R.WORLD);
+  assert.ok(P.filter((p) => p.y < 0.5).length === 3, '池边三处');
+  assert.ok(P.length >= 6, `${P.length}`);
+  R.setWorld({ map: 'nalanda', courts: 4 });
+});

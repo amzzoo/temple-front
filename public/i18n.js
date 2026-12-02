@@ -590,6 +590,18 @@ for(const [lang,words] of Object.entries(birdWords)){
   [I18N[lang].fx_birds,I18N[lang].fx_count]=words;
 }
 
+// 莲池（amzzoo/temple#382）：开关和多少（density 共用已有的词条）
+const lotusWords={
+  zh:'莲池的莲叶、莲花',
+  'zh-Hant':'蓮池的蓮葉、蓮花',
+  en:'Lotus leaves and flowers in the pond',
+  ja:'池のハスの葉と花',
+  ko:'연못의 연잎과 연꽃',
+  vi:'Lá sen, hoa sen trong ao',
+  th:'ใบบัวและดอกบัวในสระ',
+};
+for(const [lang,w] of Object.entries(lotusWords))I18N[lang].fx_lotus=w;
+
 const renderTestKeys=["banner", "title", "count", "entrance", "plaza", "exit", "loading", "model_off", "assets_failed", "unavailable", "population", "wait_population", "scene", "actors"];
 const renderTestWords={
   "zh": ["模拟渲染测试 · 人群仅在此浏览器生成", "人物渲染测试", "模拟他人", "山门视角", "广场视角", "退出测试", "场景资源仍在准备，性能读数会变化", "动画人物模型已关闭", "人物资源载入失败", "模拟渲染测试无法启动", "模拟 {count} · 视锥内 {visible} · 剔除 {culled} · VAT {vatOther} · 图集 {atlas} · 自己 {self} · 远处人群 {crowdDrawn} / {crowd}（{crowdMode}） · 人群上传 {crowdKB} KB/帧", "模拟 {count} · 自己 {self} · 远处人群 {crowd}", "全场景 {fps} FPS · 帧时间 {ms} / P95 {p95} ms · {frames} 帧 · DPR {dpr} · 绘制 {calls} · 三角形 {triangles} · 几何 {geometries} · 纹理 {textures} · GPU 利用率未知", "人物颜色绘制（含自己）{calls} 次 · 三角形 {triangles} · 使用几何 {geometries} / 纹理 {textures}"],

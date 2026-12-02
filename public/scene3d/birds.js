@@ -28,6 +28,13 @@ export function perches(world) {
   const out = [], center = (poly) => ({ x: poly.reduce((s, p) => s + p[0], 0) / poly.length, z: poly.reduce((s, p) => s + p[1], 0) / poly.length });
   if (world.blocks?.bodhi) { const c = center(world.blocks.bodhi); for (const [x, y, z, r] of BODHI_CROWNS.slice(1)) out.push({ x: c.x + x * 1.2 + Math.sign(x || 1) * r * 0.6, y: y + r * 0.35, z: c.z + z * 1.2 + Math.sign(z || 1) * r * 0.5 }); }
   if (world.blocks?.stupa) { const c = center(world.blocks.stupa); out.push({ x: c.x, y: 3.6 * 1.45 + 0.05, z: c.z }, { x: c.x + 0.5, y: 3.0 * 1.45 + 0.02, z: c.z }); }
+  // 池边（#382 "池边"）：池子外缘的沙边上三处；竹丛顶上（竹林精舍没有菩提树、佛塔，#414）：前几丛的梢头
+  for (const [k, poly] of Object.entries(world.blocks || {})) {
+    if (/^pond\d*$/.test(k)) { const c = center(poly), xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]), rx = (Math.max(...xs) - Math.min(...xs)) / 2, rz = (Math.max(...zs) - Math.min(...zs)) / 2;
+      for (const a of [0.4, 2.3, 4.2]) out.push({ x: c.x + Math.cos(a) * rx, y: 0.12, z: c.z + Math.sin(a) * rz }); }
+  }
+  const clumps = Object.keys(world.blocks || {}).filter((k) => /^bamboo\d+$/.test(k)).slice(0, 6);
+  for (const k of clumps) { const c = center(world.blocks[k]); out.push({ x: c.x, y: 6.2, z: c.z }); }
   return out;
 }
 

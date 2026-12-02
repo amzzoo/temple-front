@@ -103,7 +103,7 @@ export function createEffects(scene,world,mobile,ground,maxAnisotropy=1,outsideC
   get sunShadows(){return options.sunShadows.on;},get shadowResolution(){return options.sunShadows.resolution;},get clouds(){return options.clouds.on;},
   get pixelRatio(){return options.dpr.on?options.dpr.pixelRatio:null;},
   get loadingPending(){return !paused&&(!photosStarted||stream.busy||uploads.length>0);},
-  get monkAppearance(){return options.monkSmooth;},get relief(){return relief;},get mist(){return options.mist;},heightAt,get crowdOn(){return options.crowd.on;},get crowdLook(){return {atlas:options.crowdAtlas.on,faint:options.crowd.faint};},get monkModelOn(){return options.monkModel.on;},get birds(){return options.birds;},
+  get monkAppearance(){return options.monkSmooth;},get relief(){return relief;},get mist(){return options.mist;},heightAt,get crowdOn(){return options.crowd.on;},get crowdLook(){return {atlas:options.crowdAtlas.on,faint:options.crowd.faint};},get monkModelOn(){return options.monkModel.on;},get birds(){return options.birds;},get lotus(){return options.lotus;},
   get monkLod(){return options.monkLod;},
   get contactShadows(){return options.contact.on;},
   setLoadPaused(on){paused=on;report();},
