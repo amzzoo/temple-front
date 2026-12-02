@@ -56,7 +56,7 @@ export function createSunShadows(scene, sun, world = null) {
   sun.shadow.bias=-0.0002;
   const direction=new Vector3(),drawn=new Vector3();
   const frame=world?.walk?.length?staticShadowFrame(world):null;
-  let mode='off',dirty=true,pending=false,lastDraw=-Infinity;
+  let mode='off',dirty=true,pending=false,lastDraw=-Infinity,redraws=0;
   function setFrustum(next){
     const r=next==='static'?frame.radius:16;
     const box=next==='static'?{left:-r,right:r,top:r,bottom:-r,near:1,far:r*2+30}:follow;
@@ -85,7 +85,7 @@ export function createSunShadows(scene, sun, world = null) {
         if(pending&&now-lastDraw>=INVALIDATE_MS)dirty=true;
         sun.target.position.set(frame.x,0,frame.z);
         sun.position.copy(sun.target.position).addScaledVector(direction,frame.radius+15);
-        if(dirty){shadow.needsUpdate=true;drawn.copy(direction).divideScalar(len);dirty=false;pending=false;lastDraw=now;}
+        if(dirty){shadow.needsUpdate=true;drawn.copy(direction).divideScalar(len);dirty=false;pending=false;lastDraw=now;redraws++;}
         return;
       }
       if(mode==='live')sun.target.position.set(Math.round(viewer.x),0,Math.round(viewer.z));
@@ -101,6 +101,7 @@ export function createSunShadows(scene, sun, world = null) {
     },
     active:()=>sun.castShadow,
     mode:()=>mode,
+    redraws:()=>redraws, // 静态投影重画过几次（性能面板）
     resolution:()=>sun.shadow.mapSize.x,
   };
 }

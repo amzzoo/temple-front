@@ -27,12 +27,14 @@ test('静态投影：只在太阳转过 1°、几何载入一批（最多每 2 �
   assert.equal(sun.castShadow,true);
   assert.equal(sun.shadow.autoUpdate,false,'平常每帧不跑阴影 pass');
   assert.equal(sun.shadow.needsUpdate,true,'第一次要画');
+  assert.equal(s.redraws(),1);
   const f=staticShadowFrame(WORLD);
   assert.deepEqual(sun.target.position.toArray(),[f.x,0,f.z],'不跟着访客走');
   assert.equal(sun.shadow.camera.right,f.radius);
   sun.shadow.needsUpdate=false; // three 画完会设回 false
   s.update({x:30,z:-20},false,true,1024,true,16);
   assert.equal(sun.shadow.needsUpdate,false,'走动不重画');
+  assert.equal(s.redraws(),1);
   s.setDirection(0.3,0.9,0.31);
   s.update(eye,false,true,1024,true,32);
   assert.equal(sun.shadow.needsUpdate,false,'转了不到 1°');

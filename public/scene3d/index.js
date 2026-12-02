@@ -104,8 +104,10 @@ export function createScene3D(cv, opts) {
   const ground = flat(WORLD.walk, 0, COL.court);ground.receiveShadow=true;scene.add(ground); // 可走的庭院
   const lectureStage = createLectureStage(scene, WORLD);
   let earAt = 0;
+  let loadKey=''; // 静态投影：载入完一件（几何、树叶、贴图）才重画，载入进度的其他回报不算
   const effects = createEffects(scene, WORLD, mobile,
-    ground, renderer.capabilities.getMaxAnisotropy(),COL.outside,(p)=>{sunShadows.invalidate();onLoad?.(p);},texture=>renderer.initTexture(texture),{persist:!renderTest}); // 每个障碍画在它的占地上
+    ground, renderer.capabilities.getMaxAnisotropy(),COL.outside,(p)=>{const key=p.done+'/'+p.total;if(key!==loadKey){loadKey=key;sunShadows.invalidate();}onLoad?.(p);},texture=>renderer.initTexture(texture),{persist:!renderTest}); // 每个障碍画在它的占地上
+  const configureEffects=effects.configure;effects.configure=(patch)=>{sunShadows.invalidate();return configureEffects(patch);}; // 开关树枝、树叶卡这类会投影的东西：静态投影要重画
   const clouds = createClouds(scene);
   const lampGlow = createLampGlow(scene, WORLD); // 远处灯火柔光（#74）：夜里每盏油灯一团光晕，一次 draw
   // 时辰：照访客当地的钟点换天色、光线、灯笼、星星
@@ -452,6 +454,7 @@ export function createScene3D(cv, opts) {
         geometries:renderer.info.memory.geometries,
         textures:renderer.info.memory.textures,
         longTasks,
+        shadowRedraws:sunShadows.redraws(),
       };
     },
     renderTest:renderTest?{
