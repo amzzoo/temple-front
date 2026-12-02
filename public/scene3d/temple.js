@@ -13,8 +13,9 @@ import { beveledBox } from './bevel.js';
 import { worldUV } from './materials.js';
 import { inPolygon } from './effects-config.js';
 import { varyGeometry } from './variation.js';
-// 只有太阳的阴影镜头看得到的图层（lighting.js 照这个数字打开）：在殿里剖开的屋顶放在这里，照样挡光（室内遮光，#74）
-export const SHADOW_ONLY_LAYER = 1;
+// 在殿里剖开的屋顶换上这个材质：不写颜色、不写深度，镜头看不到；阴影 pass 照样画它，殿里照样有屋顶的影子（室内遮光，#74）。
+// 不用图层：three 的阴影 pass 拿主镜头的图层来筛，放到别的图层就不投影了。
+export const SHADOW_ONLY = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 import { BODHI_CROWNS, createBodhiCards } from './foliage.js';
 import { lampTops, lampFlames } from './lamps.js';
 
@@ -478,11 +479,13 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
   style=options;
   fitModels(WORLD);
   let variation=options?.variation.on?options.variation.strength:0,viewer,indoor=options?.indoorShade?.on??true;
-  // 在殿里剖开屋顶：镜头看不到屋顶；室内遮光（amzzoo/temple#74）开着的时候，屋顶照样挡太阳（放到只有阴影镜头看得到的图层），殿里是暗的
+  // 在殿里剖开屋顶：镜头看不到屋顶；室内遮光（amzzoo/temple#74）开着的时候，屋顶照样挡太阳（换上 SHADOW_ONLY），殿里是暗的
   const cutaway=(mesh,poly)=>{
     const inside=Boolean(viewer)&&inPolygon(viewer.x,viewer.z,poly);
+    const shadowOnly=inside&&indoor;
     mesh.visible=!inside||indoor;
-    mesh.layers.set(inside&&indoor?SHADOW_ONLY_LAYER:0);
+    if(shadowOnly&&mesh.material!==SHADOW_ONLY){mesh.userData.material=mesh.material;mesh.material=SHADOW_ONLY;}
+    else if(!shadowOnly&&mesh.material===SHADOW_ONLY)mesh.material=mesh.userData.material;
   };
   const mat=surfaces?.material('stone')||flatMaterial();
   const objects={},meshes=[],roofs=[],proxies=new Map(),proxyMaterial=progressive?flatMaterial():null;
@@ -575,7 +578,7 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
   return {
     objects,glow,setFoliage,prepare,commit,cushions,
     // 现在画面上挡视线的建筑（墙、柱、屋顶；照当下显示：在殿里剖开的屋顶不算）：点远处的蒲团时判断有没有被挡住（amzzoo/temple#344）
-    occluders:()=>[...meshes.filter(m=>m.visible&&(m.layers.mask&1)&&!m.userData.lampFlames),...proxies.values()],
+    occluders:()=>[...meshes.filter(m=>m.visible&&m.material!==SHADOW_ONLY&&!m.userData.lampFlames),...proxies.values()],
     jobs:progressive?jobs.filter(job=>job.id!=='entrance'):[],
     update(nextViewer){
       viewer=nextViewer;

@@ -39,8 +39,6 @@ export function createTempleLights(scene, world, limit) {
 // 静态投影（amzzoo/temple#74）：实时太阳阴影关着的时候，用同一盏太阳光投一张盖住整个核心区的阴影图，只在需要时重画
 // （太阳方向变了超过 STATIC_TURN、换了解析度、几何载入了一批），平常每帧不跑阴影 pass。
 // 只有建筑、墙、树投进去：重画那一帧把会动的东西（自己、人物，userData.dynamicCaster）暂时不投影，不会留下冻住的人影。
-// 只有太阳的阴影镜头看得到的图层，和 temple.js 的 SHADOW_ONLY_LAYER 同一个数字（不互相 import：temple.js 也在预生成几何的 Worker 里跑）
-export const SHADOW_ONLY_LAYER = 1;
 export const STATIC_TURN = Math.cos(Math.PI / 180); // 1°
 export const INVALIDATE_MS = 2000;
 export function staticShadowFrame(world) {
@@ -51,7 +49,6 @@ export function staticShadowFrame(world) {
 export function createSunShadows(scene, sun, world = null) {
   scene.add(sun.target);
   const camera=sun.shadow.camera;
-  camera.layers.enable(SHADOW_ONLY_LAYER);
   const follow={left:-16,right:16,top:16,bottom:-16,near:1,far:60};
   Object.assign(camera,follow);
   camera.updateProjectionMatrix();
