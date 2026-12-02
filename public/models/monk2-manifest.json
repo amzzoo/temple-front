@@ -1,0 +1,146 @@
+{
+  "preview_sha256": "9fbb6750788bd71bbd9c21e172a5627a8a70762664b05c6f4efea37888b00aca",
+  "vat": {
+    "width": 1024,
+    "rows": 1324,
+    "rowsPerFrame": 4,
+    "verts": 1580,
+    "tris": 2534,
+    "scale": 1.3,
+    "clips": [
+      {
+        "name": "idle",
+        "start": 0,
+        "frames": 1,
+        "ms": 4000,
+        "atlasFrames": 1,
+        "oneShot": false,
+        "legacy": false,
+        "offset": 0
+      },
+      {
+        "name": "walk",
+        "start": 1,
+        "frames": 48,
+        "ms": 2375.0,
+        "atlasFrames": 12,
+        "oneShot": false,
+        "legacy": false,
+        "offset": 16
+      },
+      {
+        "name": "worship",
+        "start": 49,
+        "frames": 49,
+        "ms": 5000,
+        "atlasFrames": 8,
+        "oneShot": true,
+        "legacy": false,
+        "offset": 208
+      },
+      {
+        "name": "sit",
+        "start": 98,
+        "frames": 12,
+        "ms": 2400.0,
+        "atlasFrames": 4,
+        "oneShot": false,
+        "legacy": false,
+        "offset": 336
+      },
+      {
+        "name": "incense",
+        "start": 110,
+        "frames": 49,
+        "ms": 3000,
+        "atlasFrames": 6,
+        "oneShot": true,
+        "legacy": false,
+        "offset": 400
+      },
+      {
+        "name": "bell",
+        "start": 159,
+        "frames": 49,
+        "ms": 2000,
+        "atlasFrames": 6,
+        "oneShot": true,
+        "legacy": false,
+        "offset": 496
+      },
+      {
+        "name": "lamp",
+        "start": 208,
+        "frames": 49,
+        "ms": 2500.0,
+        "atlasFrames": 6,
+        "oneShot": true,
+        "legacy": false,
+        "offset": 592
+      },
+      {
+        "name": "rise",
+        "start": 257,
+        "frames": 24,
+        "ms": 3000,
+        "atlasFrames": 6,
+        "oneShot": true,
+        "legacy": false,
+        "offset": 688
+      },
+      {
+        "name": "prayer",
+        "start": 281,
+        "frames": 49,
+        "ms": 2500.0,
+        "atlasFrames": 8,
+        "oneShot": true,
+        "legacy": false,
+        "offset": 784
+      },
+      {
+        "name": "prayerHold",
+        "start": 330,
+        "frames": 1,
+        "ms": 1000,
+        "atlasFrames": 1,
+        "oneShot": false,
+        "legacy": false,
+        "offset": 912
+      }
+    ]
+  },
+  "atlas": {
+    "width": 3072,
+    "height": 2784,
+    "cell": 96,
+    "columns": 32,
+    "rows": 29,
+    "azimuths": 8,
+    "elevations": 2
+  },
+  "max_vat_position_error": 0.0004843473434448242,
+  "clipped_atlas_cells": 0,
+  "files": {
+    "monk2-color.jpg": {
+      "bytes": 241372,
+      "sha256": "a86804168c094d85b178ef66772aab8f239ca5ca0501fec59db59b6f54f3de0e"
+    },
+    "monk2-impostor-atlas.png": {
+      "bytes": 2216246,
+      "sha256": "ac6294aa6ec3f92a4be190b0294da993be4a6c6e4bdefd01265262fa27f25e59"
+    },
+    "monk2-index.bin": {
+      "bytes": 15204,
+      "sha256": "a7d5a8709087cfc494d6256b7e1d57ce55a86085b6a7954f7c0af6e907ad0911"
+    },
+    "monk2-uv.bin": {
+      "bytes": 12640,
+      "sha256": "990e65f65bcf47568d036bafcbf7d4c8487460218d296bc8864f4bc5faa8cb89"
+    },
+    "monk2-vat.bin": {
+      "bytes": 10846208,
+      "sha256": "97af55a46399f2770d5477a835942ece5c168b18a3b7dfc04ad522ee00287d00"
+    }
+  }
+}
