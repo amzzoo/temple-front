@@ -8,13 +8,23 @@ import {reliefNormal} from './relief.js';
 export const AXIS={road:4.8,earth:17};
 const ROAD_WIDTH=AXIS.road, COLUMNS=7, BEVEL=.003;
 // 夯土带：压实的黄土，带一点斑驳（每格颜色略有不同）；跟着地势起伏，比地面高一点点，不和地面打架
+// 两边的边缘不是直线（amzzoo/temple#74，原型的"道路边缘不规则过渡"）：最外两列顶点照沿路方向的平滑噪声往里收 0–EDGE_WOBBLE 米，
+// 两边各用各的噪声；只往里收，草（scatter.js 只在 17 m 外长）和夯土带不重叠
+export const EDGE_WOBBLE=1.4;
+function wobble(seed){ // 一维平滑噪声，0–1，大约每 3 m 起伏一次
+  const r=seeded(seed),knots=Array.from({length:256},()=>r());
+  return z=>{const p=z/3+128,i=Math.floor(p),f=p-i,s=f*f*(3-2*f),k=n=>knots[((n%256)+256)%256];return k(i)+(k(i+1)-k(i))*s;};
+}
 function earthBand(start,length,heightAt){
   const hw=AXIS.earth/2,step=1,nx=Math.ceil(AXIS.earth/step),nz=Math.max(1,Math.ceil(length/step));
   const geo=new THREE.PlaneGeometry(AXIS.earth,length,nx,nz);geo.rotateX(-Math.PI/2);geo.translate(0,0,start+length/2);
   const pos=geo.attributes.position,color=new Float32Array(pos.count*3),random=seeded(733),base=new THREE.Color(0x9a8160),c=new THREE.Color();
+  const sides=[wobble(811),wobble(812)];
   for(let i=0;i<pos.count;i++){
-    const x=pos.getX(i),z=pos.getZ(i),edge=Math.max(0,(Math.abs(x)-(hw-1.2))/1.2); // 两边 1.2 m 往外淡（颜色往地面靠）
-    pos.setY(i,heightAt(x,z)+.006);
+    const x0=pos.getX(i),z=pos.getZ(i),edge=Math.max(0,(Math.abs(x0)-(hw-1.2))/1.2); // 两边 1.2 m 往外淡（颜色往地面靠）
+    const outer=Math.abs(x0)>hw-.01?1:Math.abs(x0)>hw-step-.01?.5:0; // 最外一列收满，第二列收一半，不会折过去
+    const x=x0-Math.sign(x0)*outer*EDGE_WOBBLE*sides[x0<0?0:1](z);
+    pos.setX(i,x);pos.setY(i,heightAt(x,z)+.006);
     c.copy(base).multiplyScalar(.9+random()*.16).lerp(new THREE.Color(0x7d7a5a),Math.min(1,edge)*.55);
     color.set([c.r,c.g,c.b],i*3);
   }
