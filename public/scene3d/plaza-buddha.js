@@ -3,6 +3,33 @@
 import * as THREE from '../vendor/three.module.min.js';
 const URL_MODEL=new URL('../models/plaza-buddha.glb',import.meta.url).href;
 export const BUDDHA_HEIGHT=2.4;
+// A small local reflection environment, not a skybox or a global scene light.
+// The original metalness/roughness maps need reflected radiance, not just direct sun.
+export function buddhaReflectionIntensity(day=1){
+  return 0.12+1.68*Math.sqrt(THREE.MathUtils.clamp(day,0,1));
+}
+function createBuddhaEnvironment(){
+  const w=128,h=64,pixels=new Uint8Array(w*h*4);
+  for(let y=0;y<h;y++){
+    const latitude=((y+0.5)/h-0.5)*Math.PI,up=Math.sin(latitude),horizontal=Math.cos(latitude);
+    for(let x=0;x<w;x++){
+      const azimuth=((x+0.5)/w-0.5)*Math.PI*2;
+      const dx=horizontal*Math.cos(azimuth),dz=horizontal*Math.sin(azimuth);
+      // Broad neutral sky and two soft reflection sources; no hard mirror hotspot.
+      const key=Math.max(0,0.55*dx+0.65*up+0.52*dz)**8;
+      const fill=Math.max(0,-0.65*dx+0.52*up-0.55*dz)**5;
+      const v=Math.min(1,0.13+0.43*Math.max(0,up)+0.17*horizontal+0.42*key+0.30*fill);
+      const i=(y*w+x)*4;
+      pixels[i]=Math.round(v*255);pixels[i+1]=Math.round(v*250);pixels[i+2]=Math.round(v*240);pixels[i+3]=255;
+    }
+  }
+  const texture=new THREE.DataTexture(pixels,w,h,THREE.RGBAFormat);
+  texture.mapping=THREE.EquirectangularReflectionMapping;
+  texture.colorSpace=THREE.LinearSRGBColorSpace;
+  texture.minFilter=texture.magFilter=THREE.LinearFilter;
+  texture.wrapS=THREE.RepeatWrapping;texture.needsUpdate=true;
+  return texture;
+}
 export function parsePlazaBuddha(buffer){
   const fail=()=>{throw new Error('Unexpected plaza Buddha GLB');};
   const require=(ok)=>{if(!ok)fail();};
@@ -46,8 +73,8 @@ export async function loadPlazaBuddha({fetchBytes=async url=>{
   const bitmaps=results.filter(r=>r.status==='fulfilled').map(r=>r.value);
   const failed=results.find(r=>r.status==='rejected');
   if(failed){bitmaps.forEach(b=>b.close?.());throw failed.reason;}
-  const maps=[];let geometry,material;
-  const dispose=()=>{geometry?.dispose();material?.dispose();maps.forEach(t=>t.dispose());bitmaps.forEach(b=>b.close?.());};
+  const maps=[];let geometry,material,environment;
+  const dispose=()=>{geometry?.dispose();material?.dispose();environment?.dispose();maps.forEach(t=>t.dispose());bitmaps.forEach(b=>b.close?.());};
   try{
     for(let i=0;i<bitmaps.length;i++){
       const t=new THREE.Texture(bitmaps[i]);t.flipY=false;t.wrapS=t.wrapT=THREE.RepeatWrapping;
@@ -59,8 +86,9 @@ export async function loadPlazaBuddha({fetchBytes=async url=>{
     geometry.setAttribute('uv',new THREE.BufferAttribute(data.uv,2));
     geometry.setIndex(new THREE.BufferAttribute(data.index,1));
     geometry.computeBoundingSphere();
-    material=new THREE.MeshStandardMaterial({map:maps[1],normalMap:maps[0],roughnessMap:maps[2],metalnessMap:maps[2],roughness:1,metalness:1,side:THREE.DoubleSide});
+    environment=createBuddhaEnvironment();
+    material=new THREE.MeshStandardMaterial({envMap:environment,envMapIntensity:buddhaReflectionIntensity(),map:maps[1],normalMap:maps[0],roughnessMap:maps[2],metalnessMap:maps[2],roughness:1,metalness:1,side:THREE.DoubleSide});
     const mesh=new THREE.Mesh(geometry,material);mesh.name='plaza-buddha-mesh';mesh.scale.setScalar(BUDDHA_HEIGHT);mesh.castShadow=true;mesh.receiveShadow=true;
-    return {mesh,dispose};
+    return {mesh,dispose,setLight:day=>{material.envMapIntensity=buddhaReflectionIntensity(day);}};
   }catch(e){dispose();throw e;}
 }

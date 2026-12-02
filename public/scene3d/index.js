@@ -124,6 +124,7 @@ export function createScene3D(cv, opts) {
     [scene.fog.near, scene.fog.far] = mistAt(k, w, mist);
     if (camera.far !== scene.fog.far + 20) { camera.far = scene.fog.far + 20; camera.updateProjectionMatrix(); } // 雾的尽头再远一点才裁掉，看不到切口
     hemi.color.setHex(k.hemiSky); hemi.groundColor.setHex(k.hemiGround); hemi.intensity = k.hemi;
+    lectureStage.setBuddhaLight(k.weatherDay); // #102: local gold reflection follows daylight, not an emissive statue
     sun.color.setHex(k.sun); sun.intensity = k.sunI; sunShadows.setDirection(d.x,d.y,d.z);
     effects.temple.glow.color.setHex(mix(0x8a6a3c, 0xffd884, k.glow)); // 白天是灯罩的颜色，晚上亮起来
     stars.material.opacity = k.stars; stars.visible = k.stars > 0.01;

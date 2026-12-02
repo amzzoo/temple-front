@@ -11,13 +11,13 @@ export function createLectureStage(scene,world,{loadBuddha=loadPlazaBuddha,onBud
   // #102: the outdoor statue is independent of the lecture programme and visitor actors.
   const dais=places.find(p=>p.id==='dais');
   const statueRoot=new THREE.Group();statueRoot.name='plaza-buddha';
-  let disposed=false,statue=null,buddhaState=dais?'loading':'absent';
+  let disposed=false,statue=null,buddhaDay=1,buddhaState=dais?'loading':'absent';
   if(dais){
     statueRoot.position.set(dais.x,dais.y||0,dais.z);statueRoot.rotation.y=dais.yaw||0;scene.add(statueRoot);
     Promise.resolve().then(()=>disposed?null:loadBuddha()).then(asset=>{
       if(!asset)return;
       if(disposed){asset.dispose();return;}
-      statue=asset;statueRoot.add(asset.mesh);buddhaState='ready';onBuddhaReady();
+      statue=asset;asset.setLight?.(buddhaDay);statueRoot.add(asset.mesh);buddhaState='ready';onBuddhaReady();
     }).catch(e=>{if(!disposed){buddhaState='failed';console.warn('[plaza-buddha]',e);}});
   }
   const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=512;
@@ -70,6 +70,7 @@ export function createLectureStage(scene,world,{loadBuddha=loadPlazaBuddha,onBud
   };
   return {
     places,
+    setBuddhaLight(day){buddhaDay=day;statue?.setLight?.(day);},
     setFrame(f){lastFrame=f;
       const halls=new Map((f.halls||[]).map(h=>[h.id,h]));
       for(const g of signs)drawSign(g,halls.get(g.id),f.words||{});

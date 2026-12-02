@@ -17,10 +17,11 @@ const halls = (playing, extra = {}) => ['lecture1', 'lecture2', 'lecture3', 'lec
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 const fakeBuddha=async()=>({mesh:new THREE.Group(),dispose:()=>{}});
 test('四间讲堂分堂展示；广场坐佛常驻、不立幕布和海报', async()=>{
-  const scene=new THREE.Scene();let disposed=0,ready=0;
+  const scene=new THREE.Scene();let disposed=0,ready=0,day=-1;
   const mesh=new THREE.Group();
-  const stage=createLectureStage(scene,buildWorld(),{loadBuddha:async()=>({mesh,dispose:()=>disposed++}),onBuddhaReady:()=>ready++});
-  await flush();
+  const stage=createLectureStage(scene,buildWorld(),{loadBuddha:async()=>({mesh,dispose:()=>disposed++,setLight:v=>{day=v;}}),onBuddhaReady:()=>ready++});
+  stage.setBuddhaLight(0.5);await flush();assert.equal(day,0.5);
+  stage.setBuddhaLight(0);assert.equal(day,0);
   assert.deepEqual(stage.places.map(p=>p.id),['lecture1','lecture2','lecture3','lecture4','dais']);
   const root=scene.getObjectByName('plaza-buddha'),dais=stage.places[4];
   assert.deepEqual(root.position.toArray(),[dais.x,dais.y,dais.z]);
@@ -84,5 +85,13 @@ test('original Buddha GLB geometry, PBR maps and resource disposal',async()=>{
   assert.equal(a.mesh.scale.x,BUDDHA_HEIGHT);assert.equal(a.mesh.material.map.colorSpace,THREE.SRGBColorSpace);
   assert.equal(a.mesh.material.normalMap.colorSpace,THREE.NoColorSpace);assert.equal(a.mesh.material.side,THREE.DoubleSide);
   assert.equal(a.mesh.material.roughnessMap,a.mesh.material.metalnessMap);assert.equal(a.mesh.material.map.flipY,false);
-  a.dispose();assert.equal(closed,3);
+  const mat=a.mesh.material,env=mat.envMap;
+  assert.equal(env.mapping,THREE.EquirectangularReflectionMapping);
+  assert.equal(env.colorSpace,THREE.LinearSRGBColorSpace);
+  assert.equal(env.image.width,128);assert.equal(env.image.height,64);
+  const day=mat.envMapIntensity;a.setLight(0.5);assert.ok(mat.envMapIntensity<day);
+  const dusk=mat.envMapIntensity;a.setLight(0);assert.ok(mat.envMapIntensity<dusk);
+  assert.equal(mat.emissive.getHex(),0,'not self luminous');
+  let envDisposed=0;env.addEventListener('dispose',()=>envDisposed++);
+  a.dispose();assert.equal(closed,3);assert.equal(envDisposed,1);
 });
