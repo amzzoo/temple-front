@@ -47,7 +47,13 @@ const R30 = { ref: 'docs/loadtest.md 第三十次', ver: '367659e' };
 const R30a = { ...R30, at: '空寺 3,000 人 1 秒内一起入寺（2 GB 开发机，直连 Node）' };
 const R30b = { ...R30, at: '寺里 2,000 人 stress，另外 3,000 人 1 秒内来（2 GB 开发机，直连 Node）' };
 
+const R44 = { ref: 'docs/loadtest.md 第四十四次', ver: '61a4a39' };
 export const PERF = {
+  // 1 一直可以键盘走（压测 wasd：走动的人一直用 WASD、每 0.5–3 秒转向）对 2 只能点地面走（压测 accept）；同样一半在大殿不动。lat 是事件循环 p99
+  'move.mode': [
+    { ...R44, at: '1,000 人，一半走动、一半在大殿不动，3 分钟（2 GB 开发机）', from: 1, to: 2, base: { cpu: 70, down: 2.26, lat: 45 }, got: { cpu: 42, down: 0.90, lat: 25 }, note: 'move 每秒 641 → 121（5.3 倍）；这是走动的人全都一直用 WASD 的最坏情况' },
+    { ...R44, at: '2,000 人，一半走动、一半在大殿不动，3 分钟（2 GB 开发机）', from: 1, to: 2, base: { cpu: 146, down: 2.60, lat: 243 }, got: { cpu: 92, down: 1.14, lat: 59 }, note: 'move 每秒 1,288 → 244；WASD 时事件循环 p99 不达标' },
+  ],
   // 预设 1000；0 = 原来的做法（每进来、离开一个人就发给所有人）
   'count.ms': [
     { ...R29a, from: 1000, to: 0, base: { cpu: 100, down: 1.43, lat: 53178 }, got: { cpu: 115, down: 6.09, lat: 56596 }, note: '发送每秒 1.8 万 → 19.5 万条；整组 Node CPU 77 → 91 秒；事件循环 p50 中位 0.3 → 29 ms（第 1 次）' },
