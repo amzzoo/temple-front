@@ -467,6 +467,7 @@ export function createScene3D(cv, opts) {
     }:null,
     setLecture: (frame) => lectureStage.setFrame(frame),
     lectureVolume: (position) => lectureStage.volumeAt(position),
+    lecturePlace: (position) => lectureStage.placeAt(position), lecturePlaces: lectureStage.places, // 分堂（#76 P2）
     // 滑鼠移到人身上时变成手指（选人是在"点一下"时，见 tapAt；按下去时还不知道是不是拖动镜头）
     hit: (x, y) => { const p = personAt(x, y); if (p) return { kind: 'person', p }; const a = objectAt(x, y); if (a) return { kind: a }; const c = cushionHit(x, y); if (c) return { kind: 'cushion', c }; const m = matHit(x, y); return m ? { kind: 'mat', m } : null; },
     palette: () => null,

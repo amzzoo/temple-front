@@ -3,6 +3,10 @@ export const DAY_MS = 86400000;
 export const LECTURE_DEFAULTS = Object.freeze({ enabled: 1, hourUtc: 12, minuteUtc: 0, mode: 0 });
 const TYPES = { audio: ['mp3', 'm4a', 'ogg', 'opus', 'wav'], video: ['mp4', 'webm'] };
 const fail = (message) => { throw new Error('讲经节目单：' + message); };
+// 分堂（#76 P2）：节目、外部链接可以带 hall（播放地点的 id：lecture1–lecture4、dais）；不带的照旧属于"主堂"（编号最小的讲堂 + 露天说法场）
+const HALL_ID = /^[a-zA-Z0-9_-]{1,40}$/;
+const hallOf = (x) => { if (x.hall === undefined) return {}; if (typeof x.hall !== 'string' || !HALL_ID.test(x.hall)) fail('讲堂编号不对'); return { hall: x.hall }; };
+const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
 export function normalizeProgram(raw) {
   if (!raw || raw.version !== 1 || !Array.isArray(raw.episodes)) fail('格式或版本不支持');
@@ -30,16 +34,24 @@ export function normalizeProgram(raw) {
       return { start: c.start, end: c.end, text: c.text };
     }).sort((a,b) => a.start-b.start);
     for (let i=1;i<cues.length;i++) if (cues[i].start < cues[i-1].end) fail('字幕重叠');
-    return { id:e.id, kind:e.kind, title:e.title.trim(), speaker:typeof e.speaker === 'string' ? e.speaker : '', source:typeof e.source === 'string' ? e.source : '', duration:e.duration, src, ...(e.file ? {file:e.file} : {}), cues };
+    return { id:e.id, kind:e.kind, title:e.title.trim(), speaker:typeof e.speaker === 'string' ? e.speaker : '', source:typeof e.source === 'string' ? e.source : '', duration:e.duration, src, ...(e.file ? {file:e.file} : {}), ...hallOf(e), cues };
   });
   // 外部收听（#76 维护者 2026-12-01：没有明确授权转载的开示，先只放外链、不抓取转存）：只收 https、最多 20 条，浏览器新分页打开，不预载、不嵌入
   if (raw.links !== undefined && !Array.isArray(raw.links)) fail('外部链接格式不对');
   const links = (raw.links || []).slice(0, 20).map((l) => {
     if (!l || typeof l.title !== 'string' || !l.title.trim() || l.title.length > 80 || typeof l.url !== 'string' || l.url.length > 300 || !/^https:\/\/[^\s"'<>]+$/.test(l.url)) fail('外部链接不对');
     let host; try { host = new URL(l.url).host; } catch { fail('外部链接不对'); }
-    return { title: l.title.trim(), url: l.url, host, speaker: typeof l.speaker === 'string' ? l.speaker.slice(0, 80) : '', source: typeof l.source === 'string' ? l.source.slice(0, 200) : '' };
+    return { title: l.title.trim(), url: l.url, host, speaker: typeof l.speaker === 'string' ? l.speaker.slice(0, 80) : '', source: typeof l.source === 'string' ? l.source.slice(0, 200) : '', ...hallOf(l) };
   });
-  return { version:1, firstDay, episodes, ...(links.length ? { links } : {}) };
+  // 门牌（#76 P2）：halls[地点 id] = { name 堂名, speaker 讲者或主题, lang 语言 }；只是门口牌匾上的字，有没有节目照 episodes / links 算
+  if (raw.halls !== undefined && (!raw.halls || typeof raw.halls !== 'object' || Array.isArray(raw.halls))) fail('门牌格式不对');
+  const halls = {};
+  for (const [id, h] of Object.entries(raw.halls || {}).slice(0, 20)) {
+    if (!HALL_ID.test(id) || !h || typeof h !== 'object') fail('门牌格式不对');
+    const name = text(h.name, 40); if (!name) fail('门牌缺少堂名');
+    halls[id] = { name, speaker: text(h.speaker, 80), lang: text(h.lang, 20) };
+  }
+  return { version:1, firstDay, episodes, ...(links.length ? { links } : {}), ...(Object.keys(halls).length ? { halls } : {}) };
 }
 
 export function playingAt(serverNow, program, cfg = {}) {
@@ -89,8 +101,9 @@ export function lectureGain(position, places) {
   return gain;
 }
 
-// 播放地点（#76 维护者 2026-12-01：首版两个地点，同一节目、同一进度）：一间室内讲堂（编号最小的那间）+ 露天说法场（WORLD.blocks.dais）。
-// 只是画面和音量：不改服务器的区域、身份、人数；浏览器只放一路声音，地点再多也不多下载。
+// 播放地点：每间室内讲堂各一个（#76 P2，维护者 2026-12-01「按讲堂分内容」），加上露天说法场（WORLD.blocks.dais）。
+// main：主堂（编号最小的讲堂和露天说法场，#76 首版的两个地点）：不带 hall 的节目在这里播，同一节目、同一进度。
+// 只是画面和音量：不改服务器的区域、身份、人数；浏览器只放一路声音（离得最近、有节目的那一处），地点再多也不多下载。
 const lectureNo = (id) => { const m = /^lecture(\d+)$/.exec(id); return m ? +m[1] : Infinity; };
 export const DAIS_TOP = 0.88; // 说法场讲座的高度（temple.js 的 platform(0.8)：0.8 的台子 + 0.08 的台面）
 // 露天说法场：讲经人物站在讲座上面向南边的听众（+z），不放幕布；听讲的范围是讲座前面到说法场（zones.assembly）的南边
@@ -103,7 +116,7 @@ function daisPlace(world) {
 }
 // 优先使用区域显式锚点；现地图由讲坛占地与门朝向定位，不在大殿佛座上放录播人物。
 export function lecturePlaces(world) {
-  if (world.regions) return [...lectureRooms(world).sort((a, b) => lectureNo(a.id) - lectureNo(b.id)).slice(0, 1), ...daisPlace(world)];
+  if (world.regions) return [...lectureRooms(world).sort((a, b) => lectureNo(a.id) - lectureNo(b.id)).map((p, i) => ({ ...p, main: i === 0 })), ...daisPlace(world).map((p) => ({ ...p, main: true }))];
   const xs=world.walk.map(p=>p[0]),zs=world.walk.map(p=>p[1]);
   return [{id:'hall',x:(Math.min(...xs)+Math.max(...xs))/2,z:Math.min(...zs)-0.7,y:0,yaw:0}];
 }
@@ -115,4 +128,18 @@ function lectureRooms(world) {
     return [{id,poly:r.poly,door,x:seat.reduce((n,p)=>n+p[0],0)/seat.length,z:seat.reduce((n,p)=>n+p[1],0)/seat.length,
       y:0.7,yaw:Math.atan2(door.nx,door.nz),builtInPlatform:true}];
   });
+}
+
+// 一处地点的节目单（#76 P2）：hall 是这处的，或不带 hall 而这处是主堂。格式和 normalizeProgram 的结果一样，playingAt 直接用。
+export function programFor(program, place) {
+  if (!program || !place) return null;
+  const mine = (x) => (x.hall ? x.hall === place.id : !!place.main);
+  const episodes = (program.episodes || []).filter(mine), links = (program.links || []).filter(mine);
+  return { version: 1, firstDay: program.firstDay, episodes, ...(links.length ? { links } : {}) };
+}
+// 门牌（#76 P2 维护者 12:43 第 4 点）：堂名、讲者或主题、语言；没有节目、也没有外部链接就是"筹备中"（ready: false），不误标已上线。
+// name 空：画面用"讲堂 N"之类的通称；speaker 空就用这处第一集的讲者。
+export function hallSign(program, place) {
+  const own = programFor(program, place) || { episodes: [] }, h = program?.halls?.[place?.id] || {};
+  return { id: place?.id, name: h.name || '', speaker: h.speaker || own.episodes[0]?.speaker || '', lang: h.lang || '', ready: own.episodes.length > 0 || !!own.links?.length };
 }
