@@ -26,7 +26,7 @@ test('室内遮光：在殿里剖开的屋顶镜头看不到、照样挡太阳�
   const shadowOnly=()=>meshes().filter(m=>m.material===SHADOW_ONLY);
   temple.update({x:200,z:200});
   assert.equal(shadowOnly().length,0,'在外面：屋顶照常画');
-  temple.update(inside);
+  assert.equal(temple.update(inside),false,'开着室内遮光：走进殿里，屋顶照样投影，静态投影不用重画');
   const [roof]=shadowOnly();
   assert.ok(roof,'在殿里：屋顶只给阴影镜头看');
   assert.equal(roof.visible,true,'照样投影（three 不画 visible=false 的阴影）');
@@ -36,6 +36,8 @@ test('室内遮光：在殿里剖开的屋顶镜头看不到、照样挡太阳�
   temple.configure(normalizeEffects({indoorShade:{on:false}}));
   assert.equal(roof.visible,false,'关掉：照旧整个藏起来');
   assert.equal(roof.material,original,'换回原来的材质');
+  assert.equal(temple.update({x:200,z:200}),true,'关着室内遮光：走出殿外，屋顶露出来，要重画');
+  assert.equal(temple.update(inside),true,'走进殿里，屋顶藏起来，要重画');
   temple.configure(normalizeEffects({indoorShade:{on:true}}));
   assert.equal(roof.visible,true);
   temple.update({x:200,z:200});

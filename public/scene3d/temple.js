@@ -482,10 +482,11 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
   // 在殿里剖开屋顶：镜头看不到屋顶；室内遮光（amzzoo/temple#74）开着的时候，屋顶照样挡太阳（换上 SHADOW_ONLY），殿里是暗的
   const cutaway=(mesh,poly)=>{
     const inside=Boolean(viewer)&&inPolygon(viewer.x,viewer.z,poly);
-    const shadowOnly=inside&&indoor;
+    const shadowOnly=inside&&indoor,was=mesh.visible;
     mesh.visible=!inside||indoor;
     if(shadowOnly&&mesh.material!==SHADOW_ONLY){mesh.userData.material=mesh.material;mesh.material=SHADOW_ONLY;}
     else if(!shadowOnly&&mesh.material===SHADOW_ONLY)mesh.material=mesh.userData.material;
+    return was!==mesh.visible;
   };
   const mat=surfaces?.material('stone')||flatMaterial();
   const objects={},meshes=[],roofs=[],proxies=new Map(),proxyMaterial=progressive?flatMaterial():null;
@@ -582,7 +583,9 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
     jobs:progressive?jobs.filter(job=>job.id!=='entrance'):[],
     update(nextViewer){
       viewer=nextViewer;
-      for(const {mesh,poly} of roofs)cutaway(mesh,poly);
+      let changed=false;
+      for(const {mesh,poly} of roofs)changed=cutaway(mesh,poly)||changed;
+      return changed; // 屋顶藏起来或露出来：投影跟着变
     },
     configure(next){
       const nextIndoor=next.indoorShade?.on??true;
