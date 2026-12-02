@@ -850,6 +850,22 @@ const indoorShadeWords={
   "hi": "भीतर छाया (कक्ष में छत धूप रोकती है)"
 };
 for(const [lang,w] of Object.entries(indoorShadeWords))I18N[lang].fx_indoorShade=w;
+
+// 地面多材质（amzzoo/temple#74）
+const groundMixWords={
+  "zh": "地面多材质（黄土、落叶、碎石、苔藓）",
+  "zh-Hant": "地面多材質（黃土、落葉、碎石、苔蘚）",
+  "en": "Mixed ground (earth, leaf litter, gravel, moss)",
+  "ja": "地面の質感の混在（土・落ち葉・砂利・苔）",
+  "ko": "지면 혼합(흙·낙엽·자갈·이끼)",
+  "vi": "Mặt đất hỗn hợp (đất, lá rụng, sỏi, rêu)",
+  "th": "พื้นผสม (ดิน ใบไม้ร่วง กรวด ตะไคร่)",
+  "my": "ရောနှောမြေမျက်နှာပြင် (မြေ၊ သစ်ရွက်ကြွေ၊ ကျောက်စရစ်၊ ရေညှိ)",
+  "km": "ដីចម្រុះ (ដី ស្លឹកឈើជ្រុះ ក្រួស ស្លែ)",
+  "si": "මිශ්‍ර බිම (පස, වැටුණු කොළ, බොරළු, පාසි)",
+  "hi": "मिश्रित ज़मीन (मिट्टी, पत्ते, बजरी, काई)"
+};
+for(const [lang,w] of Object.entries(groundMixWords))I18N[lang].fx_groundMix=w;
 // 分叉树干（amzzoo/temple#74）
 const branchesWords={
   "zh": "分叉树干",
