@@ -834,6 +834,22 @@ const staticShadowWords={
   "hi": "स्थिर छाया (भवन, पेड़)"
 };
 for(const [lang,w] of Object.entries(staticShadowWords))I18N[lang].fx_staticShadows=w;
+
+// 室内遮光（amzzoo/temple#74）
+const indoorShadeWords={
+  "zh": "室内遮光（殿里屋顶挡太阳）",
+  "zh-Hant": "室內遮光（殿裡屋頂擋太陽）",
+  "en": "Indoor shade (roofs block the sun inside halls)",
+  "ja": "室内の陰（殿内で屋根が日差しを遮る）",
+  "ko": "실내 그늘(전각 안에서 지붕이 햇빛을 가림)",
+  "vi": "Bóng trong điện (mái che nắng)",
+  "th": "ร่มในอาคาร (หลังคาบังแดดในวิหาร)",
+  "my": "အတွင်းအရိပ် (ခန်းမထဲတွင် အမိုးက နေရောင်ကို ကာသည်)",
+  "km": "ម្លប់ក្នុងអគារ (ដំបូលបាំងថ្ងៃក្នុងវិហារ)",
+  "si": "ගෘහස්ථ සෙවණ (ශාලා තුළ වහලය හිරු එළිය වළක්වයි)",
+  "hi": "भीतर छाया (कक्ष में छत धूप रोकती है)"
+};
+for(const [lang,w] of Object.entries(indoorShadeWords))I18N[lang].fx_indoorShade=w;
 // 分叉树干（amzzoo/temple#74）
 const branchesWords={
   "zh": "分叉树干",
