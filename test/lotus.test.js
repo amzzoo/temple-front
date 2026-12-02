@@ -8,12 +8,12 @@ const THREE = await import('../public/vendor/three.module.min.js');
 
 test('竹林精舍的池子里有莲叶、莲花，都在池边以内；那烂陀没有池子就不画', () => {
   R.setWorld({ map: 'bamboo' });
-  const W = R.WORLD, poly = W.blocks.pond, xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]);
-  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2, rx = (Math.max(...xs) - Math.min(...xs)) / 2, rz = (Math.max(...zs) - Math.min(...zs)) / 2;
-  const L = lotusLayout(W);
+  const W = R.WORLD, L = lotusLayout(W);
+  // 每片叶、每朵花都在某一口池（#511 照原型两口方池 pondW / pondE）的池边以内
+  const ponds = ['pondW', 'pondE'].map((k) => { const poly = W.blocks[k], xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]); return { cx: (Math.min(...xs) + Math.max(...xs)) / 2, cz: (Math.min(...zs) + Math.max(...zs)) / 2, rx: (Math.max(...xs) - Math.min(...xs)) / 2, rz: (Math.max(...zs) - Math.min(...zs)) / 2 }; });
   assert.ok(L.pads.length >= 20 && L.flowers.length >= 6, `${L.pads.length} 叶 ${L.flowers.length} 花`);
   for (const p of [...L.pads.map((p) => ({ ...p, rr: p.r })), ...L.flowers.map((f) => ({ ...f, rr: 0.25 * f.s }))]) {
-    const e = Math.hypot((p.x - cx) / (rx - 0.1), (p.z - cz) / (rz - 0.1));
+    const e = Math.min(...ponds.map(({ cx, cz, rx, rz }) => Math.hypot((p.x - cx) / (rx - 0.1), (p.z - cz) / (rz - 0.1))));
     assert.ok(e < 1, `(${p.x.toFixed(2)}, ${p.z.toFixed(2)}) 在池子外面：${e}`);
   }
   for (const f of L.flowers) assert.ok(LOTUS_COLORS.includes(f.color));

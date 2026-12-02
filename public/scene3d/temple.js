@@ -18,6 +18,7 @@ import { varyGeometry } from './variation.js';
 export const SHADOW_ONLY = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 import { BODHI_CROWNS, createBodhiCards } from './foliage.js';
 import { lampTops, lampFlames } from './lamps.js';
+import { grove } from './bamboo-grove.js';
 
 export const STONE = {
   brick: 0x9c5038, brickDark: 0x763a29, sand: 0xc4a57a, sandDark: 0x9a7f5a, white: 0xe9e3d3,
@@ -193,6 +194,30 @@ const pondShape = (poly) => () => {
     part(cyl(1, 1, 0.03, 32), STONE.water, { y: 0.02, sx: rx - 0.1, sz: rz - 0.1 }),
   ]);
 };
+// 照 V6 原型的方池（#511，pondW / pondE）：石砌的池边 + 低一点的水面；首版的小池（pond）是椭圆的
+const squarePond = (poly) => () => {
+  const { w, d } = extent(poly), rim = 0.35;
+  return merge([
+    part(box(w + rim * 2, 0.12, rim), STONE.sandDark, { y: 0.06, z: -d / 2 - rim / 2 }), part(box(w + rim * 2, 0.12, rim), STONE.sandDark, { y: 0.06, z: d / 2 + rim / 2 }),
+    part(box(rim, 0.12, d), STONE.sandDark, { y: 0.06, x: -w / 2 - rim / 2 }), part(box(rim, 0.12, d), STONE.sandDark, { y: 0.06, x: w / 2 + rim / 2 }),
+    part(new THREE.BoxGeometry(w, 0.03, d), STONE.water, { y: 0.02 }),
+  ]);
+};
+// 佛像亭里的坐佛（#511，照原型 statue()：莲座、身、头，金色和袈裟色）
+const seatedBuddha = () => merge([
+  part(cyl(1.25, 1.35, 0.5, 18), STONE.sandDark, { y: 0.25 }),
+  part(cyl(0.96, 0.96, 0.46, 18), 0xc98a33, { y: 0.73 }),
+  part(cyl(0.72, 0.85, 0.5, 18), 0xa65c21, { y: 1.2 }),
+  part(cyl(0.38, 0.55, 1.05, 18), 0xc98a33, { y: 1.97 }),
+  part(new THREE.SphereGeometry(0.3, 14, 10), 0xc98a33, { y: 2.78 }),
+]);
+// 竹林精舍的山门柱（#511，照原型 gateModel()：石础、圆柱、红色柱头；横梁在 bamboo-grove.js）。
+// 比原型高约 2 米（柱头 6.5 米）：到达点（z=39）的预设镜头离地约 5.5 米、正好在山门旁边，横梁要高过镜头才不会一进来就挡住整个画面（线上实测）
+const groveGatePost = () => () => merge([
+  part(box(1.4, 0.42, 1.5), STONE.sandDark, { y: 0.21 }),
+  part(cyl(0.4, 0.4, 5.9, 12), 0xd2b98e, { y: 3.35 }),
+  part(box(1, 0.34, 1), 0x8a3a2a, { y: 6.35 }),
+]);
 const SHAPES = [
   [/^hall[WES]/, brickWall(4.4)],             // 大殿的墙
   [/^court\d+/, courtWall],              // 院落的墙
@@ -204,7 +229,11 @@ const SHAPES = [
   [/^plot\d+$/, soilBed],                     // 菜园的土畦（#366）
   [/^bamboo\d+$/, bambooClump],               // 竹林精舍的竹丛（#414）
   [/^pond$/, pondShape],                      // 竹林精舍的小池（#414）
+  [/^pond[WE]$/, squarePond],                 // 照原型的两口方池（#511）
+  [/^statue$/, () => seatedBuddha],           // 佛像亭的坐佛（#511）
+  [/^gate[WE]$/, groveGatePost],              // 竹林精舍的山门柱（#511）
   [/^pavilion[EW][NS]$/, () => () => merge([part(box(0.26, 2.7, 0.26), STONE.wood, { y: 1.35 }), part(box(0.4, 0.14, 0.4), STONE.sandDark, { y: 0.07 })])], // 亭子的柱子
+  [/^pavilion[WEN][EW][NS]$/, () => () => merge([part(cyl(0.23, 0.23, 3.1, 8), STONE.wood, { y: 1.9 }), part(box(0.58, 0.24, 0.58), 0xd2b98e, { y: 3.4 })])], // 照原型三座亭的柱子（#511），站在 0.36 m 的平台上
 ];
 // 西南主塔（#73 第 2 步，参考那烂陀 Temple No. 3）：五层往上收的砖台、顶上覆钵和刹；朝大道那面有一道台阶通到第一层，
 // 第一层台上四角各一座小塔。全部在占地 w × w 里面（台阶是切进第一层的，不伸出占地，所以碰撞照旧看 WORLD）。face：台阶朝 +x（1）或 −x（−1）
@@ -343,6 +372,7 @@ export function buildGeometryJob(world,job,options) {
   }
   if(job.id==='entrance'){
     append(extras(world),'stone');
+    for(const g of grove(world,{density:style?.bamboo?(style.bamboo.on?style.bamboo.density:0):1}))append(g.geometry,'stone',g.c); // 照 V6 原型的竹林精舍（#511）：竹林、小径、桥、亭顶，照 20 米一格分开
     if(!options)append(path(),'stone');
   }
   if(options)for(const id of job.regions){

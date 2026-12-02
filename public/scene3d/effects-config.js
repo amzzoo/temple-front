@@ -36,6 +36,7 @@ export const EFFECTS = [
   ['monkModel','fx_monkModel'], // 人物低模（#168）：Tripo 1000 Mesh + GPU 顶点动画；关掉就画原来的程序模型
   ['monkLod','fx_monkLod','nearLimit',0,200,1,60],
   ['monkAtlas','fx_monkAtlas','scale',[1,0.5],null,null,1], // 远景人物、远处人群的图集（amzzoo/temple#481）：1 完整（96 像素一格）、0.5 一半（48 像素一格，两张约少下载 2.2 MB）；手机默认一半；关掉就是完整的
+  ['bamboo','fx_bamboo','density',0.2,1,0.1,1], // 竹林精舍外围的密竹林（amzzoo/temple#511，原型的 cfg.bambooDensity）：隔几丛取一丛；关掉只剩可走范围里的竹丛。是静态几何，改了要按"套用"重建
   ['lotus','fx_lotus','density',0.2,2,0.1,1], // 莲池的莲叶、莲花（amzzoo/temple#382）：画在地图上的池子里（竹林精舍），只是画面
   ['groundMix','fx_groundMix','strength',0,1,0.05,0.6], // 地面多材质（amzzoo/temple#74）：黄土、林地落叶、碎石、苔藓成片分布，乘在原来的颜色上
   ['weathering','fx_weathering','strength',0,1,0.05,0.5], // 墙脚风化、青苔（amzzoo/temple#74）：砖石立面靠近地面的一段变暗、带苔斑；只改 uniform，马上生效

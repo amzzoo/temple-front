@@ -6,6 +6,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { part, merge, flatMaterial } from './build.js';
 import { BODHI_CROWNS } from './foliage.js';
+import { grovePlan } from './bamboo-grove.js';
 
 const HEAR_M = 22;     // 多远开始听得见（米）
 const FLY_S = 9;       // 飞一趟几秒
@@ -30,11 +31,13 @@ export function perches(world) {
   if (world.blocks?.stupa) { const c = center(world.blocks.stupa); out.push({ x: c.x, y: 3.6 * 1.45 + 0.05, z: c.z }, { x: c.x + 0.5, y: 3.0 * 1.45 + 0.02, z: c.z }); }
   // 池边（#382 "池边"）：池子外缘的沙边上三处；竹丛顶上（竹林精舍没有菩提树、佛塔，#414）：前几丛的梢头
   for (const [k, poly] of Object.entries(world.blocks || {})) {
-    if (/^pond\d*$/.test(k)) { const c = center(poly), xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]), rx = (Math.max(...xs) - Math.min(...xs)) / 2, rz = (Math.max(...zs) - Math.min(...zs)) / 2;
+    if (/^pond(\d*|[WE])$/.test(k)) { const c = center(poly), xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]), rx = (Math.max(...xs) - Math.min(...xs)) / 2, rz = (Math.max(...zs) - Math.min(...zs)) / 2;
       for (const a of [0.4, 2.3, 4.2]) out.push({ x: c.x + Math.cos(a) * rx, y: 0.12, z: c.z + Math.sin(a) * rz }); }
   }
   const clumps = Object.keys(world.blocks || {}).filter((k) => /^bamboo\d+$/.test(k)).slice(0, 6);
   for (const k of clumps) { const c = center(world.blocks[k]); out.push({ x: c.x, y: 6.2, z: c.z }); }
+  // 照原型的竹林精舍（#511）：竹林在可走范围外，没有 bamboo 障碍；停在离中轴最近的几丛竹梢
+  if (world.blocks?.pondW) for (const p of grovePlan().filter((q) => Math.abs(q.z) < 30).sort((a, b) => Math.abs(a.x) - Math.abs(b.x)).slice(0, 6)) out.push({ x: p.x, y: 6.4 * p.s, z: p.z });
   return out;
 }
 
@@ -43,8 +46,10 @@ const BELL_HEAR_M = 16;
 export function bellSpots(world) {
   const out = [], mid = (poly) => ({ x: poly.reduce((s, p) => s + p[0], 0) / poly.length, z: poly.reduce((s, p) => s + p[1], 0) / poly.length });
   for (const [k, poly] of Object.entries(world.blocks || {})) if (/^stupa\d*$/.test(k)) out.push(mid(poly));
-  const posts = Object.entries(world.blocks || {}).filter(([k]) => /^pavilion[EW][NS]$/.test(k)).map(([, p]) => mid(p));
-  if (posts.length) out.push({ x: posts.reduce((s, p) => s + p.x, 0) / posts.length, z: posts.reduce((s, p) => s + p.z, 0) / posts.length });
+  // 每座亭一串（#511：竹林精舍照原型有三座亭，柱子名字 pavilion{W,E,N}{WN,EN,ES,WS}；首版是一座 pavilion{WN,…}）
+  const groups = {};
+  for (const [k, p] of Object.entries(world.blocks || {})) { const m = /^pavilion([WEN]?)[EW][NS]$/.exec(k); if (m) (groups[m[1]] ||= []).push(mid(p)); }
+  for (const posts of Object.values(groups)) out.push({ x: posts.reduce((s, p) => s + p.x, 0) / posts.length, z: posts.reduce((s, p) => s + p.z, 0) / posts.length });
   return out;
 }
 // 离最近的风铃多近：0 = 听不见，1 = 就在旁边（纯函数，测试直接用）

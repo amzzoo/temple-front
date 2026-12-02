@@ -48,7 +48,7 @@ test('竹林精舍（没有菩提树、佛塔）也有地方停：池边三处�
   const R = await import('../shared/rules.js');
   R.setWorld({ map: 'bamboo' });
   const P = perches(R.WORLD);
-  assert.ok(P.filter((p) => p.y < 0.5).length === 3, '池边三处');
+  assert.ok(P.filter((p) => p.y < 0.5).length === 6, '两口池边各三处（#511 照原型两口池）');
   assert.ok(P.length >= 6, `${P.length}`);
   R.setWorld({ map: 'nalanda', courts: 4 });
 });
@@ -59,9 +59,9 @@ test('风铃（amzzoo/temple#382）：佛塔、竹林的亭子旁边听得见，
   for (const map of ['nalanda', 'bamboo']) {
     R.setWorld(map === 'bamboo' ? { map } : { map, courts: 4 });
     const S = bellSpots(R.WORLD);
-    assert.equal(S.length, 1, map);
+    assert.equal(S.length, map === 'bamboo' ? 3 : 1, map + '：竹林精舍照原型三座亭，每座一串（#511）');
     assert.ok(bellNear(S, { x: S[0].x + 3, z: S[0].z }) > 0.7, map + ' 近');
-    assert.equal(bellNear(S, { x: S[0].x + 30, z: S[0].z }), 0, map + ' 远');
+    assert.equal(bellNear(S, { x: S[0].x, z: S[0].z + 30 }), 0, map + ' 远');
     assert.equal(bellNear(S, null), 0);
   }
   R.setWorld({ map: 'nalanda', courts: 4 });
