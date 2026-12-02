@@ -70,7 +70,7 @@ export function createMonkLOD({nearLimit=60, enterPx=29, exitPx=23, fadeMs=280, 
       if(w>0)near.push({actor:a,coverage:w});
       if(w<1)far.push({actor:a,coverage:w-1});
     }
-    return {near,far,unique:present.size,nearOther:near.length-ownCount,triangles:near.length*1818+far.length*2};
+    return {near,far,unique:present.size,nearOther:near.length-ownCount,triangles:near.reduce((n,e)=>n+(e.actor.variant?2534:1818),0)+far.length*2};
   }
   function reset(){states.clear();lastTime=null;}
   return {update,reset};
