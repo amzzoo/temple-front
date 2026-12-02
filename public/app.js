@@ -855,7 +855,7 @@ const conn = createConn({
 function send(m) {
   let ok;
   if (demo) { demo.send(m); ok = true; } else ok = conn.send(JSON.stringify(m));
-  // 静坐中送出移动 = 要起身（服务器的规则，见 CLAUDE.md 协议）。先记下这一步，等服务器接受了（自己的 ev:move，目的地对得上）
+  // 静坐中送出移动 = 要起身（服务器的规则，见 docs/PROTOCOL.md）。先记下这一步，等服务器接受了（自己的 ev:move，目的地对得上）
   // 才结束本地静坐（#44）；被拒绝（no:move：太快、走不过去）或根本没送出去，就照样在静坐（#58）。
   // 不看 ev:state 的 sitting：那可能是更早请求的回音，会误结束新的静坐（#54 评审）
   if (m.t === 'move' && Med.on && ok) Med.standMove = { x: m.x, z: m.z };
