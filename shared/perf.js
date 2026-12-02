@@ -6,7 +6,7 @@
 //   - 没有这一行的设定：后台显示"未测"
 // 不做自动调参，也不在运行时打分。新的压测结果出来就在这里加一行（同一个设定可以有好几行：不同的值、不同的人数）。
 // floor：比这个小的绝对差当成噪声（报告里下行只到 0.1 KB/s，差 0.1 不能算成一成）
-export const METRICS = { cpu: { name: 'CPU', unit: '%', floor: 3 }, mem: { name: '内存', unit: ' MB', floor: 5 }, down: { name: '每人下行', unit: ' KB/s', floor: 0.1 }, lat: { name: '延迟', unit: ' ms', floor: 20 } };
+export const METRICS = { cpu: { name: 'CPU', unit: '%', floor: 3 }, mem: { name: '内存', unit: ' MB', floor: 5 }, down: { name: '每人下行', unit: ' KB/s', floor: 0.1 }, wire: { name: '网卡出站', unit: ' MB/s', floor: 0.02 },lat: { name: '延迟', unit: ' ms', floor: 20 } };
 
 // 第十三次：1,000 人 stress，一次只改一个参数（docs/loadtest.md"第十三次"）。CPU 是服务器进程（含 worker，100% = 一个核）的中位数，内存是 RSS 最高，下行是每人中位数
 const R13 = { at: '1,000 人 stress，3 分钟', ref: 'docs/loadtest.md 第十三次' };
@@ -48,6 +48,11 @@ const R30a = { ...R30, at: '空寺 3,000 人 1 秒内一起入寺（2 GB 开发�
 const R30b = { ...R30, at: '寺里 2,000 人 stress，另外 3,000 人 1 秒内来（2 GB 开发机，直连 Node）' };
 
 const R44 = { ref: 'docs/loadtest.md 第四十四次', ver: '61a4a39' };
+
+// 第四十七次：寺里 2,000 人 stress + 5,000 人 1 秒内来，joinRate 100，join.auto 关 / 开交错各两次。延迟是新来的人入寺 p99（4 个压测进程里最大的）
+const R47 = { at: '寺里 2,000 人 stress + 5,000 人 1 秒内来，joinRate 100（2 GB 开发机，直连 Node）', ref: 'docs/loadtest.md 第四十七次', ver: '228e901' };
+// 第四十八次：1,000 人 regions，经 Nginx + TLS，flush.ms 交错。网卡出站是开发机网卡（含 TCP / TLS 封包），CPU 是 Node 进程，延迟是合掌送达 p99；取第 60 秒到全体重连之前
+const R48 = { at: '1,000 人 regions，5 分钟（2 GB 开发机，经 Nginx + TLS）', ref: 'docs/loadtest.md 第四十八次', ver: '228e901' };
 export const PERF = {
   // 1 一直可以键盘走（压测 wasd：走动的人一直用 WASD、每 0.5–3 秒转向）对 2 只能点地面走（压测 accept）；同样一半在大殿不动。lat 是事件循环 p99
   'move.mode': [
@@ -79,6 +84,13 @@ export const PERF = {
     { ...R27, from: 100, to: 200, base: { cpu: 109, lat: 80 }, got: { cpu: 107, lat: 142 }, note: '每秒帧数 10,995 → 7,125；事件循环 p99 中位 70 → 79 ms（第 2 次）' },
     { at: '3,000 人 stress，3 分钟（CPU 满载）', ref: 'docs/loadtest.md 第二十五次', ver: 'd54ca67', from: 100, to: 200, base: { cpu: 162, lat: 153 }, got: { cpu: 155, lat: 221 }, note: '每秒帧数 13,007 → 9,535；鞠躬送达 p50 862 → 557 ms（只跑一次）' },
     { at: '3,000 人 stress，3 分钟（CPU 满载）', ref: 'docs/loadtest.md 第二十五次', ver: 'd54ca67', from: 100, to: 300, base: { cpu: 162, lat: 153 }, got: { cpu: 155, lat: 288 }, note: '每秒帧数 13,007 → 7,769；鞠躬送达 p50 862 → 647 ms（只跑一次）' },
+    { ...R48, from: 200, to: 400, base: { wire: 0.55, cpu: 23.2, lat: 203 }, got: { wire: 0.47, cpu: 21.6, lat: 401 }, note: '省的是封包开销：每人每秒帧数 2.81 → 1.92，应用层字节不变；Nginx CPU 8.9 → 6.9%（第 1 次）' },
+    { ...R48, from: 200, to: 400, base: { wire: 0.55, cpu: 24.7, lat: 214 }, got: { wire: 0.47, cpu: 22.1, lat: 403 }, note: '每人每秒帧数 2.78 → 1.95；Nginx CPU 9.6 → 6.9%（第 2 次，和第 1 次交错跑）' },
+    { ...R48, from: 200, to: 800, base: { wire: 0.55, cpu: 23.2, lat: 203 }, got: { wire: 0.41, cpu: 19.8, lat: 799 }, note: '每人每秒帧数 2.81 → 1.29；Nginx CPU 8.9 → 5.2%（只跑一次）' },
+  ],
+  'join.auto': [
+    { ...R47, from: 0, to: 1, base: { lat: 103618 }, got: { lat: 136447 }, note: '新来的人多等；两边都没有人会重连。排队时事件循环 p99 最高 1,117 → 423 ms（第 1 次）' },
+    { ...R47, from: 0, to: 1, base: { lat: 94695 }, got: { lat: 142900 }, note: '排队时事件循环 p99 最高 1,252 → 629 ms；没有人会重连（第 2 次）' },
   ],
   joinRate: [
     { ...R30a, from: 100, to: 200, base: { cpu: 68, lat: 29873 }, got: { cpu: 81, lat: 15607 }, note: '每个人都在排队、最长 1.3 秒就收到位置（第 1 次；第 2 次 29.8 → 16.0 秒）' },
