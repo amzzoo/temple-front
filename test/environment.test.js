@@ -82,6 +82,8 @@ test('远处淡雾的档位（#74）：默认和原来一样；晴天、阴天�
   assert.deepEqual(mistAt(clear, 'clear', { on: true, range: 2 }), [130, 520]);
   assert.deepEqual(mistAt(over, 'overcast', { on: true, range: 0.5 }), [over.fogNear * 0.5, over.fogFar * 0.5]);
   assert.deepEqual(mistAt(clear, 'clear', { on: false, range: 1 }), [...MIST_OFF]);
+  assert.equal(normalizeEffects({ mist: { range: 0.25 } }).mist.range, 0.25, '浓雾（原型 18–120 m）选得到（#74）');
+  assert.equal(normalizeEffects({ mist: { range: 0.1 } }).mist.range, 0.25);
   for (const o of [{ on: false, range: 1 }, { on: true, range: 2 }]) {
     assert.deepEqual(mistAt(rain, 'rain', o), [rain.fogNear, rain.fogFar], '雨天照旧');
     assert.deepEqual(mistAt(fog, 'fog', o), [fog.fogNear, fog.fogFar], '雾天照旧');
