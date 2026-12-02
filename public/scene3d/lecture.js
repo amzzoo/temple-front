@@ -1,6 +1,6 @@
 // 讲堂投影与录播讲经人物：独立展示物，不加入 Room.people，也不参与人物点选。
 // 分堂（amzzoo/temple#76 P2）：每一处（四间讲堂、露天说法场）只有在自己的节目正在播时才画讲经人物；访客在听的那一处才挂海报、放视频。
-// 每间讲堂门口一块门牌（画面上的牌子）：写堂名、讲者、语言；没有节目也没有外部链接的写"筹备中"，不误标已开讲。
+// 每间讲堂门口一块门牌（画面上的牌子）：写堂名、讲者、语言；没有节目也没有外部链接的写"筹备中"，只有外部链接的写"站外收听"，不误标已开讲。
 import * as THREE from '../vendor/three.module.min.js';
 import { lectureGain, lecturePlaces } from '../shared/lectures.js';
 import { monkGeometry } from './people.js';
@@ -41,12 +41,12 @@ export function createLectureStage(scene,world) {
     return {id:p.id,n:+(/\d+$/.exec(p.id)?.[0]||0),canvas:c,texture,material,key:''};
   });
   const drawSign=(g,sign,words)=>{
-    const lines=sign?[sign.name||`${words.hall||''} ${g.n||''}`.trim(),...(sign.ready?[sign.speaker,sign.lang]:[words.preparing])].filter(Boolean):[`${words.hall||''} ${g.n||''}`.trim()];
+    const lines=sign?[sign.name||`${words.hall||''} ${g.n||''}`.trim(),...(sign.offsite?[sign.speaker,words.offsite]:sign.ready?[sign.speaker,sign.lang]:[words.preparing])].filter(Boolean):[`${words.hall||''} ${g.n||''}`.trim()];
     const key=lines.join('|');if(key===g.key)return;g.key=key;
     const x=g.canvas.getContext('2d');x.fillStyle='#3a2a1c';x.fillRect(0,0,512,256);x.strokeStyle='#b8955a';x.lineWidth=6;x.strokeRect(10,10,492,236);
     x.fillStyle='#ead39a';x.textAlign='center';x.textBaseline='middle';
     const ys=lines.length===1?[128]:lines.length===2?[96,170]:[78,146,200];
-    lines.forEach((t,i)=>{x.font=i===0?'bold 58px serif':(sign&&!sign.ready?'40px serif':'34px serif');x.fillText(t,256,ys[i],470);});
+    lines.forEach((t,i)=>{x.font=i===0?'bold 58px serif':(sign&&(!sign.ready||sign.offsite)&&i===lines.length-1?'40px serif':'34px serif');x.fillText(t,256,ys[i],470);});
     g.texture.needsUpdate=true;
   };
   let texture=null,video=null,lastText='',lastFrame={active:false};

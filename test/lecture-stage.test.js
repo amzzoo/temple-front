@@ -44,6 +44,8 @@ test('#76 P2 分堂：在听的那一处才有海报；别处有节目只画人�
   assert.equal(signs.lecture2, '英语堂|Lama|English');
   assert.equal(signs.lecture3, '讲堂 3|筹备中', '没有门牌、没有节目：编号 + 筹备中');
   assert.equal(signs.lecture4, '米拉日巴堂|筹备中', '有门牌、还没有节目：不写讲者，写筹备中');
+  stage.setFrame({ active: false, place: null, halls: halls([], { lecture3: { name: '元音老人', speaker: '元音老人', ready: true, offsite: true } }), words: { ...words, offsite: '站外收听' } });
+  assert.equal(stage.debug().signs[2], '元音老人|元音老人|站外收听', '只有外部链接：写站外收听，不写语言、不像正在播');assert.equal(stage.debug().visible, false, '站外收听的不画讲经人物');
   // 节目单还没拿到（或拿不到）：只写堂名，不说"筹备中"
   stage.setFrame({ active: false, place: null, halls: [], words });
   assert.equal(stage.debug().signs[1], '讲堂 2');assert.equal(stage.debug().visible, false);

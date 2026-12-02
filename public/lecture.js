@@ -23,6 +23,8 @@ export function createLecturePlayer({ root, media, listenButton = null, t, now, 
   const closeButton=listenButton?root.querySelector('[data-lecture="close"]'):null, about=root.querySelector('[data-lecture="about"]'), sourceEl=root.querySelector('[data-lecture="source"]');
   let expanded=false, shown=false, hall=null;
   const progAt=(p)=>program?programFor(program,p||MAIN):null;
+  // 只有外部链接、没有站内节目的：门牌和面板写"站外收听"，不像寺里正在播（#76 窗口1 Fable 7350787074）
+  const signOf=(p)=>{const s=hallSign(program,p);return {...s,offsite:s.ready&&progAt(p).episodes.length===0};};
   let manual=false, blocked=false, zeroSince=null, level=0; // manual：访客按了"开始听"（放掉音源、按"停止听"就回到 false）
   const text=(el,value)=>{if(el.textContent!==value)el.textContent=value;};
   const release=()=>{if(!source)return;media.pause();media.removeAttribute('src');media.load();source=null;cycle=null;}; // 不再下载
@@ -76,7 +78,7 @@ export function createLecturePlayer({ root, media, listenButton = null, t, now, 
       }
     }
     const listening=!!(episode&&keep&&!failed&&!media.paused&&!media.ended&&media.readyState>=2);
-    const sign=program&&hall?hallSign(program,hall):null;
+    const sign=program&&hall?signOf(hall):null;
     text(title,episode?.title||sign?.name||t('lecture_title'));
     text(credit,episode?[t('lecture_recorded'),episode.speaker].filter(Boolean).join(' · '):'');
     // 来源、授权的长文和外部链接收在「来源与授权」里，默认关着（#76 维护者 12:43 第 3 点）
@@ -86,7 +88,7 @@ export function createLecturePlayer({ root, media, listenButton = null, t, now, 
     if(!connected())message=t('lecture_offline');
     else if(loadFailed||failed)message=t('lecture_error');
     else if(frame.state==='waiting')message=t('lecture_wait',{t:new Date(frame.nextAt).toLocaleString(document.documentElement.lang||undefined)});
-    else if(!active)message=t(sign&&!sign.ready?'lecture_preparing':'lecture_empty');
+    else if(!active)message=t(sign?.offsite?'lecture_offsite':sign&&!sign.ready?'lecture_preparing':'lecture_empty');
     else if(blocked)message=t('lecture_unlock_hint');
     else if(listening)message=t('lecture_listening');
     else if(want)message=t('lecture_loading');
@@ -97,9 +99,9 @@ export function createLecturePlayer({ root, media, listenButton = null, t, now, 
     button.setAttribute('aria-pressed',String(want||listening));
     if(listenButton)listenButton.classList.toggle('on',listening); // 收听中：图标换成金色，不闪
     const on=connected()&&!loadFailed&&!!program&&options['lecture.enabled']!==0;
-    const halls=program&&!loadFailed?places().map(p=>({...hallSign(program,p),main:!!p.main,playing:on&&playingAt(clock,progAt(p),options).state==='playing'})):[];
+    const halls=program&&!loadFailed?places().map(p=>({...signOf(p),main:!!p.main,playing:on&&playingAt(clock,progAt(p),options).state==='playing'})):[];
     onFrame({active,episode,listening,time:frame.position||0,media,label:t('lecture_recorded'),connected:connected(),
-      place:hall?.id||null,halls,words:{hall:t('lecture_title'),preparing:t('lecture_preparing')}});
+      place:hall?.id||null,halls,words:{hall:t('lecture_title'),preparing:t('lecture_preparing'),offsite:t('lecture_offsite')}});
   }
   // 外部收听（amzzoo/temple#76）：没有授权转载的开示只放外链。新分页打开、不带来源（noopener noreferrer），不预载、不嵌入；写明会去哪个网站
   const linksEl=root.querySelector('[data-lecture="links"]');
