@@ -5,18 +5,21 @@
 // - 香炉、钟、灯台（WORLD.objects）可以点：objects 回传每个物件的 mesh，index.js 用它判断点到什么。
 import * as THREE from '../vendor/three.module.min.js';
 import { WORLD } from '../shared/rules.js';
-import { cushionLayout, CUSHION_RADIUS } from '../shared/cushions.js';
+import { posAt } from '../shared/room.js';
+import { facing } from './geom.js';
+import { cushionLayout, CUSHION_RADIUS, matLayout, MAT_SIZE } from '../shared/cushions.js';
 import { part, merge, flatMaterial } from './build.js';
 import { beveledBox } from './bevel.js';
 import { worldUV } from './materials.js';
 import { inPolygon } from './effects-config.js';
 import { varyGeometry } from './variation.js';
 import { BODHI_CROWNS, createBodhiCards } from './foliage.js';
+import { lampTops, lampFlames } from './lamps.js';
 
 export const STONE = {
   brick: 0x9c5038, brickDark: 0x763a29, sand: 0xc4a57a, sandDark: 0x9a7f5a, white: 0xe9e3d3,
   bronze: 0x6f5a3a, wood: 0x6a4a2e, roof: 0x5b3a2a, dark: 0x2c2420, leaf: 0x4f7a3a, leafDark: 0x3b5f2c,
-  flag: 0xa59a86, water: 0x46606c, flame: 0xf3c36b,
+  flag: 0xa59a86, water: 0x46606c, flame: 0xf3c36b, soil: 0x6b4a32, soilDark: 0x553a27,
 };
 
 let style = null;
@@ -67,15 +70,61 @@ export const MODELS = {
   gateL: () => merge([part(box(0.6, 8.2, 0.6), STONE.sand, { y: 4.1 }), part(box(0.8, 0.3, 0.8), STONE.sandDark, { y: 0.15 })]),
   gateR: () => merge([part(box(0.6, 8.2, 0.6), STONE.sand, { y: 4.1 }), part(box(0.8, 0.3, 0.8), STONE.sandDark, { y: 0.15 })]),
 };
-// 石灯笼：石柱 + 灯头（四个都一样）
+// 古印度石柱油灯（#73 第 3 步，scene3d/lamps.js）：两层方座、八角石柱、莲花柱头、浅油碗；火焰另外画（天黑才亮）。不是石灯笼、不是路灯
+const lampHead = (y0) => [
+  part(cyl(0.2, 0.11, 0.14, 8), STONE.sand, { y: y0 + 0.07 }),           // 莲花柱头（往上张开）
+  part(cyl(0.23, 0.23, 0.04, 10), STONE.sandDark, { y: y0 + 0.16 }),     // 柱头上的盘
+  part(cyl(0.17, 0.09, 0.09, 10), STONE.bronze, { y: y0 + 0.225 }),      // 油碗
+];
 const lantern = () => merge([
-  part(box(0.4, 0.15, 0.4), STONE.sandDark, { y: 0.07 }),
-  part(cyl(0.12, 0.15, 0.9, 6), STONE.sand, { y: 0.6 }),
-  part(box(0.42, 0.35, 0.42), STONE.sand, { y: 1.2 }),
-  part(box(0.22, 0.2, 0.43), STONE.flame, { y: 1.2 }),
-  part(new THREE.ConeGeometry(0.38, 0.3, 4), STONE.sandDark, { y: 1.53, ry: Math.PI / 4 }),
+  part(box(0.52, 0.16, 0.52), STONE.sandDark, { y: 0.08 }),
+  part(box(0.4, 0.12, 0.4), STONE.sand, { y: 0.22 }),
+  part(cyl(0.1, 0.12, 1.06, 8), STONE.sand, { y: 0.81 }),
+  part(cyl(0.13, 0.13, 0.05, 8), STONE.sandDark, { y: 0.55 }),           // 柱身的箍
+  ...lampHead(1.34),
 ]);
+// 入口石碑（#414 多地图）：底座、碑身、碑首，碑顶一朵小莲花；只是样子，点了走过去送 go（app.js 的 goTap）
+const stele = () => merge([
+  part(box(1.0, 0.25, 0.6), STONE.sandDark, { y: 0.125 }),
+  part(box(0.8, 1.6, 0.22), STONE.sand, { y: 1.05 }),
+  part(box(0.92, 0.18, 0.3), STONE.sandDark, { y: 1.94 }),
+  part(cyl(0.16, 0.06, 0.16, 8), STONE.white, { y: 2.11 }),
+]);
+// 墙顶、栏柱上的油灯：只有柱头和油碗（站在墙或栏柱上，不占走得到的地方）
+const lampTop = () => merge([part(box(0.3, 0.06, 0.3), STONE.sandDark, { y: 0.03 }), ...lampHead(0.06)]);
 for (const k of Object.keys(WORLD.blocks)) if (k.startsWith('lantern')) MODELS[k] = lantern;
+
+// 公共菜园（amzzoo/temple#366）：土畦照占地画（低低的土台、四边一圈压实的土埂），菜在 scene3d/garden.js 另外画；
+// 水缸：砖砌的圆缸，水面也在 garden.js 照存水的多少升降
+const soilBed = (poly) => () => { const { w, d } = extent(poly); return merge([
+  part(box(w - 0.1, 0.18, d - 0.1), STONE.soilDark, { y: 0.09 }),
+  part(box(w - 0.5, 0.06, d - 0.5), STONE.soil, { y: 0.21 }),
+]); };
+const waterTank = () => merge([
+  part(cyl(0.72, 0.62, 0.85, 12), STONE.brick, { y: 0.43 }),
+  part(new THREE.TorusGeometry(0.7, 0.06, 4, 14), STONE.brickDark, { y: 0.86, rx: Math.PI / 2 }),
+  part(cyl(0.6, 0.6, 0.04, 12), STONE.dark, { y: 0.14 }),
+]);
+
+// 水井（amzzoo/temple#369）：砖砌井栏、两根木柱、横梁和辘轳上的绳桶
+const well = () => merge([
+  part(cyl(0.85, 0.9, 0.7, 12), STONE.brick, { y: 0.35 }),
+  part(new THREE.TorusGeometry(0.82, 0.07, 4, 14), STONE.brickDark, { y: 0.71, rx: Math.PI / 2 }),
+  part(cyl(0.7, 0.7, 0.04, 12), STONE.water, { y: 0.45 }),
+  part(box(0.12, 1.5, 0.12), STONE.wood, { x: -0.8, y: 1.15 }),
+  part(box(0.12, 1.5, 0.12), STONE.wood, { x: 0.8, y: 1.15 }),
+  part(cyl(0.06, 0.06, 1.72, 6), STONE.wood, { y: 1.8, rz: Math.PI / 2 }),
+  part(cyl(0.12, 0.1, 0.18, 8), STONE.wood, { y: 1.2 }),
+]);
+
+// 搬砖（amzzoo/temple#367）：砖堆是错缝叠起来的几层砖；工地是一块矮石台，四角木桩。砖都是同一种尺寸（BRICK），
+// 工地上的砖照真实的块数一块一块叠（createBricks），抱着的砖在胸前（双手抱一块）
+export const BRICK = Object.freeze({ l: 0.24, h: 0.06, w: 0.11 });
+const brickPile = () => { const ps = []; for (let y = 0; y < 4; y++) for (let i = 0; i < 4 - (y >> 1); i++) for (let j = 0; j < 3; j++) ps.push(part(box(BRICK.l, BRICK.h, BRICK.w), (i + j + y) % 3 ? STONE.brick : STONE.brickDark, { x: (i - 1.5 + (y % 2) * 0.5) * (BRICK.l + 0.01), y: BRICK.h / 2 + y * (BRICK.h + 0.005), z: (j - 1) * (BRICK.w + 0.06) })); return merge(ps); };
+const brickSite = () => merge([
+  part(box(1.6, 0.12, 1.2), STONE.sandDark, { y: 0.06 }),
+  ...[[-0.78, -0.58], [0.78, -0.58], [-0.78, 0.58], [0.78, 0.58]].map(([x, z]) => part(box(0.07, 0.5, 0.07), STONE.wood, { x, y: 0.25, z })),
+]);
 
 // ---------- 照占地画的（#73 新地图：墙、台、栏杆、佛塔、菩提树）：以占地的中心为原点 ----------
 // 墙的长短、方向每一段都不一样，所以每个障碍各有一个照它的占地做的样子。先用简单的形状，#73 第 2 步换成真的建筑
@@ -96,6 +145,29 @@ const bodhiBase = () => {
 const bodhiLeaves = () => BODHI_CROWNS.map(([x,y,z,r]) =>
   part(new THREE.IcosahedronGeometry(r,0), y>4 ? STONE.leaf : STONE.leafDark, {x,y,z}));
 const bodhi = () => merge([...bodhiBase(),...bodhiLeaves()]);
+// 竹林精舍（#414 多地图 V1，简朴）：竹丛照占地（圆）的半径插一丛竹竿，顶上几团叶子；小池是石边 + 水面。
+// 这几个在模组载入时就会被 fitModels 用到，中心和乱数在这里自己算（不靠后面才定义的 center，TDZ 同 temple-front#40）
+const polyMid = (poly) => ({ x: poly.reduce((s, p) => s + p[0], 0) / poly.length, z: poly.reduce((s, p) => s + p[1], 0) / poly.length });
+const bambooClump = (poly) => () => {
+  // 密一点（每平方米约 9 根）、竿子粗一点，三种绿；每根竿子顶上一团、中段偶尔再一团叶子，看起来是一丛而不是几根棍子
+  const c = polyMid(poly), r = Math.max(0.6, extent(poly).w / 2 - 0.25), n = Math.max(10, Math.round(r * r * 9)), ps = [];
+  let seed = Math.abs(Math.round(c.x * 73 + c.z * 131)) + 1; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const greens = [STONE.leaf, STONE.leafDark, 0x6f8f45];
+  for (let i = 0; i < n; i++) {
+    const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * r, x = Math.cos(a) * d, z = Math.sin(a) * d, h = 5.5 + rnd() * 4.5;
+    ps.push(part(cyl(0.045, 0.065, h, 5), greens[i % 3], { x, z, y: h / 2, rx: (rnd() - 0.5) * 0.14, rz: (rnd() - 0.5) * 0.14 }));
+    ps.push(part(new THREE.IcosahedronGeometry(0.5 + rnd() * 0.4, 0), greens[(i + 1) % 3], { x: x * 1.12, z: z * 1.12, y: h - 0.5, sy: 1.7 }));
+    if (i % 3 === 0) ps.push(part(new THREE.IcosahedronGeometry(0.35 + rnd() * 0.3, 0), greens[(i + 2) % 3], { x: x * 1.18, z: z * 1.18, y: h * (0.55 + rnd() * 0.15), sy: 1.4 }));
+  }
+  return merge(ps);
+};
+const pondShape = (poly) => () => {
+  const { w, d } = extent(poly), rx = w / 2, rz = d / 2;
+  return merge([
+    part(new THREE.TorusGeometry(1, 0.06, 6, 32), STONE.sand, { y: 0.08, rx: Math.PI / 2, sx: rx, sy: rz }),
+    part(cyl(1, 1, 0.03, 32), STONE.water, { y: 0.02, sx: rx - 0.1, sz: rz - 0.1 }),
+  ]);
+};
 const SHAPES = [
   [/^hall[WES]/, brickWall(4.4)],             // 大殿的墙
   [/^court\d+/, brickWall(2.8)],              // 院落的墙
@@ -104,7 +176,38 @@ const SHAPES = [
   [/^altar$/, platform(1.0, STONE.sandDark)], // 佛座（佛像在 #74）
   [/^dais$/, platform(0.8)],                  // 说法场的讲座
   [/^rail[WE]/, railing],                     // 石栏
+  [/^plot\d+$/, soilBed],                     // 菜园的土畦（#366）
+  [/^bamboo\d+$/, bambooClump],               // 竹林精舍的竹丛（#414）
+  [/^pond$/, pondShape],                      // 竹林精舍的小池（#414）
+  [/^pavilion[EW][NS]$/, () => () => merge([part(box(0.26, 2.7, 0.26), STONE.wood, { y: 1.35 }), part(box(0.4, 0.14, 0.4), STONE.sandDark, { y: 0.07 })])], // 亭子的柱子
 ];
+// 西南主塔（#73 第 2 步，参考那烂陀 Temple No. 3）：五层往上收的砖台、顶上覆钵和刹；朝大道那面有一道台阶通到第一层，
+// 第一层台上四角各一座小塔。全部在占地 w × w 里面（台阶是切进第一层的，不伸出占地，所以碰撞照旧看 WORLD）。face：台阶朝 +x（1）或 −x（−1）
+export function steppedStupa(w, face = 1) {
+  const ps = [], H1 = 3.0, stair = Math.min(3.6, w * 0.3), sw = Math.min(2.4, w * 0.2);
+  // 第一层：台阶那一边让出 stair 宽，两旁是夹着台阶的砖墙
+  ps.push(part(box(w - stair, H1, w), STONE.brick, { x: -face * stair / 2, y: H1 / 2 }));
+  for (const s of [-1, 1]) ps.push(part(box(stair, H1, (w - sw) / 2), STONE.brickDark, { x: face * (w / 2 - stair / 2), y: H1 / 2, z: s * (w + sw) / 4 }));
+  const steps = 10;
+  for (let k = 0; k < steps; k++) { const d = stair / steps, h = (H1 * (k + 1)) / steps; ps.push(part(box(d, h, sw), STONE.sand, { x: face * (w / 2 - d * (k + 0.5)), y: h / 2 })); }
+  // 上面四层，每层收进去一些
+  let y = H1;
+  for (const [f, h] of [[0.78, 3.4], [0.6, 3.2], [0.44, 3.0], [0.3, 2.6]]) {
+    ps.push(part(box(w * f, h, w * f), STONE.brick, { y: y + h / 2 }));
+    ps.push(part(box(w * f + 0.3, 0.22, w * f + 0.3), STONE.brickDark, { y: y + 0.11 })); // 每层底下一道线脚
+    y += h;
+  }
+  const r = w * 0.12;
+  ps.push(part(cyl(r * 0.85, r, 1.2, 12), STONE.white, { y: y + 0.6 }));            // 覆钵
+  ps.push(part(box(r * 0.9, 0.4, r * 0.9), STONE.sandDark, { y: y + 1.4 }));        // 平头
+  ps.push(part(cyl(0.08, 0.16, 1.4, 6), STONE.bronze, { y: y + 2.3 }));             // 刹
+  // 第一层台上四角的小塔
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const x = sx * (w / 2 - 0.7) - (sx === face ? face * stair : 0), z = sz * (w / 2 - 0.7);
+    ps.push(part(box(0.9, 0.5, 0.9), STONE.brick, { x, z, y: H1 + 0.25 }), part(cyl(0.28, 0.36, 0.6, 8), STONE.white, { x, z, y: H1 + 0.8 }), part(cyl(0.03, 0.05, 0.4, 5), STONE.bronze, { x, z, y: H1 + 1.3 }));
+  }
+  return merge(ps);
+}
 // 照现在的 WORLD 做（院落数是后台设定，地图可能在载入之后才换，#73）：照占地做的样子会被换掉，手工做的（香炉、钟……）不动
 export function fitModels(world = WORLD) {
   for (const [k, poly] of Object.entries(world.blocks)) {
@@ -112,8 +215,19 @@ export function fitModels(world = WORLD) {
     const hit = SHAPES.find(([re]) => re.test(k)); if (!hit) continue;
     const make = hit[1](poly); make.fit = true; MODELS[k] = make;
   }
-  if (world.blocks.stupa) MODELS.stupa = () => MODELS.pagoda().scale(1.45, 1.45, 1.45); // 佛塔：石塔的样子放大
+  if (world.blocks.stupa) {
+    // 佛塔：占地够大（#73 第 2 步西南主塔，8 m 以上）画阶梯砖塔，台阶朝大道；小的照旧是石塔放大
+    // 中心在这里自己算：fitModels() 在模组载入时就跑，下面的 const center 那时还不能用（TDZ，同 temple-front#40）
+    const poly = world.blocks.stupa, { w, d } = extent(poly), cx = poly.reduce((s, p) => s + p[0], 0) / poly.length, size = Math.min(w, d);
+    MODELS.stupa = size >= 8 ? () => steppedStupa(size, cx < 0 ? 1 : -1) : () => MODELS.pagoda().scale(1.45, 1.45, 1.45);
+  }
   if (world.blocks.bodhi) MODELS.bodhi = bodhi;
+  // 往别张地图的入口（#414，物件带 to）：一块石碑，碑顶一朵莲花（占地 1 × 0.6 m，和 WORLD 的 box 一样）
+  for (const [k, o] of Object.entries(world.objects || {})) if (o.to && world.blocks[k]) MODELS[k] = stele;
+  if (world.blocks.tank) MODELS.tank = waterTank; // 菜园的水缸（#366）
+  if (world.blocks.well) MODELS.well = well;       // 水井（#369）
+  if (world.blocks.brickpile) MODELS.brickpile = brickPile; // 砖堆（#367）
+  if (world.blocks.bricksite) MODELS.bricksite = brickSite; // 工地（#367）
   for (const k of Object.keys(world.blocks)) if (k.startsWith('lantern')) MODELS[k] = lantern;
 }
 fitModels();
@@ -125,7 +239,15 @@ const center = (poly) => ({ x: poly.reduce((s, p) => s + p[0], 0) / poly.length,
 // 大殿、院落、石栏、菩提树都是障碍，照占地画（上面的 SHAPES）。#73 第 2 步换成真的建筑（回廊、屋顶、柱子……）
 function extras(world) {
   const ps = [];
-  const gate = world.blocks.gateL && center(world.blocks.gateL), gateR = world.blocks.gateR && center(world.blocks.gateR);
+  // 竹林精舍的亭子（#414）：四根柱子上一个四角攒尖顶（在半空中，不挡路）
+  const posts = ['pavilionWN', 'pavilionEN', 'pavilionES', 'pavilionWS'].map((k) => world.blocks[k]).filter(Boolean);
+  if (posts.length === 4) {
+    const cs = posts.map(polyMid), cx = cs.reduce((s, c) => s + c.x, 0) / 4, cz = cs.reduce((s, c) => s + c.z, 0) / 4, span = Math.abs(cs[1].x - cs[0].x) + 1.4;
+    ps.push(part(box(span, 0.16, span), STONE.wood, { x: cx, z: cz, y: 2.78 }));
+    ps.push(part(new THREE.ConeGeometry(span * 0.78, 1.6, 4), STONE.roof, { x: cx, z: cz, y: 3.66, ry: Math.PI / 4 }));
+    ps.push(part(cyl(0.05, 0.1, 0.5, 6), STONE.bronze, { x: cx, z: cz, y: 4.7 }));
+  }
+  const gate =world.blocks.gateL && center(world.blocks.gateL), gateR = world.blocks.gateR && center(world.blocks.gateR);
   // 塔门的横梁：三道，跨在两根柱子之间，两头翘起
   if (gate && gateR) {
     const w = gateR.x - gate.x + 1.6, cx = (gate.x + gateR.x) / 2;
@@ -312,9 +434,19 @@ export function createCushions(scene,world){
     mesh.computeBoundingSphere();mesh.receiveShadow=true;mesh.castShadow=false;
     scene.add(mesh);meshes.push(mesh);
   }
-  return {layout,meshes,dispose(){
+  // 佛前礼拜垫（amzzoo/temple#359）：3 个长方形的垫子，比蒲团深一点的赭红，分得出是礼拜用的；点到第几个（instanceId）就是 matLayout 的第几个
+  const matPoints=matLayout(world),matGeo=new THREE.BoxGeometry(MAT_SIZE.w,.05,MAT_SIZE.d),matMaterial=new THREE.MeshLambertMaterial({color:0x8e4a32});
+  const matMesh=matPoints.length?new THREE.InstancedMesh(matGeo,matMaterial,matPoints.length):null;
+  if(matMesh){
+    matMesh.name='Worship mats';matMesh.userData.mats=matPoints;matMesh.userData.room='hall';
+    for(const [i,m] of matPoints.entries()){matrix.makeRotationY(m.yaw).setPosition(m.x,.045,m.z);matMesh.setMatrixAt(i,matrix);}
+    matMesh.instanceMatrix.needsUpdate=true;matMesh.computeBoundingSphere();matMesh.receiveShadow=true;matMesh.castShadow=false;
+    scene.add(matMesh);
+  }
+  return {layout,meshes,mats:matMesh,dispose(){
     for(const mesh of meshes){scene.remove(mesh);mesh.dispose();}
-    geo.dispose();material.dispose();
+    if(matMesh){scene.remove(matMesh);matMesh.dispose();}
+    geo.dispose();material.dispose();matGeo.dispose();matMaterial.dispose();
   }};
 }
 
@@ -325,7 +457,6 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
   const mat=surfaces?.material('stone')||flatMaterial();
   const objects={},meshes=[],roofs=[],proxies=new Map(),proxyMaterial=progressive?flatMaterial():null;
   const glow=new THREE.MeshBasicMaterial({color:STONE.flame});
-  const glowGeo=new THREE.BoxGeometry(.26,.22,.46);
   let leafFallback=null,leafCards=null;
   function add(mesh){meshes.push(mesh);scene.add(mesh);}
   function setFoliage(texture){
@@ -364,10 +495,14 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
       mesh.userData.object=key;mesh.castShadow=true;mesh.receiveShadow=true;
       add(mesh);objects[key]=mesh;
     }
-    if(key.startsWith('lantern')){
-      const flame=new THREE.Mesh(glowGeo,glow);
-      flame.position.set(c.x,1.2,c.z);
-      add(flame);
+  }
+  // 石柱油灯（#73 第 3 步）：墙顶、栏柱上的那几盏和石头一起合批；所有火焰合成一个 mesh（一次 draw）
+  for(const t of lampTops(WORLD)){const geometry=worldUV(lampTop());geometry.translate(t.x,t.y,t.z);addStatic({kind:'stone',geometry});}
+  {
+    const flames=lampFlames(WORLD);
+    if(flames.length){
+      const flame=new THREE.Mesh(merge(flames.map((f)=>part(new THREE.ConeGeometry(.055,.17,6),STONE.flame,{x:f.x,y:f.y,z:f.z}))),glow);
+      flame.userData.lampFlames=flames.length;add(flame);
     }
   }
   function prepare(record){
@@ -409,6 +544,8 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
   }
   return {
     objects,glow,setFoliage,prepare,commit,cushions,
+    // 现在画面上挡视线的建筑（墙、柱、屋顶；照当下显示：在殿里剖开的屋顶不算）：点远处的蒲团时判断有没有被挡住（amzzoo/temple#344）
+    occluders:()=>[...meshes.filter(m=>m.visible&&!m.userData.lampFlames),...proxies.values()],
     jobs:progressive?jobs.filter(job=>job.id!=='entrance'):[],
     update(nextViewer){
       viewer=nextViewer;
@@ -418,7 +555,7 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
       const strength=next.variation.on?next.variation.strength:0;
       if(strength===variation)return;
       variation=strength;
-      for(const mesh of meshes)if(mesh.geometry!==glowGeo)varyGeometry(mesh.geometry,variation);
+      for(const mesh of meshes)if(!mesh.userData.lampFlames)varyGeometry(mesh.geometry,variation);
     },
     dispose(){
       cushions?.dispose();
@@ -428,10 +565,51 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
       proxyMaterial?.dispose();
       for(const mesh of meshes){
         scene.remove(mesh);
-        if(mesh.geometry!==glowGeo)mesh.geometry.dispose();
+        mesh.geometry.dispose(); // 火焰（userData.lampFlames）也是自己合出来的一份，一起放掉
       }
-      glowGeo.dispose();glow.dispose();
+      glow.dispose();
       if(!surfaces)mat.dispose();
     },
   };
+}
+
+// 搬砖（amzzoo/temple#367）：工地上的砖照服务器的真实块数（S.bricks.count）一块一块叠：每层 6 × 10，最多 S.bricks.cap 块；
+// 抱着砖的人（p.b，服务器说了才算）胸前画一块。都是一个 InstancedMesh，只有数目变了、或有人抱着走动才更新
+export function createBricks(scene, S, world, heightAt = () => 0) {
+  const geo = box(BRICK.l, BRICK.h, BRICK.w), mat = new THREE.MeshLambertMaterial({ color: STONE.brick });
+  const CAP = 300, CARRY = 256, PER_ROW = 6, PER_LAYER = 60;
+  const stack = new THREE.InstancedMesh(geo, mat, CAP), held = new THREE.InstancedMesh(geo, mat, CARRY);
+  for (const m of [stack, held]) { m.count = 0; m.frustumCulled = false; m.castShadow = true; scene.add(m); }
+  stack.name = 'Brick site stack'; held.name = 'Carried bricks';
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0), yaw = new Map();
+  let shown = -1;
+  function layStack() {
+    const site = world.objects?.bricksite, n = site ? Math.min(CAP, S.bricks?.count | 0) : 0;
+    if (n === shown) return; shown = n;
+    const y0 = (site ? heightAt(site.x, site.z) : 0) + 0.12;
+    for (let k = 0; k < n; k++) {
+      const layer = Math.floor(k / PER_LAYER), r = k % PER_LAYER, i = r % PER_ROW, j = Math.floor(r / PER_ROW);
+      const x = site.x + (i - (PER_ROW - 1) / 2) * (BRICK.l + 0.01), z = site.z + (j - 4.5) * (BRICK.w + 0.005);
+      m4.compose(v.set(x, y0 + BRICK.h / 2 + layer * (BRICK.h + 0.004), z), q.identity(), one); stack.setMatrixAt(k, m4);
+    }
+    stack.count = n; stack.instanceMatrix.needsUpdate = true;
+  }
+  function update(now) {
+    layStack();
+    const visible = S.status === 'live' || S.status === 'demo' || S.status === 'watch';
+    let n = 0;
+    if (visible) for (const [id, p] of S.people) {
+      if (!(p.b > 0) || p.leaving || p.sitting || n >= CARRY) { if (!(p.b > 0)) yaw.delete(id); continue; }
+      const c = posAt(p, now), ex = p.dx - c.x, ez = p.dz - c.z;
+      if (Math.hypot(ex, ez) > 0.02) yaw.set(id, facing(ex, ez));
+      const a = yaw.get(id) ?? 0;
+      q.setFromAxisAngle(up, a);
+      m4.compose(v.set(c.x + Math.sin(a) * 0.3, heightAt(c.x, c.z) + 0.82, c.z + Math.cos(a) * 0.3), q, one); // 胸前、双手的高度
+      held.setMatrixAt(n++, m4);
+    }
+    if (n !== held.count || n) { held.count = n; held.instanceMatrix.needsUpdate = true; }
+    if (yaw.size > S.people.size * 2) for (const id of yaw.keys()) if (!S.people.has(id)) yaw.delete(id);
+    return { stack: stack.count, held: n };
+  }
+  return { update, dispose() { for (const m of [stack, held]) { scene.remove(m); m.dispose(); } geo.dispose(); mat.dispose(); } };
 }

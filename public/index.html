@@ -95,7 +95,7 @@ textarea:focus{border-color:rgba(232,184,106,.45)}
 body.med #top,body.med #bar,body.med #hint{opacity:.08}
 body.med #bar{pointer-events:none}
 #lecturePanel{position:fixed;left:16px;bottom:calc(92px + var(--safe-b));z-index:3;width:min(350px,calc(100vw - 32px));padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:rgba(12,16,20,.88);font-size:13px;line-height:1.65}
-#lecturePanel[hidden]{display:none}
+#lecturePanel[hidden]{display:none}#bar button[hidden]{display:none}
 #lecturePanel h2{font-size:15px;color:var(--gold);margin:0 0 5px}
 #lecturePanel p{margin:3px 0;color:var(--ink2)}
 #lecturePanel [data-lecture="credit"]{font-size:11px;color:var(--ink3);overflow-wrap:anywhere}
@@ -103,6 +103,7 @@ body.med #bar{pointer-events:none}
 #lecturePanel button:disabled{opacity:.45;cursor:default}
 #lecturePanel [data-lecture="caption"]{color:var(--ink);margin:8px 0 0}
 #lecturePanel [data-lecture="caption"]:empty{display:none}
+#lecturePanel [data-lecture="links"]{margin-top:8px;font-size:12px;color:var(--ink2)}#lecturePanel [data-lecture="links"] summary{cursor:pointer;color:var(--ink2)}#lecturePanel [data-lecture="links"] ul{margin:4px 0 0;padding-left:18px}#lecturePanel [data-lecture="links"] a{color:var(--gold)}#lecturePanel [data-lecture="links"] small{color:var(--ink3)}
 #lecturePanel :focus-visible{outline:2px solid var(--gold);outline-offset:3px}
 body.med #lecturePanel{opacity:.3}
 #timePanel{position:fixed;right:16px;top:calc(56px + var(--safe-t));width:min(300px,calc(100vw - 32px));padding:14px;border-radius:16px;background:rgba(16,20,25,.86);border:1px solid var(--line);display:none;z-index:4}
@@ -191,6 +192,7 @@ html.ls #intro .t{font-size:36px;letter-spacing:.06em;margin-right:0}html.ls #en
   <p data-lecture="credit"></p>
   <button type="button" aria-pressed="false" data-i18n="lecture_start"></button>
   <p data-lecture="caption"></p>
+  <details data-lecture="links" hidden><summary data-i18n="lecture_links"></summary><ul></ul></details><!-- 外部收听（amzzoo/temple#76）：没有授权转载的开示只放外链，新分页打开、不预载 -->
 </section>
 <video id="lectureMedia" preload="none" playsinline hidden></video>
 
@@ -245,6 +247,13 @@ html.ls #intro .t{font-size:36px;letter-spacing:.06em;margin-right:0}html.ls #en
   <div class="ct" data-i18n="sit_t"></div>
   <div class="cdsc" data-i18n-html="sit_d"></div>
   <div class="chips"><button data-min="5"></button><button data-min="10"></button><button data-min="20"></button><button data-min="30"></button></div>
+  <button class="lnk" data-close data-i18n="cancel"></button>
+</div></div>
+
+<div class="ov" id="ovCircuit"><div class="card">
+  <div class="ct" data-i18n="circuit_t"></div>
+  <div class="cdsc" data-i18n="circuit_d"></div>
+  <div class="chips"><button data-laps="1"></button><button data-laps="3"></button><button data-laps="7"></button></div>
   <button class="lnk" data-close data-i18n="cancel"></button>
 </div></div>
 

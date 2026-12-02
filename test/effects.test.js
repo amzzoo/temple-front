@@ -10,6 +10,7 @@ import {scatterPoints} from '../public/scene3d/scatter.js';
 import {createPaving} from '../public/scene3d/paving.js';
 import {createSurfaces} from '../public/scene3d/materials.js';
 import {createSunShadows,createTempleLights} from '../public/scene3d/lighting.js';
+import {LAMP} from '../public/scene3d/lamps.js'; // 石柱油灯的火焰高度（#73 第 3 步；原来石灯笼是 1.22）
 import {createHorizon,distantTreeSites,horizonBounds} from '../public/scene3d/horizon.js';
 import {buildWorld} from '../shared/world.js';
 import {geometryKey,packGeometry,unpackGeometry} from '../public/scene3d/geometry-data.js';
@@ -101,7 +102,7 @@ test('暖灯受附近位置与实际供灯状态限制，日光投影只跟随�
  lights.update({x:1,z:1},1,0,options,true);
  const [light]=scene.children;
  assert.ok(light.isPointLight&&light.intensity>0);
- assert.deepEqual(light.position.toArray(),[1,1.22,1]);
+ assert.deepEqual(light.position.toArray(),[1,LAMP.flameY,1]);
  assert.equal(light.castShadow,true);
  lights.update({x:8,z:0},0,1,options);
  assert.deepEqual(light.position.toArray(),[8,1.05,0]);
@@ -209,7 +210,8 @@ test('散布结果可复现，避开道路、区域内部和现有障碍',()=>{
 });
 test('石板不遮住人物脚下光圈，有材质 UV，关闭时释放独有几何',()=>{
  const scene=new THREE.Scene(),mat=new THREE.MeshLambertMaterial(),paving=createPaving(scene,WORLD,mat,{on:true,size:1});
- assert.equal(scene.children.length,1);const g=scene.children[0].geometry;g.computeBoundingBox();assert.ok(g.boundingBox.max.y<.025);assert.ok(g.attributes.uv);
+ assert.equal(scene.children.length,2);assert.equal(scene.children[1].name,'axis earth'); // 石板路 + 两旁的夯土带（#73 第 2 步）
+ const g=scene.children[0].geometry;g.computeBoundingBox();assert.ok(g.boundingBox.max.y<.025);assert.ok(g.attributes.uv);
  let disposed=false;g.addEventListener('dispose',()=>disposed=true);paving.configure({on:false,size:1});assert.equal(scene.children.length,0);assert.equal(disposed,true);paving.dispose();mat.dispose();
 });
 

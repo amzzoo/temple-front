@@ -4,8 +4,10 @@
 
 export const I18N = {
   zh: {
+    portal_in: "前往{place}，那里有 {n} 人", // 走近传送入口时那张图的真实人数（amzzoo/temple#414 第 4 步）
+    map_nalanda: "那烂陀寺", map_bamboo: "竹林精舍", go_to: "前往{place}", go_going: "正在前往{place}…", go_target: "这里去不了", go_wait: "刚传送过，请稍候再走", go_worship: "礼拜中，拜完再走", go_busy: "山门人多，{s} 秒后再试", // 多地图传送（amzzoo/temple#414）
     lecture_title: "讲堂", lecture_start: "开始听", lecture_stop: "停止听", lecture_retry: "重试", lecture_offline: "连接中，请稍候再听", lecture_error: "媒体暂时无法播放，请重试",
-    lecture_wait: "下次开讲：{t}", lecture_listening: "正在收听，与讲堂同步", lecture_loading: "正在接入讲堂…", lecture_join: "点击开始听，接上当前进度", lecture_empty: "暂无节目", lecture_recorded: "录播",
+    lecture_wait: "下次开讲：{t}", lecture_listening: "正在收听，与讲堂同步", lecture_loading: "正在接入讲堂…", lecture_join: "点击开始听，接上当前进度", lecture_empty: "暂无节目", lecture_recorded: "录播", lecture_far: "走近讲堂或露天说法场就听得到", lecture_links: "外部收听（会离开本站，新分页打开）", lecture_unlock: "启用声音", lecture_unlock_hint: "浏览器还没让这页播放声音：点「启用声音」就听得到", lecture_stopped: "已停止，点「开始听」再听",
     env_title: "环境预览", env_note: "测试预览，仅影响此窗口的画面。", env_dawn: "日出", env_noon: "正午", env_dusk: "日落",
     env_night: "夜间", env_weather: "天气", env_reset: "恢复实时／默认", env_active: "预览 {t} · {w}", weather_clear: "晴天", weather_overcast: "阴天", weather_rain: "雨天", weather_fog: "雾天",
     _n: '简体中文', _html: 'zh-CN', name: '静山寺', plaque: '静 山 寺', tagline: '山中一座小寺<br>与大家静静同在', enter: '入寺', tip: '戴上耳机，效果更好',
@@ -20,7 +22,7 @@ export const I18N = {
     t_prev: '预览 {t} · {sc}', t_now_label: '此刻 · {sc}', t_now_btn: '回到此刻',
     slow_incense: '香已上好，稍候再上', slow_bell: '钟声尚在回荡，稍候再敲', slow_worship: '稍歇片刻，再行礼拜', slow_lamp: '灯已点亮，稍候再点一盏', slow_wait: '稍候片刻',
     mine_incense: '你的香还在燃着', mine_lamp: '你的灯还亮着', full_incense: '香炉已满，稍候再上', full_lamp: '灯台已满，稍候再点', pair_bow: '刚向对方鞠过躬了', gone: '对方已经离开了', away_target: '对方暂离中',
-    lamp_done: '灯已点亮，愿所愿皆安', sit_done: '静坐圆满 · {m} 分钟', sit_out: '出定', my_cushion: '这是你的蒲团', cushion_taken: '这个蒲团已经有人坐了，换一个吧', bowed_you: '有一位访客向你鞠躬', bow_back_btn: '回礼', bowed_back: '对方向你回礼', med_bows: '静坐时有 {n} 位访客向你鞠躬',
+    lamp_done: '灯已点亮，愿所愿皆安', sit_done: '静坐圆满 · {m} 分钟', sit_out: '出定', my_cushion: '这是你的蒲团', cushion_taken: '这个蒲团已经有人坐了，换一个吧', mat_taken: '这个礼拜垫有人正在礼拜，稍候或换一个', garden_sow: '种下了，浇过水才会长', garden_water: '浇过水了，菜慢慢长', garden_harvest: '收了一畦菜，空出来可以再种', garden_changed: '这块菜畦刚有人照料过，再看一眼', garden_growing: '菜还在长，约 {m} 分钟后成熟', garden_dry: '水缸里没水了，要等人挑水来', garden_tank: '水缸：{n} / {c} 份水', water_fetch: '打了两桶水，挑到菜园北头的水缸倒进去', brick_pick: '抱起一块砖，走到工地放下', brick_back: '把砖放回砖堆了', brick_put: '放下了一块砖 · 工地上共 {n} 块', brick_site: '工地上共有 {n} 块砖（最多 {cap}）：先到砖堆抱一块', full_brick: '工地已经放满了，先不用搬', brick_empty: '先到砖堆抱一块砖', water_back: '水倒回井里了', water_empty: '没挑着水，先去井边打水', full_water: '水缸满了', garden_pour: '倒进水缸了', sweep_done: '扫掉了一堆落叶', sweep_all: '这里扫干净了', sweep_clean: '这里已经扫干净了，落叶过一阵会再落下来', bowed_you: '有一位访客向你鞠躬', bow_back_btn: '回礼', bowed_back: '对方向你回礼', med_bows: '静坐时有 {n} 位访客向你鞠躬', circuit_t: '绕塔', circuit_d: '顺时针绕佛塔，佛塔在右手边。点别处就停下。', laps: '{n} 圈', circuit_go: '开始绕塔：{n} 圈', circuit_done: '绕塔圆满 · {n} 圈',
     bell_morning: '晨钟响起', bell_evening: '暮钟响起', me: '你',
     a_gassho: '合掌', a_muyu: '木鱼', far: '离得太远了，走近一些再试', blocked: '那里走不过去', name_fmt: '{a}{b}',
     name_adj: ['慧', '静', '觉', '了', '圆', '妙', '淳', '智', '弘', '真', '寂', '澄', '玄', '融', '慎', '守', '默', '和', '恩', '崇', '谦', '德', '达', '怀', '直', '宽', '澹', '悦', '善', '仁', '泰', '普'],
@@ -31,8 +33,10 @@ export const I18N = {
     parts: ['深夜', '黎明前', '清晨', '上午', '正午', '午后', '黄昏', '夜', '深夜'], sc: '{z}时 · {d}',
   },
   'zh-Hant': {
+    portal_in: "前往{place}，那裡有 {n} 人", // 走近传送入口时那张图的真实人数（amzzoo/temple#414 第 4 步）
+    map_nalanda: "那爛陀寺", map_bamboo: "竹林精舍", go_to: "前往{place}", go_going: "正在前往{place}…", go_target: "這裡去不了", go_wait: "剛傳送過，請稍候再走", go_worship: "禮拜中，拜完再走", go_busy: "山門人多，{s} 秒後再試", // 多地图传送（amzzoo/temple#414）
     lecture_title: "講堂", lecture_start: "開始聽", lecture_stop: "停止聽", lecture_retry: "重試", lecture_offline: "連線中，請稍候再聽", lecture_error: "媒體暫時無法播放，請重試",
-    lecture_wait: "下次開講：{t}", lecture_listening: "正在收聽，與講堂同步", lecture_loading: "正在接入講堂…", lecture_join: "點擊開始聽，接上目前進度", lecture_empty: "暫無節目", lecture_recorded: "錄播",
+    lecture_wait: "下次開講：{t}", lecture_listening: "正在收聽，與講堂同步", lecture_loading: "正在接入講堂…", lecture_join: "點擊開始聽，接上目前進度", lecture_empty: "暫無節目", lecture_recorded: "錄播", lecture_far: "走近講堂或露天說法場就聽得到", lecture_links: "外部收聽（會離開本站，新分頁打開）", lecture_unlock: "啟用聲音", lecture_unlock_hint: "瀏覽器還沒讓這頁播放聲音：點「啟用聲音」就聽得到", lecture_stopped: "已停止，點「開始聽」再聽",
     env_title: "環境預覽", env_note: "測試預覽，只影響此視窗的畫面。", env_dawn: "日出", env_noon: "正午", env_dusk: "日落",
     env_night: "夜間", env_weather: "天氣", env_reset: "恢復即時／預設", env_active: "預覽 {t} · {w}", weather_clear: "晴天", weather_overcast: "陰天", weather_rain: "雨天", weather_fog: "霧天",
     _n: '繁體中文', _html: 'zh-Hant', name: '靜山寺', plaque: '靜 山 寺', tagline: '山中一座小寺<br>與大家靜靜同在', enter: '入寺', tip: '戴上耳機，效果更好',
@@ -47,7 +51,7 @@ export const I18N = {
     t_prev: '預覽 {t} · {sc}', t_now_label: '此刻 · {sc}', t_now_btn: '回到此刻',
     slow_incense: '香已上好，稍候再上', slow_bell: '鐘聲尚在迴盪，稍候再敲', slow_worship: '稍歇片刻，再行禮拜', slow_lamp: '燈已點亮，稍候再點一盞', slow_wait: '稍候片刻',
     mine_incense: '你的香還在燃著', mine_lamp: '你的燈還亮著', full_incense: '香爐已滿，稍候再上', full_lamp: '燈台已滿，稍候再點', pair_bow: '剛向對方鞠過躬了', gone: '對方已經離開了', away_target: '對方暫離中',
-    lamp_done: '燈已點亮，願所願皆安', sit_done: '靜坐圓滿 · {m} 分鐘', sit_out: '出定', my_cushion: '這是你的蒲團', cushion_taken: '這個蒲團已經有人坐了，換一個吧', bowed_you: '有一位訪客向你鞠躬', bow_back_btn: '回禮', bowed_back: '對方向你回禮', med_bows: '靜坐時有 {n} 位訪客向你鞠躬',
+    lamp_done: '燈已點亮，願所願皆安', sit_done: '靜坐圓滿 · {m} 分鐘', sit_out: '出定', my_cushion: '這是你的蒲團', cushion_taken: '這個蒲團已經有人坐了，換一個吧', mat_taken: '這個禮拜墊有人正在禮拜，稍候或換一個', garden_sow: '種下了，澆過水才會長', garden_water: '澆過水了，菜慢慢長', garden_harvest: '收了一畦菜，空出來可以再種', garden_changed: '這塊菜畦剛有人照料過，再看一眼', garden_growing: '菜還在長，約 {m} 分鐘後成熟', garden_dry: '水缸裡沒水了，要等人挑水來', garden_tank: '水缸：{n} / {c} 份水', water_fetch: '打了兩桶水，挑到菜園北頭的水缸倒進去', brick_pick: '抱起一塊磚，走到工地放下', brick_back: '把磚放回磚堆了', brick_put: '放下了一塊磚 · 工地上共 {n} 塊', brick_site: '工地上共有 {n} 塊磚（最多 {cap}）：先到磚堆抱一塊', full_brick: '工地已經放滿了，先不用搬', brick_empty: '先到磚堆抱一塊磚', water_back: '水倒回井裡了', water_empty: '沒挑著水，先去井邊打水', full_water: '水缸滿了', garden_pour: '倒進水缸了', sweep_done: '掃掉了一堆落葉', sweep_all: '這裡掃乾淨了', sweep_clean: '這裡已經掃乾淨了，落葉過一陣會再落下來', bowed_you: '有一位訪客向你鞠躬', bow_back_btn: '回禮', bowed_back: '對方向你回禮', med_bows: '靜坐時有 {n} 位訪客向你鞠躬', circuit_t: '繞塔', circuit_d: '順時針繞佛塔，佛塔在右手邊。點別處就停下。', laps: '{n} 圈', circuit_go: '開始繞塔：{n} 圈', circuit_done: '繞塔圓滿 · {n} 圈',
     bell_morning: '晨鐘響起', bell_evening: '暮鐘響起', me: '你',
     a_gassho: '合掌', a_muyu: '木魚', far: '離得太遠了，走近一些再試', blocked: '那裡走不過去', name_fmt: '{a}{b}',
     name_adj: ['慧', '靜', '覺', '了', '圓', '妙', '淳', '智', '弘', '真', '寂', '澄', '玄', '融', '慎', '守', '默', '和', '恩', '崇', '謙', '德', '達', '懷', '直', '寬', '澹', '悅', '善', '仁', '泰', '普'],
@@ -58,8 +62,10 @@ export const I18N = {
     parts: ['深夜', '黎明前', '清晨', '上午', '正午', '午後', '黃昏', '夜', '深夜'], sc: '{z}時 · {d}',
   },
   en: {
+    portal_in: "{place}: {n} here now", // 走近传送入口时那张图的真实人数（amzzoo/temple#414 第 4 步）
+    map_nalanda: "Nalanda", map_bamboo: "Bamboo Grove", go_to: "Go to {place}", go_going: "Going to {place}…", go_target: "You can't go there from here", go_wait: "You just travelled. Please wait a moment", go_worship: "Finish your bows first", go_busy: "The gate is busy. Try again in {s} s", // 多地图传送（amzzoo/temple#414）
     lecture_title: "Lecture hall", lecture_start: "Start listening", lecture_stop: "Stop listening", lecture_retry: "Retry", lecture_offline: "Connecting. Please wait.", lecture_error: "Unable to play this recording. Please retry.",
-    lecture_wait: "Next session: {t}", lecture_listening: "Listening in sync with the hall", lecture_loading: "Joining the session…", lecture_join: "Start listening to join the current session", lecture_empty: "No program scheduled", lecture_recorded: "Recorded",
+    lecture_wait: "Next session: {t}", lecture_listening: "Listening in sync with the hall", lecture_loading: "Joining the session…", lecture_join: "Start listening to join the current session", lecture_empty: "No program scheduled", lecture_recorded: "Recorded", lecture_far: "Walk near the lecture hall or the open-air teaching ground to hear it", lecture_links: "Listen elsewhere (leaves this site, opens a new tab)", lecture_unlock: "Turn on sound", lecture_unlock_hint: "The browser has not allowed sound on this page yet. Press “Turn on sound” to listen", lecture_stopped: "Stopped. Press “Start listening” to hear it again",
     env_title: "Environment preview", env_note: "Test preview. Changes only the view in this window.", env_dawn: "Sunrise", env_noon: "Noon", env_dusk: "Sunset",
     env_night: "Night", env_weather: "Weather", env_reset: "Live / default", env_active: "Preview {t} · {w}", weather_clear: "Clear", weather_overcast: "Overcast", weather_rain: "Rain", weather_fog: "Fog",
     _n: 'English', _html: 'en', name: 'Jingshan Temple', plaque: '静 山 寺', tagline: 'A small temple in the mountains<br>Sit quietly, together', enter: 'Enter', tip: 'Best with headphones',
@@ -74,7 +80,7 @@ export const I18N = {
     t_prev: 'Preview {t} · {sc}', t_now_label: 'Now · {sc}', t_now_btn: 'Back to now',
     slow_incense: 'Your incense is burning. Wait a moment before offering more.', slow_bell: 'The bell is still ringing. Wait a moment.', slow_worship: 'Rest a moment before prostrating again.', slow_lamp: 'Your lamp is lit. Wait a while before lighting another.', slow_wait: 'Wait a moment',
     mine_incense: 'Your incense is still burning', mine_lamp: 'Your lamp is still lit', full_incense: 'The incense burner is full. Please wait a little.', full_lamp: 'The lamp stand is full. Please wait a little.', pair_bow: 'You just bowed to them', gone: 'They have already left', away_target: 'They are away right now',
-    lamp_done: 'Your lamp is lit. May your wish come true.', sit_done: 'Sitting complete · {m} min', sit_out: 'Sitting ended', my_cushion: 'This is your cushion', cushion_taken: 'Someone is already sitting on this cushion — try another', bowed_you: 'Someone bowed to you', bow_back_btn: 'Bow back', bowed_back: 'They bowed back to you', med_bows: '{n} visitors bowed to you while you were sitting',
+    lamp_done: 'Your lamp is lit. May your wish come true.', sit_done: 'Sitting complete · {m} min', sit_out: 'Sitting ended', my_cushion: 'This is your cushion', cushion_taken: 'Someone is already sitting on this cushion — try another', mat_taken: 'Someone is prostrating on this mat — wait a moment or use another', garden_sow: 'Seeds sown. They need water to grow', garden_water: 'Watered. The crop will grow slowly', garden_harvest: 'Harvested. The bed is free to sow again', garden_changed: 'Someone just tended this bed. Take another look', garden_growing: 'Still growing, ripe in about {m} min', garden_dry: 'The water jar is empty. Someone needs to fetch water', garden_tank: 'Water jar: {n} / {c}', water_fetch: 'Two buckets drawn. Carry them to the water jar at the north end of the garden', brick_pick: 'You picked up a brick. Carry it to the building site', brick_back: 'You put the brick back on the pile', brick_put: 'You set down a brick · {n} at the site', brick_site: 'The site has {n} bricks (up to {cap}). Pick one up at the pile first', full_brick: 'The site is full for now — no need to carry more', brick_empty: 'Pick up a brick at the pile first', water_back: 'The water went back into the well', water_empty: 'You are not carrying water. Draw some at the well first', full_water: 'The water jar is full', garden_pour: 'Poured into the water jar', sweep_done: 'Swept away a pile of leaves', sweep_all: 'This spot is clean now', sweep_clean: 'Already swept clean. Leaves will fall again in a while', bowed_you: 'Someone bowed to you', bow_back_btn: 'Bow back', bowed_back: 'They bowed back to you', med_bows: '{n} visitors bowed to you while you were sitting', circuit_t: 'Circle the stupa', circuit_d: 'Walk clockwise around the stupa, keeping it on your right. Tap anywhere else to stop.', laps: '{n} rounds', circuit_go: 'Circling the stupa: {n} rounds', circuit_done: 'Circling complete · {n} rounds',
     bell_morning: 'The morning bell rings', bell_evening: 'The evening bell rings', me: 'You',
     a_gassho: 'Palms together', a_muyu: 'Wooden fish', far: 'Too far away. Walk a little closer and try again.', blocked: 'You can\'t walk there', name_fmt: '{a} {b}',
     name_adj: ['Quiet', 'Distant', 'Gentle', 'Clear', 'Pale', 'Drifting', 'Hidden', 'Bright', 'Evening', 'Dawn', 'Soft', 'Mountain', 'Rain-washed', 'Moonlit', 'Slow', 'Little', 'Still', 'Silent', 'Summer', 'Autumn', 'Spring', 'Winter', 'Amber', 'Silver', 'Misty', 'Wandering', 'Humble', 'Tender', 'Calm', 'Deep', 'Starlit', 'Green'],
@@ -85,8 +91,10 @@ export const I18N = {
     parts: ['Late night', 'Before dawn', 'Early morning', 'Morning', 'Midday', 'Afternoon', 'Dusk', 'Night', 'Late night'], sc: '{d}',
   },
   th: {
+    portal_in: "ไป{place} ตอนนี้มี {n} คน", // 走近传送入口时那张图的真实人数（amzzoo/temple#414 第 4 步）
+    map_nalanda: "นาลันทา", map_bamboo: "เวฬุวัน", go_to: "ไปยัง{place}", go_going: "กำลังไป{place}…", go_target: "ไปที่นั่นจากที่นี่ไม่ได้", go_wait: "เพิ่งเดินทางมา โปรดรอสักครู่", go_worship: "กราบให้เสร็จก่อน", go_busy: "ประตูคนแน่น ลองใหม่ใน {s} วินาที", // 多地图传送（amzzoo/temple#414）
     lecture_title: "หอบรรยายธรรม", lecture_start: "เริ่มฟัง", lecture_stop: "หยุดฟัง", lecture_retry: "ลองอีกครั้ง", lecture_offline: "กำลังเชื่อมต่อ โปรดรอสักครู่", lecture_error: "ยังเล่นสื่อนี้ไม่ได้ โปรดลองอีกครั้ง",
-    lecture_wait: "ครั้งถัดไป: {t}", lecture_listening: "กำลังฟังพร้อมกับหอบรรยาย", lecture_loading: "กำลังเข้าร่วม…", lecture_join: "กดเริ่มฟังเพื่อเข้าร่วมช่วงที่กำลังบรรยาย", lecture_empty: "ยังไม่มีกำหนดการ", lecture_recorded: "บันทึกไว้",
+    lecture_wait: "ครั้งถัดไป: {t}", lecture_listening: "กำลังฟังพร้อมกับหอบรรยาย", lecture_loading: "กำลังเข้าร่วม…", lecture_join: "กดเริ่มฟังเพื่อเข้าร่วมช่วงที่กำลังบรรยาย", lecture_empty: "ยังไม่มีกำหนดการ", lecture_recorded: "บันทึกไว้", lecture_far: "เดินเข้าใกล้ศาลาเทศน์หรือลานแสดงธรรมกลางแจ้งก็จะได้ยิน", lecture_links: "ฟังที่เว็บไซต์อื่น (ออกจากเว็บนี้ เปิดแท็บใหม่)", lecture_unlock: "เปิดเสียง", lecture_unlock_hint: "เบราว์เซอร์ยังไม่อนุญาตให้หน้านี้เล่นเสียง กด “เปิดเสียง” เพื่อฟัง", lecture_stopped: "หยุดแล้ว กด “เริ่มฟัง” เพื่อฟังอีกครั้ง",
     env_title: "ตัวอย่างสภาพแวดล้อม", env_note: "ตัวอย่างทดสอบ เปลี่ยนเฉพาะภาพในหน้าต่างนี้", env_dawn: "พระอาทิตย์ขึ้น", env_noon: "เที่ยงวัน", env_dusk: "พระอาทิตย์ตก",
     env_night: "กลางคืน", env_weather: "สภาพอากาศ", env_reset: "เวลาจริง / ค่าเริ่มต้น", env_active: "ตัวอย่าง {t} · {w}", weather_clear: "ท้องฟ้าแจ่มใส", weather_overcast: "เมฆครึ้ม", weather_rain: "ฝน", weather_fog: "หมอก",
     _n: 'ไทย', _html: 'th', name: 'วัดจิ้งซาน', plaque: '静 山 寺', tagline: 'วัดเล็ก ๆ กลางขุนเขา<br>นั่งสงบนิ่งไปด้วยกัน', enter: 'เข้าวัด', tip: 'ใส่หูฟังจะได้บรรยากาศดีที่สุด',
@@ -101,7 +109,7 @@ export const I18N = {
     t_prev: 'ตัวอย่าง {t} · {sc}', t_now_label: 'ขณะนี้ · {sc}', t_now_btn: 'กลับสู่ปัจจุบัน',
     slow_incense: 'จุดธูปแล้ว โปรดรอสักครู่ก่อนจุดอีก', slow_bell: 'เสียงระฆังยังกังวานอยู่ โปรดรอสักครู่', slow_worship: 'พักสักครู่ก่อนกราบอีกครั้ง', slow_lamp: 'จุดประทีปแล้ว โปรดรอสักพักก่อนจุดดวงใหม่', slow_wait: 'โปรดรอสักครู่',
     mine_incense: 'ธูปของคุณยังจุดอยู่', mine_lamp: 'ประทีปของคุณยังสว่างอยู่', full_incense: 'กระถางธูปเต็มแล้ว โปรดรอสักครู่', full_lamp: 'แท่นประทีปเต็มแล้ว โปรดรอสักครู่', pair_bow: 'คุณเพิ่งไหว้อีกฝ่ายไป', gone: 'อีกฝ่ายออกไปแล้ว', away_target: 'อีกฝ่ายไม่อยู่ชั่วคราว',
-    lamp_done: 'จุดประทีปแล้ว ขอให้สมดังปรารถนา', sit_done: 'นั่งสมาธิครบ · {m} นาที', sit_out: 'ออกจากสมาธิแล้ว', my_cushion: 'นี่คือเบาะของคุณ', cushion_taken: 'มีคนนั่งเบาะนี้อยู่แล้ว ลองเบาะอื่นนะ', bowed_you: 'มีผู้มาเยือนไหว้คุณ', bow_back_btn: 'ไหว้ตอบ', bowed_back: 'อีกฝ่ายไหว้ตอบคุณ', med_bows: 'ระหว่างนั่งสมาธิ มีผู้มาเยือน {n} คนไหว้คุณ',
+    lamp_done: 'จุดประทีปแล้ว ขอให้สมดังปรารถนา', sit_done: 'นั่งสมาธิครบ · {m} นาที', sit_out: 'ออกจากสมาธิแล้ว', my_cushion: 'นี่คือเบาะของคุณ', cushion_taken: 'มีคนนั่งเบาะนี้อยู่แล้ว ลองเบาะอื่นนะ', mat_taken: 'มีคนกำลังกราบบนเบาะนี้อยู่ รอสักครู่หรือใช้เบาะอื่น', garden_sow: 'หว่านเมล็ดแล้ว ต้องรดน้ำจึงจะงอก', garden_water: 'รดน้ำแล้ว ผักจะค่อย ๆ โต', garden_harvest: 'เก็บผักแล้ว แปลงว่างพร้อมปลูกใหม่', garden_changed: 'มีคนเพิ่งดูแลแปลงนี้ ลองดูอีกครั้ง', garden_growing: 'ผักยังโตอยู่ อีกราว {m} นาทีจะสุก', garden_dry: 'โอ่งน้ำว่างแล้ว ต้องรอคนไปตักน้ำมา', garden_tank: 'โอ่งน้ำ: {n} / {c}', water_fetch: 'ตักน้ำได้สองถังแล้ว หาบไปเทในโอ่งทางเหนือของสวนผัก', brick_pick: 'ยกอิฐขึ้นหนึ่งก้อน นำไปวางที่ไซต์ก่อสร้าง', brick_back: 'วางอิฐคืนกองแล้ว', brick_put: 'วางอิฐหนึ่งก้อน · ที่ไซต์มี {n} ก้อน', brick_site: 'ที่ไซต์มีอิฐ {n} ก้อน (สูงสุด {cap}) ไปยกอิฐที่กองก่อน', full_brick: 'ไซต์ก่อสร้างเต็มแล้ว ยังไม่ต้องขน', brick_empty: 'ไปยกอิฐที่กองก่อน', water_back: 'เทน้ำกลับลงบ่อแล้ว', water_empty: 'ยังไม่ได้หาบน้ำ ไปตักที่บ่อก่อน', full_water: 'โอ่งน้ำเต็มแล้ว', garden_pour: 'เทลงโอ่งแล้ว', sweep_done: 'กวาดใบไม้ไปหนึ่งกอง', sweep_all: 'ตรงนี้สะอาดแล้ว', sweep_clean: 'ตรงนี้กวาดสะอาดแล้ว อีกสักพักใบไม้จะร่วงลงมาอีก', bowed_you: 'มีผู้มาเยือนไหว้คุณ', bow_back_btn: 'ไหว้ตอบ', bowed_back: 'อีกฝ่ายไหว้ตอบคุณ', med_bows: 'ระหว่างนั่งสมาธิ มีผู้มาเยือน {n} คนไหว้คุณ', circuit_t: 'เวียนรอบสถูป', circuit_d: 'เดินเวียนขวารอบสถูป ให้สถูปอยู่ทางขวามือ แตะที่อื่นเพื่อหยุด', laps: '{n} รอบ', circuit_go: 'เริ่มเวียนรอบสถูป: {n} รอบ', circuit_done: 'เวียนรอบสถูปครบ · {n} รอบ',
     bell_morning: 'ระฆังยามเช้าดังขึ้น', bell_evening: 'ระฆังยามเย็นดังขึ้น', me: 'คุณ',
     a_gassho: 'พนมมือ', a_muyu: 'เคาะมู่หยู', far: 'อยู่ไกลเกินไป เดินเข้าไปใกล้อีกนิดแล้วลองใหม่', blocked: 'เดินไปตรงนั้นไม่ได้', name_fmt: '{b}{a}',
     name_adj: ['เงียบสงบ', 'แห่งภูเขาไกล', 'แผ่วเบา', 'ใสสะอาด', 'จางจาง', 'ล่องลอย', 'ซ่อนเร้น', 'สดใส', 'ยามเย็น', 'ยามรุ่ง', 'นุ่มนวล', 'แห่งขุนเขา', 'หลังฝน', 'ใต้แสงจันทร์', 'เชื่องช้า', 'น้อย', 'นิ่งสงบ', 'ไร้เสียง', 'ฤดูร้อน', 'ฤดูใบไม้ร่วง', 'ฤดูใบไม้ผลิ', 'ฤดูหนาว', 'สีอำพัน', 'สีเงิน', 'ในม่านหมอก', 'พเนจร', 'ถ่อมตน', 'อ่อนโยน', 'สงบเย็น', 'ลึกซึ้ง', 'ใต้แสงดาว', 'เขียวขจี'],
@@ -112,8 +120,10 @@ export const I18N = {
     parts: ['ดึก', 'ก่อนรุ่งสาง', 'เช้าตรู่', 'ช่วงเช้า', 'เที่ยง', 'บ่าย', 'พลบค่ำ', 'กลางคืน', 'ดึก'], sc: '{d}',
   },
   vi: {
+    portal_in: "Đến {place}: hiện có {n} người", // 走近传送入口时那张图的真实人数（amzzoo/temple#414 第 4 步）
+    map_nalanda: "Nalanda", map_bamboo: "Trúc Lâm Tinh Xá", go_to: "Đến {place}", go_going: "Đang đến {place}…", go_target: "Không thể đi đến đó từ đây", go_wait: "Bạn vừa di chuyển, xin đợi một chút", go_worship: "Lạy xong rồi hãy đi", go_busy: "Cổng đang đông, thử lại sau {s} giây", // 多地图传送（amzzoo/temple#414）
     lecture_title: "Giảng đường", lecture_start: "Bắt đầu nghe", lecture_stop: "Dừng nghe", lecture_retry: "Thử lại", lecture_offline: "Đang kết nối. Xin chờ.", lecture_error: "Chưa phát được bản ghi. Vui lòng thử lại.",
-    lecture_wait: "Buổi tiếp theo: {t}", lecture_listening: "Đang nghe đồng bộ với giảng đường", lecture_loading: "Đang tham gia…", lecture_join: "Bắt đầu nghe để theo buổi giảng hiện tại", lecture_empty: "Chưa có chương trình", lecture_recorded: "Bản ghi",
+    lecture_wait: "Buổi tiếp theo: {t}", lecture_listening: "Đang nghe đồng bộ với giảng đường", lecture_loading: "Đang tham gia…", lecture_join: "Bắt đầu nghe để theo buổi giảng hiện tại", lecture_empty: "Chưa có chương trình", lecture_recorded: "Bản ghi", lecture_far: "Đến gần giảng đường hoặc pháp đường ngoài trời là nghe được", lecture_links: "Nghe ở trang khác (rời trang này, mở thẻ mới)", lecture_unlock: "Bật âm thanh", lecture_unlock_hint: "Trình duyệt chưa cho trang này phát âm thanh. Bấm “Bật âm thanh” để nghe", lecture_stopped: "Đã dừng. Bấm “Bắt đầu nghe” để nghe lại",
     env_title: "Xem trước môi trường", env_note: "Bản xem thử, chỉ thay đổi hình ảnh trong cửa sổ này.", env_dawn: "Bình minh", env_noon: "Giữa trưa", env_dusk: "Hoàng hôn",
     env_night: "Ban đêm", env_weather: "Thời tiết", env_reset: "Thời gian thực / mặc định", env_active: "Xem thử {t} · {w}", weather_clear: "Trời quang", weather_overcast: "Âm u", weather_rain: "Mưa", weather_fog: "Sương mù",
     _n: 'Tiếng Việt', _html: 'vi', name: 'Tĩnh Sơn Tự', plaque: '静 山 寺', tagline: 'Một ngôi chùa nhỏ giữa núi<br>Lặng lẽ ngồi cùng nhau', enter: 'Vào chùa', tip: 'Đeo tai nghe để cảm nhận trọn vẹn',
@@ -128,7 +138,7 @@ export const I18N = {
     t_prev: 'Xem trước {t} · {sc}', t_now_label: 'Bây giờ · {sc}', t_now_btn: 'Về hiện tại',
     slow_incense: 'Hương đã thắp, xin đợi một lát', slow_bell: 'Tiếng chuông còn ngân, xin đợi một lát', slow_worship: 'Nghỉ một lát rồi hãy lễ tiếp', slow_lamp: 'Đèn đã thắp, xin đợi một lúc rồi hãy thắp thêm', slow_wait: 'Xin đợi một lát',
     mine_incense: 'Nén hương của bạn vẫn đang cháy', mine_lamp: 'Ngọn đèn của bạn vẫn đang sáng', full_incense: 'Lư hương đã đầy, xin đợi một lát', full_lamp: 'Đài đèn đã đầy, xin đợi một lát', pair_bow: 'Bạn vừa cúi chào người ấy', gone: 'Người ấy đã rời đi', away_target: 'Người ấy đang tạm vắng',
-    lamp_done: 'Đèn đã thắp, cầu mong điều ước thành tựu', sit_done: 'Ngồi thiền viên mãn · {m} phút', sit_out: 'Đã xả thiền', my_cushion: 'Đây là bồ đoàn của bạn', cushion_taken: 'Bồ đoàn này đã có người ngồi, hãy chọn chỗ khác', bowed_you: 'Có người cúi chào bạn', bow_back_btn: 'Chào lại', bowed_back: 'Người ấy đã chào lại bạn', med_bows: 'Trong lúc bạn ngồi thiền, có {n} người cúi chào bạn',
+    lamp_done: 'Đèn đã thắp, cầu mong điều ước thành tựu', sit_done: 'Ngồi thiền viên mãn · {m} phút', sit_out: 'Đã xả thiền', my_cushion: 'Đây là bồ đoàn của bạn', cushion_taken: 'Bồ đoàn này đã có người ngồi, hãy chọn chỗ khác', mat_taken: 'Có người đang lễ bái trên tấm đệm này, chờ một chút hoặc dùng tấm khác', garden_sow: 'Đã gieo hạt, cần tưới nước mới lớn', garden_water: 'Đã tưới nước, rau sẽ lớn dần', garden_harvest: 'Đã thu hoạch, luống trống có thể gieo lại', garden_changed: 'Có người vừa chăm luống này, hãy xem lại', garden_growing: 'Rau đang lớn, khoảng {m} phút nữa là chín', garden_dry: 'Chum nước đã cạn, cần người gánh nước về', garden_tank: 'Chum nước: {n} / {c}', water_fetch: 'Đã múc hai thùng nước, gánh đến chum nước ở đầu bắc vườn rau', brick_pick: 'Đã nhấc một viên gạch, mang đến công trường đặt xuống', brick_back: 'Đã đặt gạch lại đống', brick_put: 'Đã đặt một viên gạch · công trường có {n} viên', brick_site: 'Công trường có {n} viên gạch (tối đa {cap}). Hãy lấy một viên ở đống gạch trước', full_brick: 'Công trường đã đủ gạch, tạm chưa cần mang', brick_empty: 'Hãy lấy một viên gạch ở đống gạch trước', water_back: 'Đã đổ nước lại vào giếng', water_empty: 'Bạn chưa gánh nước, hãy ra giếng múc trước', full_water: 'Chum nước đã đầy', garden_pour: 'Đã đổ vào chum nước', sweep_done: 'Đã quét đi một đống lá', sweep_all: 'Chỗ này đã sạch', sweep_clean: 'Chỗ này đã quét sạch, lát nữa lá sẽ lại rơi', bowed_you: 'Có người cúi chào bạn', bow_back_btn: 'Chào lại', bowed_back: 'Người ấy đã chào lại bạn', med_bows: 'Trong lúc bạn ngồi thiền, có {n} người cúi chào bạn', circuit_t: 'Đi nhiễu tháp', circuit_d: 'Đi theo chiều kim đồng hồ quanh tháp, tháp ở bên tay phải. Chạm chỗ khác để dừng.', laps: '{n} vòng', circuit_go: 'Bắt đầu đi nhiễu: {n} vòng', circuit_done: 'Đi nhiễu viên mãn · {n} vòng',
     bell_morning: 'Chuông sớm vang lên', bell_evening: 'Chuông chiều vang lên', me: 'Bạn',
     a_gassho: 'Chắp tay', a_muyu: 'Gõ mõ', far: 'Còn xa quá, hãy đến gần thêm một chút rồi thử lại', blocked: 'Không đi tới đó được', name_fmt: '{b} {a}',
     name_adj: ['lặng lẽ', 'núi xa', 'dịu dàng', 'trong veo', 'nhạt nhòa', 'lãng đãng', 'ẩn mình', 'rạng rỡ', 'chiều tà', 'bình minh', 'khẽ khàng', 'miền núi', 'sau mưa', 'dưới trăng', 'chậm rãi', 'nhỏ bé', 'tĩnh lặng', 'im ắng', 'mùa hạ', 'mùa thu', 'mùa xuân', 'mùa đông', 'hổ phách', 'ánh bạc', 'mờ sương', 'lang thang', 'khiêm nhường', 'mềm mại', 'an nhiên', 'sâu thẳm', 'đầy sao', 'xanh biếc'],
@@ -139,8 +149,10 @@ export const I18N = {
     parts: ['Khuya', 'Trước bình minh', 'Sáng sớm', 'Buổi sáng', 'Giữa trưa', 'Buổi chiều', 'Hoàng hôn', 'Buổi tối', 'Khuya'], sc: '{d}',
   },
   ja: {
+    portal_in: "{place}へ（いま {n} 人）", // 走近传送入口时那张图的真实人数（amzzoo/temple#414 第 4 步）
+    map_nalanda: "ナーランダー", map_bamboo: "竹林精舎", go_to: "{place}へ", go_going: "{place}へ向かっています…", go_target: "ここからは行けません", go_wait: "移動したばかりです。少しお待ちください", go_worship: "礼拝が終わってから行きましょう", go_busy: "山門が混んでいます。{s} 秒後にもう一度", // 多地图传送（amzzoo/temple#414）
     lecture_title: "講堂", lecture_start: "聴き始める", lecture_stop: "聴くのをやめる", lecture_retry: "再試行", lecture_offline: "接続中です。お待ちください。", lecture_error: "再生できません。もう一度お試しください。",
-    lecture_wait: "次の講話：{t}", lecture_listening: "講堂と同じ進行で再生中", lecture_loading: "講話に参加しています…", lecture_join: "聴き始めると現在の進行に合流します", lecture_empty: "予定された講話はありません", lecture_recorded: "録画・録音",
+    lecture_wait: "次の講話：{t}", lecture_listening: "講堂と同じ進行で再生中", lecture_loading: "講話に参加しています…", lecture_join: "聴き始めると現在の進行に合流します", lecture_empty: "予定された講話はありません", lecture_recorded: "録画・録音", lecture_far: "講堂や屋外の説法場に近づくと聞こえます", lecture_links: "外部サイトで聞く（このサイトを離れ、新しいタブで開きます）", lecture_unlock: "音を出す", lecture_unlock_hint: "ブラウザがまだこのページの音声再生を許可していません。「音を出す」を押すと聞こえます", lecture_stopped: "停止しました。「聴き始める」を押すとまた聞けます",
     env_title: "環境プレビュー", env_note: "テスト表示。このウィンドウの見た目だけを変更します。", env_dawn: "日の出", env_noon: "正午", env_dusk: "日没",
     env_night: "夜間", env_weather: "天気", env_reset: "現在時刻・初期設定", env_active: "プレビュー {t} · {w}", weather_clear: "晴れ", weather_overcast: "曇り", weather_rain: "雨", weather_fog: "霧",
     _n: '日本語', _html: 'ja', name: '静山寺', plaque: '静 山 寺', tagline: '山の中の小さなお寺<br>みんなで静かに、ともに', enter: '参拝する', tip: 'ヘッドホンの使用がおすすめです',
@@ -155,7 +167,7 @@ export const I18N = {
     t_prev: 'プレビュー {t} · {sc}', t_now_label: 'いま · {sc}', t_now_btn: '現在に戻る',
     slow_incense: 'お線香をあげました。少し待ってからどうぞ', slow_bell: '鐘の余韻が残っています。少しお待ちください', slow_worship: '少し休んでから、もう一度礼拝を', slow_lamp: '灯明をともしました。しばらくしてからどうぞ', slow_wait: '少しお待ちください',
     mine_incense: 'あなたのお線香はまだ燃えています', mine_lamp: 'あなたの灯明はまだともっています', full_incense: '香炉がいっぱいです。少しお待ちください', full_lamp: '灯台がいっぱいです。少しお待ちください', pair_bow: 'さきほどお辞儀したばかりです', gone: 'その方はもう帰られました', away_target: 'その方はいま席を外しています',
-    lamp_done: '灯明をともしました。願いが叶いますように', sit_done: '坐禅を終えました · {m} 分', sit_out: '坐禅を終えました', my_cushion: 'ここがあなたの坐蒲です', cushion_taken: 'この坐蒲にはもう人が座っています。別の坐蒲へどうぞ', bowed_you: 'ある参拝者があなたにお辞儀しました', bow_back_btn: 'お辞儀を返す', bowed_back: '相手がお辞儀を返しました', med_bows: '坐禅中に {n} 人があなたにお辞儀しました',
+    lamp_done: '灯明をともしました。願いが叶いますように', sit_done: '坐禅を終えました · {m} 分', sit_out: '坐禅を終えました', my_cushion: 'ここがあなたの坐蒲です', cushion_taken: 'この坐蒲にはもう人が座っています。別の坐蒲へどうぞ', mat_taken: 'この礼拝用の敷物では今だれかが礼拝しています。少し待つか、別の敷物へどうぞ', garden_sow: '種をまきました。水をやると育ちます', garden_water: '水をやりました。少しずつ育ちます', garden_harvest: '収穫しました。畝が空いたのでまた種をまけます', garden_changed: 'この畝はいま誰かが手入れしました。もう一度見てください', garden_growing: 'まだ育っています。あと約 {m} 分で実ります', garden_dry: '水がめが空です。誰かが水を運んでくるのを待ちましょう', garden_tank: '水がめ：{n} / {c}', water_fetch: '桶ふたつに水をくみました。畑の北の水がめまで運びましょう', brick_pick: 'れんがを一つ抱えました。工事場に置きに行きましょう', brick_back: 'れんがを山に戻しました', brick_put: 'れんがを一つ置きました · 工事場に {n} 個', brick_site: '工事場のれんがは {n} 個（最大 {cap}）：先にれんがの山で一つ抱えてください', full_brick: '工事場はいっぱいです。今は運ばなくて大丈夫です', brick_empty: '先にれんがの山で一つ抱えてください', water_back: '水を井戸に戻しました', water_empty: '水を担いでいません。まず井戸でくみましょう', full_water: '水がめはいっぱいです', garden_pour: '水がめに注ぎました', sweep_done: '落ち葉をひと山掃きました', sweep_all: 'ここはきれいになりました', sweep_clean: 'ここはもう掃き終わっています。しばらくするとまた葉が落ちてきます', bowed_you: 'ある参拝者があなたにお辞儀しました', bow_back_btn: 'お辞儀を返す', bowed_back: '相手がお辞儀を返しました', med_bows: '坐禅中に {n} 人があなたにお辞儀しました', circuit_t: '仏塔を巡る', circuit_d: '仏塔を右手に見て時計回りに巡ります。ほかの場所をタップすると止まります。', laps: '{n} 周', circuit_go: '仏塔を巡ります：{n} 周', circuit_done: '右繞を終えました · {n} 周',
     bell_morning: '朝の鐘が鳴りました', bell_evening: '夕べの鐘が鳴りました', me: 'あなた',
     a_gassho: '合掌', a_muyu: '木魚', far: '少し遠すぎます。もう少し近づいてからどうぞ', blocked: 'そこへは行けません', name_fmt: '{a}{b}',
     name_adj: ['慧', '静', '覚', '了', '円', '妙', '淳', '智', '弘', '真', '寂', '澄', '玄', '融', '慎', '守', '黙', '和', '恩', '崇', '謙', '徳', '達', '懐', '直', '寛', '澹', '悦', '善', '仁', '泰', '普'],
@@ -166,8 +178,10 @@ export const I18N = {
     parts: ['深夜', '夜明け前', '早朝', '午前', '正午', '午後', '夕暮れ', '夜', '深夜'], sc: '{z}の刻 · {d}',
   },
   ko: {
+    portal_in: "{place}(으)로 · 지금 {n}명", // 走近传送入口时那张图的真实人数（amzzoo/temple#414 第 4 步）
+    map_nalanda: "날란다", map_bamboo: "죽림정사", go_to: "{place}(으)로", go_going: "{place}(으)로 가는 중…", go_target: "여기서는 갈 수 없어요", go_wait: "방금 이동했어요. 잠시 후에 가세요", go_worship: "절을 마치고 가세요", go_busy: "산문이 붐벼요. {s}초 후에 다시", // 多地图传送（amzzoo/temple#414）
     lecture_title: "강당", lecture_start: "듣기 시작", lecture_stop: "듣기 중지", lecture_retry: "다시 시도", lecture_offline: "연결 중입니다. 잠시 기다려 주세요.", lecture_error: "재생할 수 없습니다. 다시 시도해 주세요.",
-    lecture_wait: "다음 강의: {t}", lecture_listening: "강당과 같은 진행으로 듣는 중", lecture_loading: "강의에 참여하는 중…", lecture_join: "듣기를 시작하면 현재 진행에 맞춰집니다", lecture_empty: "예정된 강의가 없습니다", lecture_recorded: "녹화·녹음",
+    lecture_wait: "다음 강의: {t}", lecture_listening: "강당과 같은 진행으로 듣는 중", lecture_loading: "강의에 참여하는 중…", lecture_join: "듣기를 시작하면 현재 진행에 맞춰집니다", lecture_empty: "예정된 강의가 없습니다", lecture_recorded: "녹화·녹음", lecture_far: "강당이나 야외 설법장에 가까이 가면 들려요", lecture_links: "다른 사이트에서 듣기 (이 사이트를 떠나 새 탭에서 열려요)", lecture_unlock: "소리 켜기", lecture_unlock_hint: "브라우저가 아직 이 페이지의 소리 재생을 허용하지 않았어요. 「소리 켜기」를 누르면 들려요", lecture_stopped: "멈췄어요. 「듣기 시작」을 누르면 다시 들어요",
     env_title: "환경 미리 보기", env_note: "시험용 미리 보기이며 이 창의 화면만 바뀝니다.", env_dawn: "일출", env_noon: "정오", env_dusk: "일몰",
     env_night: "밤", env_weather: "날씨", env_reset: "현재 시각 / 기본값", env_active: "미리 보기 {t} · {w}", weather_clear: "맑음", weather_overcast: "흐림", weather_rain: "비", weather_fog: "안개",
     _n: '한국어', _html: 'ko', name: '정산사', plaque: '静 山 寺', tagline: '산속의 작은 절<br>함께 고요히 머무는 곳', enter: '절에 들어가기', tip: '이어폰을 끼면 더 좋아요',
@@ -182,7 +196,7 @@ export const I18N = {
     t_prev: '미리 보기 {t} · {sc}', t_now_label: '지금 · {sc}', t_now_btn: '현재로 돌아가기',
     slow_incense: '향을 올렸어요. 잠시 후 다시 올려 주세요', slow_bell: '종소리가 아직 울리고 있어요. 잠시만요', slow_worship: '잠시 쉬었다가 다시 삼배하세요', slow_lamp: '연등을 밝혔어요. 잠시 후 다시 밝혀 주세요', slow_wait: '잠시만 기다려 주세요',
     mine_incense: '올린 향이 아직 타고 있어요', mine_lamp: '밝힌 연등이 아직 켜져 있어요', full_incense: '향로가 가득 찼어요. 잠시만 기다려 주세요', full_lamp: '연등을 걸 자리가 없어요. 잠시만 기다려 주세요', pair_bow: '방금 그분께 인사했어요', gone: '그분은 이미 떠났어요', away_target: '그분은 잠시 자리를 비웠어요',
-    lamp_done: '연등을 밝혔어요. 소원이 이루어지기를', sit_done: '좌선을 마쳤어요 · {m}분', sit_out: '좌선을 마쳤어요', my_cushion: '여기가 내 방석이에요', cushion_taken: '이 방석에는 이미 누가 앉아 있어요. 다른 방석을 골라 주세요', bowed_you: '누군가 합장 인사를 건넸어요', bow_back_btn: '답례하기', bowed_back: '상대가 답례했어요', med_bows: '좌선하는 동안 {n}명이 합장 인사를 건넸어요',
+    lamp_done: '연등을 밝혔어요. 소원이 이루어지기를', sit_done: '좌선을 마쳤어요 · {m}분', sit_out: '좌선을 마쳤어요', my_cushion: '여기가 내 방석이에요', cushion_taken: '이 방석에는 이미 누가 앉아 있어요. 다른 방석을 골라 주세요', mat_taken: '이 절 방석에서 누가 절하고 있어요. 잠시 기다리거나 다른 방석을 써 주세요', garden_sow: '씨를 뿌렸어요. 물을 줘야 자라요', garden_water: '물을 줬어요. 채소가 천천히 자라요', garden_harvest: '수확했어요. 빈 이랑에 다시 심을 수 있어요', garden_changed: '방금 누군가 이 이랑을 돌봤어요. 다시 한번 보세요', garden_growing: '아직 자라는 중이에요. 약 {m}분 뒤에 익어요', garden_dry: '물독이 비었어요. 누군가 물을 길어 와야 해요', garden_tank: '물독: {n} / {c}', water_fetch: '물 두 통을 길었어요. 텃밭 북쪽 물독까지 지고 가세요', brick_pick: '벽돌 한 장을 안았어요. 공사장에 내려놓으세요', brick_back: '벽돌을 더미에 다시 놓았어요', brick_put: '벽돌 한 장을 내려놓았어요 · 공사장에 {n}장', brick_site: '공사장에 벽돌 {n}장 (최대 {cap}): 먼저 벽돌 더미에서 한 장 안으세요', full_brick: '공사장이 가득 찼어요. 지금은 나르지 않아도 돼요', brick_empty: '먼저 벽돌 더미에서 한 장 안으세요', water_back: '물을 우물에 다시 부었어요', water_empty: '물을 지고 있지 않아요. 먼저 우물에서 길어 오세요', full_water: '물독이 가득 찼어요', garden_pour: '물독에 부었어요', sweep_done: '낙엽 한 무더기를 쓸었어요', sweep_all: '여기는 깨끗해졌어요', sweep_clean: '여기는 이미 깨끗해요. 잠시 뒤에 낙엽이 다시 떨어져요', bowed_you: '누군가 합장 인사를 건넸어요', bow_back_btn: '답례하기', bowed_back: '상대가 답례했어요', med_bows: '좌선하는 동안 {n}명이 합장 인사를 건넸어요', circuit_t: '탑돌이', circuit_d: '탑을 오른쪽에 두고 시계 방향으로 돌아요. 다른 곳을 누르면 멈춰요.', laps: '{n}바퀴', circuit_go: '탑돌이를 시작해요: {n}바퀴', circuit_done: '탑돌이를 마쳤어요 · {n}바퀴',
     bell_morning: '새벽 종이 울립니다', bell_evening: '저녁 종이 울립니다', me: '나',
     a_gassho: '합장', a_muyu: '목탁', far: '너무 멀어요. 조금 더 가까이 가서 다시 해 보세요', blocked: '그곳으로는 갈 수 없어요', name_fmt: '{a}{b}',
     name_adj: ['혜', '정', '각', '요', '원', '묘', '순', '지', '홍', '진', '적', '징', '현', '융', '신', '수', '묵', '화', '은', '숭', '겸', '덕', '달', '회', '직', '관', '담', '열', '선', '인', '태', '보'],
@@ -560,6 +574,20 @@ const crowdWords={
 };
 for(const [lang,words] of Object.entries(crowdWords)){
   [I18N[lang].fx_crowdAtlas,I18N[lang].fx_faint]=words;
+}
+
+// 鸟（amzzoo/temple#382）：开关和只数
+const birdWords={
+  zh:['鸟（靠近才听得见鸟叫）','只数'],
+  'zh-Hant':['鳥（靠近才聽得見鳥叫）','隻數'],
+  en:['Birds (birdsong only up close)','Count'],
+  ja:['鳥（近づくとさえずりが聞こえます）','羽数'],
+  ko:['새 (가까이 가야 새소리가 들려요)','마릿수'],
+  vi:['Chim (chỉ nghe tiếng chim khi lại gần)','Số con'],
+  th:['นก (ได้ยินเสียงนกเมื่ออยู่ใกล้)','จำนวน'],
+};
+for(const [lang,words] of Object.entries(birdWords)){
+  [I18N[lang].fx_birds,I18N[lang].fx_count]=words;
 }
 
 const renderTestKeys=["banner", "title", "count", "entrance", "plaza", "exit", "loading", "model_off", "assets_failed", "unavailable", "population", "wait_population", "scene", "actors"];

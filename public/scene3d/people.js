@@ -6,7 +6,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { posAt, regionAt } from '../shared/room.js';
 import { WORLD } from '../shared/rules.js';
-import { cushionAt } from '../shared/cushions.js';
+import { cushionAt, matAt } from '../shared/cushions.js';
 import { facing } from './geom.js';
 import { part, merge } from './build.js';
 import { poseAt } from './anim.js';
@@ -164,7 +164,7 @@ export function createPeople(scene, S, appearance={on:false,detail:1}, vatOption
       const e = meshFor(id);
       const c = posAt(p, now), ex = p.dx - c.x, ez = p.dz - c.z;
       if (Math.hypot(ex, ez) > 0.02) e.yaw = facing(ex, ez); // 走路时面向前方
-      else if (p.sitting) { const cz = cushionAt(WORLD, c.x, c.z); if (cz) e.yaw = cz.yaw; } // 坐在蒲团上：面向佛座 / 讲坛（#344，照公分坐标查，不用另外广播朝向）
+      else { const cz = p.sitting ? cushionAt(WORLD, c.x, c.z) : matAt(WORLD, c.x, c.z); if (cz) e.yaw = cz.yaw; } // 站在礼拜垫上：面向佛像（#359）； // 坐在蒲团上：面向佛座 / 讲坛（#344，照公分坐标查，不用另外广播朝向）
       const gy = heightAt(c.x, c.z); e.mesh.position.set(c.x, gy, c.z);
       const face = applyPose(e.mesh, p, pnow, S, now, gy); // 动作的姿势；鞠躬时转向对象
       if (face !== null) e.yaw = face;
@@ -246,5 +246,7 @@ export function createPeople(scene, S, appearance={on:false,detail:1}, vatOption
   testStats:()=>renderTest&&({visible:testVisible.length,culled:Math.max(0,renderTest.count-testVisible.length),
     vatState:vat.ready?'ready':vat.state==='ready'?'off':vat.state,atlasState:impostors.state,...drawn,
     self:Number(testSelf),vatOther:Math.max(0,drawn.vat-Number(testSelfVat))}),
-  vat,impostors,vat2,atlas2,monkCounts:()=>({vat:vat.count+(vat2?.count??0),atlas:impostors.count+(atlas2?.count??0),atlasState:impostors.state,variant2Vat:vat2?.count??0,variant2Atlas:atlas2?.count??0}),count:()=>shown.size,get geo(){return geo;},get flatShading(){return solid.flatShading;}};
+  vat,impostors,vat2,atlas2,monkCounts:()=>({vat:vat.count+(vat2?.count??0),atlas:impostors.count+(atlas2?.count??0),atlasState:impostors.state,variant2Vat:vat2?.count??0,variant2Atlas:atlas2?.count??0}),count:()=>shown.size,
+  dispose(){for(const id of [...shown.keys()])drop(id);for(const m of [vat,impostors,vat2,atlas2])m?.dispose?.();}, // #414 换地图：两套 VAT、两份远景图集、每个人的材质都放掉
+  get geo(){return geo;},get flatShading(){return solid.flatShading;}};
 }

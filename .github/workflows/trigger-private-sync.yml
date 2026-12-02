@@ -1,0 +1,59 @@
+# main 有新的提交，就叫私有仓库的 Front sync 马上跑一次（amzzoo/temple#301）。取代工作机上每 10 秒看一次的 temple-front-watch：没有常驻程序。
+# - 用 GitHub 的免费 runner，只呼叫一次 API，不 checkout、不执行这个仓库的程序。
+# - Secret TEMPLE_SYNC_TRIGGER：只能触发 amzzoo/temple 的 workflow（actions: write）的 token。
+# - 用 GITHUB_TOKEN 做的合并（auto-merge.yml）不会触发 push：那种合并靠「Frontend auto merge 跑完」再看一次 main 有没有新的提交。
+# - 不会来回触发：只改 shared/ 的提交（私有 → 公开的 shared 同步）不触发；私有那边的同步本来就照 SHA 判断，没有新的就什么都不做。
+name: Trigger private sync
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['shared/**']
+  workflow_run:
+    workflows: ['Frontend auto merge']
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trigger-private-sync
+  cancel-in-progress: false
+
+jobs:
+  trigger:
+    if: github.repository == 'amzzoo/temple-front'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      # auto-merge 跑完：这一轮里 main 有没有新的提交（而且不是只改 shared/）
+      - name: auto-merge 有没有改到 main
+        id: changed
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STARTED: ${{ github.event.workflow_run.run_started_at }}
+        run: |
+          c=$(gh api "repos/$GITHUB_REPOSITORY/commits/main")
+          when=$(jq -r .commit.committer.date <<<"$c")
+          other=$(jq '[.files[].filename | select(startswith("shared/") | not)] | length' <<<"$c")
+          if [[ "$when" > "$STARTED" ]] && [ "$other" -gt 0 ]; then echo go=1 >> "$GITHUB_OUTPUT"; else echo "main 这一轮没有新的提交（或只改 shared/）：不触发"; fi
+      # 钥匙自己查（#64 审计）：旧式 token（标头列出 scope、对整个帐号有权限）、或读得到私有仓库的档案，就失败、不触发。换钥匙换错了也会当场红
+      - name: 钥匙的权限不能超过「触发 workflow」
+        if: github.event_name == 'push' || steps.changed.outputs.go == '1'
+        env:
+          GH_TOKEN: ${{ secrets.TEMPLE_SYNC_TRIGGER }}
+        run: |
+          [ -n "$GH_TOKEN" ] || { echo "::error::没有 Secret TEMPLE_SYNC_TRIGGER"; exit 1; }
+          # 旧式 token 会在回应的标头里列出 scope；细粒度 token 没有这一行
+          if gh api -i user 2>/dev/null | grep -qi '^x-oauth-scopes: *[a-z]'; then echo "::error::TEMPLE_SYNC_TRIGGER 是旧式 token（权限太大），请换成只选 amzzoo/temple、只有 Actions 读写的细粒度 token"; exit 1; fi
+          # 读不到私有仓库的档案才对
+          if gh api repos/amzzoo/temple/contents/package.json >/dev/null 2>&1; then echo "::error::TEMPLE_SYNC_TRIGGER 读得到私有仓库的档案（权限太大）"; exit 1; fi
+          echo "钥匙检查通过：细粒度、读不到私有仓库的档案"
+      - name: 触发私有仓库的 Front sync
+        if: github.event_name == 'push' || steps.changed.outputs.go == '1'
+        env:
+          GH_TOKEN: ${{ secrets.TEMPLE_SYNC_TRIGGER }}
+        run: |
+          gh workflow run front-sync.yml -R amzzoo/temple --ref main
+          echo "已触发 amzzoo/temple 的 Front sync（$GITHUB_EVENT_NAME，main ${GITHUB_SHA:0:7}）"

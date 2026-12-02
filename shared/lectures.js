@@ -32,7 +32,14 @@ export function normalizeProgram(raw) {
     for (let i=1;i<cues.length;i++) if (cues[i].start < cues[i-1].end) fail('字幕重叠');
     return { id:e.id, kind:e.kind, title:e.title.trim(), speaker:typeof e.speaker === 'string' ? e.speaker : '', source:typeof e.source === 'string' ? e.source : '', duration:e.duration, src, ...(e.file ? {file:e.file} : {}), cues };
   });
-  return { version:1, firstDay, episodes };
+  // 外部收听（#76 维护者 2026-12-01：没有明确授权转载的开示，先只放外链、不抓取转存）：只收 https、最多 20 条，浏览器新分页打开，不预载、不嵌入
+  if (raw.links !== undefined && !Array.isArray(raw.links)) fail('外部链接格式不对');
+  const links = (raw.links || []).slice(0, 20).map((l) => {
+    if (!l || typeof l.title !== 'string' || !l.title.trim() || l.title.length > 80 || typeof l.url !== 'string' || l.url.length > 300 || !/^https:\/\/[^\s"'<>]+$/.test(l.url)) fail('外部链接不对');
+    let host; try { host = new URL(l.url).host; } catch { fail('外部链接不对'); }
+    return { title: l.title.trim(), url: l.url, host, speaker: typeof l.speaker === 'string' ? l.speaker.slice(0, 80) : '', source: typeof l.source === 'string' ? l.source.slice(0, 200) : '' };
+  });
+  return { version:1, firstDay, episodes, ...(links.length ? { links } : {}) };
 }
 
 export function playingAt(serverNow, program, cfg = {}) {
@@ -59,20 +66,24 @@ export function captionAt(episode, position) {
 }
 
 // 听感只消费地图描述；不会改变权威区域、身份或在场人数。
+// 自然空间听感（#76 维护者 2026-12-01 09:39）：走近才听得到、离开就是真正的 0，不加全寺的背景声。
+// - 室内讲堂（有门）：在讲堂里 1；门外照离门的距离渐弱，LECTURE_DOOR_M 米外 0。只在门口渐弱：隔着墙不漏音
+// - 露天说法场（没有门的范围）：在听众范围里 1；出了范围照离边的距离渐弱，LECTURE_EDGE_M 米外 0
+// - 没有范围的旧地点：12 米内 1，再 16 米渐弱到 0
+export const LECTURE_DOOR_M = 5, LECTURE_EDGE_M = 8;
+const inPoly = (x, z, poly) => { let inside = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [a, b] = poly[i], [c, d] = poly[j]; if ((b > z) !== (d > z) && x < (c - a) * (z - b) / (d - b) + a) inside = !inside; } return inside; };
+const edgeDist = (x, z, poly) => { let best = Infinity; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [ax, az] = poly[j], [bx, bz] = poly[i], dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz, u = L ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)) : 0; best = Math.min(best, Math.hypot(x - ax - u * dx, z - az - u * dz)); } return best; };
 export function lectureGain(position, places) {
   if(!position||!Number.isFinite(position.x)||!Number.isFinite(position.z))return 0;
-  let gain=0.08;
+  let gain=0;
   for(const p of places){
     if(Array.isArray(p.poly)&&p.poly.length>=3){
-      let inside=false;
-      for(let i=0,j=p.poly.length-1;i<p.poly.length;j=i++){
-        const [x,z]=p.poly[i],[px,pz]=p.poly[j];
-        if((z>position.z)!==(pz>position.z)&&position.x<(px-x)*(position.z-z)/(pz-z)+x)inside=!inside;
-      }
-      if(inside)gain=1;
+      if(inPoly(position.x,position.z,p.poly))return 1;
+      const d=p.door?Math.hypot(position.x-p.door.x,position.z-p.door.z):edgeDist(position.x,position.z,p.poly), reach=p.door?LECTURE_DOOR_M:LECTURE_EDGE_M;
+      gain=Math.max(gain,Math.max(0,1-d/reach));
     }else{
       const d=Math.hypot(position.x-p.x,position.z-p.z);
-      gain=Math.max(gain,d<12?1:Math.max(0.08,1-(d-12)/16));
+      gain=Math.max(gain,d<12?1:Math.max(0,1-(d-12)/16));
     }
   }
   return gain;
@@ -98,10 +109,10 @@ export function lecturePlaces(world) {
 }
 function lectureRooms(world) {
   return Object.entries(world.regions).flatMap(([id,r])=>{
-    if(r.lecture&&Number.isFinite(r.lecture.x)&&Number.isFinite(r.lecture.z))return [{id,poly:r.poly,...r.lecture,builtInPlatform:!!world.blocks?.[`${id}Seat`]}];
+    if(r.lecture&&Number.isFinite(r.lecture.x)&&Number.isFinite(r.lecture.z))return [{id,poly:r.poly,door:r.door,...r.lecture,builtInPlatform:!!world.blocks?.[`${id}Seat`]}];
     const seat=world.blocks?.[`${id}Seat`],door=r.door;
     if(!seat||!door)return [];
-    return [{id,poly:r.poly,x:seat.reduce((n,p)=>n+p[0],0)/seat.length,z:seat.reduce((n,p)=>n+p[1],0)/seat.length,
+    return [{id,poly:r.poly,door,x:seat.reduce((n,p)=>n+p[0],0)/seat.length,z:seat.reduce((n,p)=>n+p[1],0)/seat.length,
       y:0.7,yaw:Math.atan2(door.nx,door.nz),builtInPlatform:true}];
   });
 }

@@ -30,6 +30,16 @@ export function createWalker({ send, me }) {
     job = { legs, i: 0, waiting: false, timer: 0, then, fail: onFail, tag };
     sendLeg();
   }
+  // 照一串点走（绕塔 #360）：先照寻路走到第一点，之后一点一点直线走（每一段走不走得通由调用的人先查好，服务器照样每一段都检查）。
+  // 和 to 一样：别的走路、别的窗口的移动、服务器拒绝都会让它作废，then 不会再被调用
+  function route(points, then, onFail, tag) {
+    cancel();
+    if (!points?.length) return onFail?.('blocked');
+    const from = here(); if (!from) return onFail?.('offline');
+    const head = findPath(from, points[0]); if (!head) return onFail?.('blocked');
+    job = { legs: head.concat(points.slice(1)), i: 0, waiting: false, timer: 0, then, fail: onFail, tag };
+    sendLeg();
+  }
   // 正在走的是带 tag 的那次，就停下（then 不会再被调用）；别的走路不受影响
   function drop(tag) { if (!job || job.tag !== tag) return false; stop(); return true; }
   // 走到物件旁边（已经在旁边就直接做）
@@ -58,5 +68,5 @@ export function createWalker({ send, me }) {
   // 服务器拒绝了移动
   function onReject(m) { if (job) fail(m.reason, m); }
 
-  return { to, toObject, stop, cancel, drop, onMove, onReject, busy: () => !!job };
+  return { to, toObject, route, stop, cancel, drop, onMove, onReject, busy: () => !!job, tag: () => job?.tag ?? null };
 }

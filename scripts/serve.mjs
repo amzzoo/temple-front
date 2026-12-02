@@ -36,7 +36,9 @@ createServer(async (req, res) => {
   }
   // Mirror the production /shared/ URL without duplicating shared files.
   const isShared = name.startsWith('shared/');
-  if (isShared && !/^shared\/(?:crowd|cushions|lectures|room|rules|wire|world)\.js$/.test(name)) return res.writeHead(404).end();
+  // shared/ 底下的 .js 都给（哪些档可以在 shared/ 由 scripts/audit.mjs 的白名单管）：原来写死一张表，world.js 开始载入 garden.js、sweep.js 以后
+  // 本机预览和 npm run smoke 整个画面起不来（amzzoo/temple#73 第 2 步截图时发现）
+  if (isShared && !/^shared\/[a-z0-9-]+\.js$/.test(name)) return res.writeHead(404).end();
   const file = isShared ? new URL(name.slice(7), shared) : new URL(name, root);
   const info = await stat(file).catch(() => null);
   if (!info?.isFile()) return res.writeHead(404).end();

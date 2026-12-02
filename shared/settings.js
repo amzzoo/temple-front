@@ -22,8 +22,8 @@ export const SETTINGS = [
   row('closeMs', 'int', 5000, 1, '请连线离开（拒绝、满了、重启）后，最多等对方回应几毫秒，不回就直接断', { group: '人数', unit: '毫秒', live: true,
     note: '正常的浏览器马上回应，不受影响；不回应的连线（异常或恶意）照这个时间释放，不占着连线。ws 的预设是 30 秒（#200）。改了从新的连线开始用' }),
   // ---------- 服务器 ----------
-  row('node.semiSpaceMB', 'int', 0, 0, '新生代（semi-space）多大：短命的物件先放在这里，满了才整理一次', { group: '服务器', unit: 'MB',
-    note: '0 = 照 V8 自己按机器内存决定。调大：整理的次数少、CPU 少，内存多一点（#72 第二十二次：2,000 人 16 MB 时 CPU 141% → 119%、内存 307 → 363 MB）。V8 启动时才读，只在 systemd 服务（deploy/setup-ec2.sh）里生效；要重启' }),
+  row('node.semiSpaceMB', 'int', 16, 0, '新生代（semi-space）多大：短命的物件先放在这里，满了才整理一次', { group: '服务器', unit: 'MB',
+    note: '默认 16（维护者 2026-12-01，#280、#331：#297 CPU −4–8%、内存 +41–45 MB）；0 = 照 V8 自己按机器内存决定。调大：整理的次数少、CPU 少，内存多一点（#72 第二十二次：2,000 人 16 MB 时 CPU 141% → 119%、内存 307 → 363 MB）。V8 启动时才读，只在 systemd 服务（deploy/setup-ec2.sh）里生效；要重启' }),
   row('opstats.ms', 'int', 60_000, 0, '运营统计多久写一行（#282：人数、活动、CPU、事件次数的合计，存 30 天）', { group: '服务器', unit: '毫秒', live: true,
     note: '0 = 不记。只有人数和合计，没有 IP、token、名字、人物 id、位置。存在 DATA_DIR/opstats，每天一个文件，最多 30 天、合起来 64 MB；写不进去不影响服务（#282）' }),
   row('joinRate', 'int', JOIN_RATE, 1, '每秒最多几个人入寺（其余在山门外排队）', { group: '人数', unit: '人/秒', live: true,

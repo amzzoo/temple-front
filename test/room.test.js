@@ -395,7 +395,7 @@ test('礼拜开始时停在当前位置，做完后可以再走', () => {
   const { room, clock, tok } = setup();
   const a = room.join(tok(1)).person;
   const from = room.where(a.id);
-  const target = { x: from.x, z: from.z - 4 };
+  const target = { x: from.x, z: Math.round((from.z - 4) * 100) / 100 }; // 服务器的座标取到公分（r2）：直接算会有浮点尾数（和私有仓库的那份一样，amzzoo/temple#415）
   assert.equal(room.move(a.id, target.x, target.z).events[0]?.a, 'move');
   clock.t += 500;
   const t0 = clock.t;

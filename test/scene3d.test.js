@@ -60,7 +60,9 @@ test('3D 点地面：视线和地面的交点；朝上看没有交点；拖动�
 test('3D 地图从 WORLD 生成：每个障碍都画出来，物件标成 object', () => {
   const list = G.blockList();
   assert.deepEqual(list.map((b) => b.key).sort(), Object.keys(WORLD.blocks).sort());
-  for (const k of Object.keys(WORLD.objects)) assert.equal(list.find((b) => b.key === k).kind, 'object', k);
+  // 有占地的物件标成 object；落叶（amzzoo/temple#368 leaf0…）只是地上的一处、不是障碍，没有占地（不挡路）。和私有仓库的 test/scene3d.test.js 一样
+  for (const k of Object.keys(WORLD.objects)) if (WORLD.blocks[k]) assert.equal(list.find((b) => b.key === k).kind, 'object', k);
+  for (const k of Object.keys(WORLD.objects)) assert.ok(WORLD.blocks[k] || /^leaf\d+$/.test(k), `${k} 没有占地`);
   if (WORLD.blocks.pool) assert.equal(list.find((b) => b.key === 'pool').kind, 'water');
   for (const b of list) assert.ok(b.h > 0 && b.poly.length >= 3, b.key);
 });
@@ -122,7 +124,9 @@ test('寺院（#30）：每个障碍都有样子、物件都对得到动作；�
     assert.equal(g.attributes.uv, undefined, `${k} 没有贴图座标`);
   }
   // 可以点的物件，每个都有一个动作要站在它旁边做（点了就去做那个动作）
-  for (const k of Object.keys(WORLD.objects)) assert.ok(Object.values(ACTIONS).some((r) => r.near === k), `${k} 没有对应的动作`);
+  // 菜园的土畦、水缸（#366）、水井（#369）、落叶（#368）、砖堆和工地（#367）不在动作表：点了照物件的名字做（app.js 的 tapObject、scene3d/index.js 的 actionOf）
+  // 带 to 的是往别张地图的入口（#414）：点了送 go（app.js 的 goTap）
+  for (const k of Object.keys(WORLD.objects)) assert.ok(Object.values(ACTIONS).some((r) => r.near === k) || /^plot\d+$|^tank$|^well$|^leaf\d+$|^brickpile$|^bricksite$/.test(k) || WORLD.objects[k].to, `${k} 没有对应的动作`);
 });
 
 test('大殿（#73）：墙围住大殿的区域，南墙中间留门；门前有香炉', async () => {
