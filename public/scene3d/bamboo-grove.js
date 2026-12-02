@@ -4,7 +4,7 @@
 // 回传一组 { geometry, c }：c 是那一块的中心，temple.js 照 20 米一格分开合并，镜头看不到的格子整块不画。
 import * as THREE from '../vendor/three.module.min.js';
 import { part, merge } from './build.js';
-import { GATE_Z, PAVILIONS, POST } from '../shared/bamboo.js';
+import { GATE_Z, PAVILIONS, POST, GROUND } from '../shared/bamboo.js';
 
 export const GROVE_SEED = 302;           // 原型的 seeded(302)
 export const CULMS = 5;                  // 每一丛几根竹竿
@@ -13,8 +13,24 @@ const C = {
   // 竹竿、叶子的三种绿和首版的竹丛（temple.js bambooClump）一样：保留现有风格（维护者 2026-12-02 13:47）
   culm: [0x4f7a3a, 0x3b5f2c, 0x6f8f45], leaf: [0x4f7a3a, 0x3b5f2c, 0x6f8f45],
   path: 0xb59c74, sand: 0xc4a57a, sand2: 0xd2b98e, wood: 0x6a4a2e, roof: 0x5b3a2a, red: 0x8a3a2a,
-  field: [0x8a8c5e], trunk: 0x5a4632,
+  field: [0x8a8c5e], trunk: 0x5a4632, edge: 0x526e3d, // edge：两侧抬起的林地（原型的 bambooGround）
 };
+
+// 两侧微微抬起的地势（照原型 bambooScene() 的 height()）：|x| 33 米以外才抬，到地面边上约 2–2.4 米，沿 z 有缓缓的起伏。
+// 可走范围只到 |x| 22，所以服务器、寻路、点地面、地势起伏（height.js）都不用跟着改；只是画面。
+export const EDGE_X = 33;
+export const edgeHeight = (x, z) => Math.max(0, (Math.abs(x) - EDGE_X) * 0.09) * (1 + 0.27 * Math.sin(z * 0.12));
+const EDGE_BAND = 20; // 照 20 米一段分开（temple.js 照 20 米一格合并）
+
+// 一侧一段抬起的林地：PlaneGeometry 每 2 米一格，顶点照 edgeHeight 抬起；比平地高 1 厘米，接缝处不闪
+function edgeStrip(side, z0, z1) {
+  const x0 = EDGE_X - 1, x1 = GROUND.hw, w = x1 - x0, d = z1 - z0, cx = side * (x0 + w / 2), cz = (z0 + z1) / 2;
+  const g = new THREE.PlaneGeometry(w, d, Math.ceil(w / 2), Math.ceil(d / 2)); g.rotateX(-Math.PI / 2);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setY(i, edgeHeight(cx + p.getX(i), cz + p.getZ(i)) + 0.01);
+  g.computeVertexNormals();
+  return { geometry: part(g, C.edge), c: { x: cx, z: cz } };
+}
 
 export function seeded(seed) { let s = seed >>> 0 || 1; return () => ((s = (s * 16807) % 2147483647) / 2147483647); }
 
@@ -32,15 +48,15 @@ export function grovePlan(density = 1) {
   return all.filter((_, i) => i % every === 0);
 }
 
-// 一丛竹：几根往外微斜的竹竿，顶上一团、中段一团叶子
-function clump({ x, z, s }, rand) {
+// 一丛竹：几根往外微斜的竹竿，顶上一团、中段一团叶子；y：脚下地面的高度（两侧抬起的地势）
+function clump({ s, y = 0 }, rand) {
   const ps = [];
   for (let i = 0; i < CULMS; i++) {
     const a = rand() * Math.PI * 2, d = rand() * 0.9 * s, h = (6.5 + rand() * 4) * s, cx = Math.cos(a) * d, cz = Math.sin(a) * d;
     const lean = 0.08 + rand() * 0.06;
-    ps.push(part(new THREE.CylinderGeometry(0.05 * s, 0.075 * s, h, 5), C.culm[i % 3], { x: cx, z: cz, y: h / 2, rx: Math.sin(a) * lean, rz: -Math.cos(a) * lean }));
-    ps.push(part(new THREE.IcosahedronGeometry((0.7 + rand() * 0.4) * s, 0), C.leaf[i % 3], { x: cx * 1.6, z: cz * 1.6, y: h - 0.4, sy: 1.6 }));
-    if (i % 2 === 0) ps.push(part(new THREE.IcosahedronGeometry((0.5 + rand() * 0.3) * s, 0), C.leaf[(i + 1) % 3], { x: cx * 1.4, z: cz * 1.4, y: h * 0.62, sy: 1.4 }));
+    ps.push(part(new THREE.CylinderGeometry(0.05 * s, 0.075 * s, h, 5), C.culm[i % 3], { x: cx, z: cz, y: y + h / 2, rx: Math.sin(a) * lean, rz: -Math.cos(a) * lean }));
+    ps.push(part(new THREE.IcosahedronGeometry((0.7 + rand() * 0.4) * s, 0), C.leaf[i % 3], { x: cx * 1.6, z: cz * 1.6, y: y + h - 0.4, sy: 1.6 }));
+    if (i % 2 === 0) ps.push(part(new THREE.IcosahedronGeometry((0.5 + rand() * 0.3) * s, 0), C.leaf[(i + 1) % 3], { x: cx * 1.4, z: cz * 1.4, y: y + h * 0.62, sy: 1.4 }));
   }
   return merge(ps);
 }
@@ -62,7 +78,8 @@ function pavilionTop() {
 export function grove(world, { density = 1 } = {}) {
   if (!world?.blocks?.pondW) return [];   // 只有照原型的竹林精舍才画（#511）
   const out = [], rand = seeded(GROVE_SEED + 1);
-  for (const p of grovePlan(density)) out.push({ geometry: clump(p, rand), c: { x: p.x, z: p.z } });
+  for (const p of grovePlan(density)) out.push({ geometry: clump({ ...p, y: edgeHeight(p.x, p.z) }, rand), c: { x: p.x, z: p.z } });
+  for (const side of [-1, 1]) for (let z = -GROUND.hd; z < GROUND.hd; z += EDGE_BAND) out.push(edgeStrip(side, z, Math.min(GROUND.hd, z + EDGE_BAND)));
   // 地面：中轴小径（5.5 × 72，中心 z=10）、山门前那一段、禅修场的地面、亭前的横路
   out.push({ geometry: flat(5.5, 72, C.path, 0.025), c: { x: 0, z: 10 } });
   out.push({ geometry: flat(44, 35, C.field[0], 0.018), c: { x: 0, z: -28 } });

@@ -39,3 +39,13 @@ test('竹林密度是前台的一项设定（amzzoo/temple#511）：要重建静
   assert.equal(full - none, grovePlan().length, '关掉只少了外围的竹丛');
   assert.ok(grove(w, { density: 0.5 }).length < full);
 });
+
+test('两侧抬起的地势（amzzoo/temple#511，原型 height()）：可走范围里是平的，竹丛长在抬起的地上', async () => {
+  const { edgeHeight, EDGE_X } = await import('../public/scene3d/bamboo-grove.js');
+  const w = buildBamboo();
+  for (let z = -60; z <= 60; z += 1) for (let x = -EDGE_X; x <= EDGE_X; x += 1) assert.equal(edgeHeight(x, z), 0);
+  assert.ok(edgeHeight(54, 0) > 1.5 && edgeHeight(54, 0) < 2.7, '地面边上约 2 米');
+  assert.equal(edgeHeight(-50, 7), edgeHeight(50, 7), '两侧对称');
+  const strips = grove(w).filter((g) => Math.abs(g.c.x) > EDGE_X);
+  assert.ok(strips.some((g) => { const y = g.geometry.attributes.position.array; let m = 0; for (let i = 1; i < y.length; i += 3) m = Math.max(m, y[i]); return m > 1.5; }));
+});
