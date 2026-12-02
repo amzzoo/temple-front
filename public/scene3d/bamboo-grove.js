@@ -10,7 +10,8 @@ export const GROVE_SEED = 302;           // 原型的 seeded(302)
 export const CULMS = 5;                  // 每一丛几根竹竿
 
 const C = {
-  culm: [0x6f8f45, 0x5d7f3a, 0x7d9a50], leaf: [0x4f7a3a, 0x3b5f2c, 0x5c8a40],
+  // 竹竿、叶子的三种绿和首版的竹丛（temple.js bambooClump）一样：保留现有风格（维护者 2026-12-02 13:47）
+  culm: [0x4f7a3a, 0x3b5f2c, 0x6f8f45], leaf: [0x4f7a3a, 0x3b5f2c, 0x6f8f45],
   path: 0xb59c74, sand: 0xc4a57a, sand2: 0xd2b98e, wood: 0x6a4a2e, roof: 0x5b3a2a, red: 0x8a3a2a,
   field: [0x8a8c5e], trunk: 0x5a4632,
 };

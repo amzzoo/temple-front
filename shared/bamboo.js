@@ -3,7 +3,8 @@
 // 布局照 V6 原型 bambooScene()（experiment/78-hybrid-rendering 的 experiments/temple-prototype/v6.html）：南边是 +z。
 //   地面约 108×118 米；南山门（z=44）进来，中轴小径往北；左右两口池（各 16×22）、池北各一座亭；
 //   池间一座小桥；北边开阔的禅修场（44×35，zones.assembly），最北一座佛像亭；两侧和南北是密竹林。
-// 竹林、两侧微微抬起的地势只画在画面上：可走范围的边界就是竹林边，不一丛一丛算碰撞（#511）。
+// 外围的密竹林、两侧微微抬起的地势只画在画面上：可走范围的边界就是竹林边，不一丛一丛算碰撞（#511）。
+// 可走范围里另有几丛竹（CLUMPS，沿用首版的竹丛样子和碰撞），放在山门内两旁和佛像亭两旁，竹林前后有层次（维护者 2026-12-02 13:47：保留现有风格）。
 // - spawn：从那烂陀寺传送过来的到达点（南山门内）。
 // - objects.toNalanda：回那烂陀寺的入口（站在旁边点「前往」，送 go{map: 'nalanda'}；物件的 to 是目的地）。
 // 没有菜园、落叶、工地：这张图的 MapState 不建那些状态，快照也不带（#414 审计第 6 点）。
@@ -17,6 +18,11 @@ export const PONDS = { W: { x: -13, z: 13, w: 16, d: 22 }, E: { x: 13, z: 13, w:
 export const PAVILIONS = { W: { x: -13, z: -1 }, E: { x: 13, z: -1 }, N: { x: 0, z: -48 } }; // 亭：平台 10×7，四根柱子在 (±4, ±2.6)
 export const POST = [4, 2.6];
 export const STATUE = { x: 0, z: -48 };                    // 佛像亭里的佛像
+// 可走范围里的竹丛 [x, z, 半径]：不挡中轴、池边、亭和禅修场
+export const CLUMPS = [
+  [-15, 30, 1.8], [15, 30, 1.8], [-10, 36, 1.4], [10, 35, 1.4], [-19, 41, 1.5], [19, 40, 1.5],
+  [-17, -50, 1.6], [17, -50, 1.6], [-11, -51, 1.3], [11, -51, 1.3],
+];
 
 export function buildBamboo() {
   const blocks = {}, objects = {};
@@ -26,6 +32,7 @@ export function buildBamboo() {
   for (const [k, p] of Object.entries(PAVILIONS)) {
     for (const [sx, sz, n] of [[-1, -1, 'WN'], [1, -1, 'EN'], [1, 1, 'ES'], [-1, 1, 'WS']]) blocks[`pavilion${k}${n}`] = box(p.x + sx * POST[0], p.z + sz * POST[1], 0.35, 0.35);
   }
+  CLUMPS.forEach(([x, z, r], i) => { blocks[`bamboo${i}`] = ring(x, z, r, r, 10); });
   // 佛像和佛座
   blocks.statue = ring(STATUE.x, STATUE.z, 1.4, 1.4, 12);
   // 南山门的两根门柱，从门洞（宽约 4 米）进出
