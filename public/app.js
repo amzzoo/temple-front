@@ -459,10 +459,13 @@ const steerOn = (e) => (e.target === document.body || e.target === document.docu
 const moving = (me) => { const c = here(me); return Math.hypot(me.dx - c.x, me.dz - c.z) > 0.05; };
 // 停下：送 move 到原地。服务器确认前一直算"要停"（Steer.stopping），被限流拒绝就照 wait 再送（#70 评审）；
 // 服务器那边已经停了（目的地就是此刻的位置）就不用送
+// 键盘走路的节奏照后台设定 steer.ms、steer.turnDeg（amzzoo/temple#450；人多时维护者调大，送的 move 少）。没有就照原来的 280 毫秒、10 度
+const steerMs = () => Math.max(250, cfgOf('steer.ms', 280));
+const steerTurn = () => { const d = cfgOf('steer.turnDeg', 10); return d >= 180 ? Infinity : 2 * Math.sin((Math.max(0, d) * Math.PI) / 360); }; // 两个单位向量的距离：转 d 度 = 2·sin(d/2)
 function sendStop(now) {
   const me = S.people.get(S.me);
   if (!me || !moving(me)) { Steer.stopping = false; return; }
-  if (now - Steer.last < 280 || now < Steer.retryAt) return;
+  if (now - Steer.last < steerMs() || now < Steer.retryAt) return;
   Steer.last = now; walker.stop();
 }
 function steer(force) {
@@ -471,14 +474,14 @@ function steer(force) {
   const dir = steerDir(Steer.held, scene.camYaw()), now = performance.now();
   if (!dir) { if (Steer.dir) { Steer.dir = null; Steer.stopping = true; } if (Steer.stopping) sendStop(now); return; } // 放开了：停在原地
   const from = here(me);
-  const turned = !Steer.dir || Math.hypot(dir.x - Steer.dir.x, dir.z - Steer.dir.z) > 0.17; // 转了 10 度以上
+  const turned = !Steer.dir || Math.hypot(dir.x - Steer.dir.x, dir.z - Steer.dir.z) > steerTurn(); // 转了 steer.turnDeg（默认 10）度以上
   const nearEnd = Math.hypot(me.dx - from.x, me.dz - from.z) < 1.5;                      // 快走到这一段的尽头
   if (!force && !turned && !nearEnd && !Steer.stopping) return;
   const to = farthest(from, dir);
   if (!to || Math.hypot(to.x - from.x, to.z - from.z) < 0.3) { // 新的方向前面就是墙：停下，不要照原来的方向继续走（#70 评审）
     Steer.dir = dir; Steer.stopping = true; sendStop(now); return;
   }
-  if (now - Steer.last < 280) return;
+  if (now - Steer.last < steerMs()) return;
   Steer.last = now; Steer.dir = dir; Steer.stopping = false;
   hidePop();
   walker.to(to, null, () => {}); // 被拒绝（太快、走不过去）就停下，键还按着下一次会再试
