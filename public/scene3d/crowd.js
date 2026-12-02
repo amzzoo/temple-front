@@ -16,7 +16,7 @@ import { crowdLeft, crowdSpot, crowdBudget } from '../shared/crowd.js';
 import { monkGeometry } from './people.js';
 import { VAT, MONK_TONE_GLSL } from './monk-vat.js';
 import { MONK_ATLAS, MONK_FRAMES } from './monk-lod.js';
-import { loadMonkAtlas } from './monk-impostors.js';
+import { loadMonkAtlas, atlasFormat } from './monk-impostors.js';
 
 const clipOf = (name) => MONK_FRAMES.vat.clips.find((c) => c.name === name);
 export const CROWD_CLIPS = Object.freeze({ idle: clipOf('idleV6'), act: clipOf('worship') }); // 平常：待机；礼拜、鞠躬：礼拜（循环）
@@ -41,8 +41,9 @@ export const crowdClock = (pnow) => [CROWD_CLIPS.idle, CROWD_CLIPS.act].map((c) 
 
 const f = (x) => (Number.isInteger(x) ? x + '.' : String(x));
 const glClip = (name, c) => `const float ${name}Frames = ${f(c.atlasFrames)}, ${name}Offset = ${f(c.offset)}; const bool ${name}Legacy = ${c.legacy};`;
-export function patchCrowdAtlas(vertex, fragment) {
-  const { cell, width, height, columns, azimuths } = MONK_ATLAS;
+// format：完整或一半解析度的图集（#481，atlasFormat）。格子的排法一样；画在画面上的大小照完整那张的格子（sizeCell）
+export function patchCrowdAtlas(vertex, fragment, format = MONK_ATLAS) {
+  const { cell, width, height, columns, azimuths } = format, sizeCell = format.sizeCell ?? cell;
   vertex = vertex.replace('void main() {', `
 attribute vec3 aCrowd; // yaw、相位、在不在礼拜
 uniform vec2 crowdClock;
@@ -67,7 +68,7 @@ void main() {
   vMapUv = (crowdCellOf(crowdAngle, crowdP, crowdActing) * ${f(cell)} + .5 + crowdCorner * ${f(cell - 1)}) / vec2(${f(width)}, ${f(height)});
 `).replace('#include <project_vertex>', `
   vec4 mvPosition = modelViewMatrix * instanceMatrix[3];
-  mvPosition.xy += vec2(position.x, position.y + .375) * ${VAT.scale * cell / 75};
+  mvPosition.xy += vec2(position.x, position.y + .375) * ${VAT.scale * sizeCell / 75};
   gl_Position = projectionMatrix * mvPosition;
 `);
   fragment = fragment.replace('void main() {', `${MONK_TONE_GLSL}uniform float crowdFaint;
@@ -92,21 +93,30 @@ export function createCrowd(scene, S, relief = () => ({ key: '', at: () => 0 }),
   };
   grow(1);
   // 图集：载入成功才用；失败就一直用简化小人
-  let atlasState = 'idle', aMat = null, aMesh = null, aCap = 0;
+  // atlasScale：和远景人物同一个前台选项（monkAtlas，#481）：1 完整、0.5 一半
+  let atlasState = 'idle', aMat = null, aMesh = null, aCap = 0, atlasScale = 1, atlasEpoch = 0;
   const clockU = { value: new THREE.Vector2() }, faintU = { value: 0 }, toneU = { value: new THREE.Vector3(1, 1, 1) };
-  function preload() {
+  // 换解析度：旧的网格、材质、贴图在 GPU 上的那份放掉（下载的快取留着），回到简化小人，等新的那张载好
+  function releaseAtlas() {
+    if (aMesh) { scene.remove(aMesh); aMesh.geometry.dispose(); aMesh.dispose(); aMesh = null; aCap = 0; }
+    if (aMat) { aMat.map?.dispose(); aMat.dispose(); aMat = null; }
+  }
+  function preload(scale = atlasScale) {
+    if (scale !== atlasScale) { atlasScale = scale; atlasEpoch++; releaseAtlas(); atlasState = 'idle'; }
     if (atlasState !== 'idle') return;
     atlasState = 'loading';
-    loadMonkAtlas(loadAtlas).then((tex) => {
+    const mine = atlasEpoch, format = atlasFormat(MONK_ATLAS, scale);
+    loadMonkAtlas(loadAtlas, undefined, scale).then((tex) => {
+      if (mine !== atlasEpoch) return; // 载入中换了解析度：这一份不用
       aMat = new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.4, toneMapped: false });
       aMat.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, { crowdClock: clockU, crowdFaint: faintU, monkTintColor: toneU });
-        const { vertex, fragment } = patchCrowdAtlas(shader.vertexShader, shader.fragmentShader);
+        const { vertex, fragment } = patchCrowdAtlas(shader.vertexShader, shader.fragmentShader, format);
         shader.vertexShader = vertex; shader.fragmentShader = fragment;
       };
-      aMat.customProgramCacheKey = () => 'crowd-atlas-v1';
+      aMat.customProgramCacheKey = () => 'crowd-atlas-v1-' + format.cell; // 格子大小写死在着色器里
       atlasState = 'ready';
-    }, (error) => { atlasState = 'failed'; console.warn('远处人群图集载入失败，照旧画简化小人', error); });
+    }, (error) => { if (mine !== atlasEpoch) return; atlasState = 'failed'; console.warn('远处人群图集载入失败，照旧画简化小人', error); });
   }
   const growAtlas = (n) => {
     if (n <= aCap && aMesh) return aMesh; // 还没建过（例如格子里的人都已经一个一个画出来、一个都不剩）也要建一个空的，不能回 null
@@ -175,15 +185,16 @@ export function createCrowd(scene, S, relief = () => ({ key: '', at: () => 0 }),
     get layouts() { return layouts; }, // 重排了几次（测试、render-test 读数用）
     get mode() { return mode; }, // 'atlas' | 'simple'
     get atlasState() { return atlasState; },
+    get atlasScale() { return atlasScale; },
     get uploadBytes() { return uploaded; }, // 最近一次 update 标了要上传的字节数
-    // look：{ atlas, faint, brightness, light }（前台画面选项和此刻的光线；不传就是原来的简化小人）
+    // look：{ atlas, atlasScale, faint, brightness, light }（前台画面选项和此刻的光线；不传就是原来的简化小人）
     update(now, pnow, on, look = {}) {
       uploaded = 0;
       const test = renderTest?.crowd ?? null, src = test || (renderTest ? null : S.crowd);
       const live = renderTest ? S.status === 'demo' : S.status === 'live' || S.status === 'watch';
       const me = S.people.get(S.me), mc = me ? posAt(me, now) : null;
       const cells = src?.cells;
-      if (look.atlas && on) preload();
+      if (look.atlas && on) preload(look.atlasScale ?? 1);
       if (!on || !live || !cells?.size || (mc && regionAt(mc.x, mc.z))) { hide(); return; }
       mode = look.atlas && atlasState === 'ready' ? 'atlas' : 'simple';
       const s = src.s || 2, drawn = [];
@@ -194,7 +205,7 @@ export function createCrowd(scene, S, relief = () => ({ key: '', at: () => 0 }),
         drawn.push(q); ids += p.id + ';'; // 只记名单，不记在哪一格（R1）
       }
       const budget = test ? test.n : crowdBudget(S.count, S.rc, drawn.length); // 不超过此刻的真实人数（#158）；测试时就是模拟的人数
-      const hard = `${src.v | 0}|${s}|${relief().key}|${mode}`, next = `${ids}|${budget}`; // 地势起伏、画法改了也马上重排（#73）
+      const hard = `${src.v | 0}|${s}|${relief().key}|${mode}|${atlasScale}`, next = `${ids}|${budget}`; // 地势起伏、画法改了也马上重排（#73）
       if (crowdObj !== src || sig !== hard || (soft !== next && pnow - laidAt >= RELAYOUT_MS)) {
         crowdObj = src; sig = hard; soft = next; laidAt = pnow; layout(crowdLeft(cells, drawn, s, budget), s);
       }

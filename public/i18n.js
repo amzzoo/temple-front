@@ -583,6 +583,20 @@ for(const [lang,words] of Object.entries(crowdWords)){
   [I18N[lang].fx_crowdAtlas,I18N[lang].fx_faint]=words;
 }
 
+// 远景人物图集的解析度（amzzoo/temple#481）：完整 / 一半（少下载）
+const monkAtlasWords={
+  zh:['远景人物图集','完整','一半（少下载）'],
+  'zh-Hant':['遠景人物圖集','完整','一半（少下載）'],
+  en:['Distant monks image','Full','Half (less download)'],
+  ja:['遠景の人物画像','フル','半分（ダウンロード少なめ）'],
+  ko:['먼 인물 이미지','전체','절반 (다운로드 적게)'],
+  vi:['Ảnh nhân vật ở xa','Đầy đủ','Một nửa (tải ít hơn)'],
+  th:['ภาพตัวละครระยะไกล','เต็ม','ครึ่งหนึ่ง (ดาวน์โหลดน้อยลง)'],
+};
+for(const [lang,words] of Object.entries(monkAtlasWords)){
+  [I18N[lang].fx_monkAtlas,I18N[lang].fx_atlasFull,I18N[lang].fx_atlasHalf]=words;
+}
+
 // 鸟（amzzoo/temple#382）：开关和只数
 const birdWords={
   zh:['鸟（靠近才听得见鸟叫）','只数'],

@@ -245,8 +245,9 @@ export function createPeople(scene, S, appearance={on:false,detail:1}, vatOption
   // 可以选的人（画面上看得到、不是正在离开的），给镜头的光线用
   const meshes = () => [...shown.values()].filter((e) => e.shown && !S.people.get(e.mesh.userData.id)?.leaving).map((e) => e.mesh);
 
-  return {update:frame,meshes,configure(next,monkModel=false,nextLod=lodOptions){
-    configure(next);lodOptions=nextLod;monkOn=monkModel;vat.configure(monkModel);if(!monkModel){want2=false;vat2?.configure(false);}else if(want2)vat2?.configure(true);
+  // atlasScale：远景人物图集的解析度（前台画质选项 monkAtlas，#481）：1 完整、0.5 一半；换了就放掉旧的、远处有人时再载新的
+  return {update:frame,meshes,configure(next,monkModel=false,nextLod=lodOptions,atlasScale=impostors.scale){
+    configure(next);lodOptions=nextLod;monkOn=monkModel;impostors.setScale(atlasScale);atlas2?.setScale(atlasScale);vat.configure(monkModel);if(!monkModel){want2=false;vat2?.configure(false);}else if(want2)vat2?.configure(true);
   },resetLOD:()=>lod.reset(),testPositions:()=>testVisible,
   testStats:()=>renderTest&&({visible:testVisible.length,culled:Math.max(0,renderTest.count-testVisible.length),
     vatState:vat.ready?'ready':vat.state==='ready'?'off':vat.state,atlasState:impostors.state,...drawn,
