@@ -47,11 +47,11 @@ test('演示模式：坐下回 ok（和服务器一样），只改暂离不回',
   assert.deepEqual(got.filter((m) => m.t === 'ok'), [{ t: 'ok', a: 'state', sitting: true }]);
 });
 
-test('"蒲团已经有人"七种语言都有', () => {
+test('"蒲团已经有人"每种语言都有', () => {
   for (const [lang, d] of Object.entries(I18N)) assert.ok(d.cushion_taken && d.cushion_taken !== d.my_cushion, lang);
 });
 
-test('amzzoo/temple#359 佛前礼拜垫：画 3 个，位置就是共享的 matLayout；点到第几个就是那个垫子；"礼拜垫有人"七种语言', async () => {
+test('amzzoo/temple#359 佛前礼拜垫：画 3 个，位置就是共享的 matLayout；点到第几个就是那个垫子；"礼拜垫有人"每种语言', async () => {
   const { matLayout, matAt } = await import('../shared/cushions.js');
   const scene = new THREE.Scene(), c = createCushions(scene, WORLD), mats = matLayout(WORLD);
   assert.ok(c.mats?.isInstancedMesh); assert.equal(c.mats.count, 3); assert.equal(c.mats.userData.mats, mats);

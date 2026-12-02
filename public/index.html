@@ -34,7 +34,7 @@
 <style>
 :root{--ink:#ece5d3;--ink2:rgba(236,229,211,.66);--ink3:rgba(236,229,211,.4);--gold:#e8b86a;--panel:rgba(12,16,20,.62);--line:rgba(236,229,211,.16);--safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:#0b0f13;color:var(--ink);font-family:"Noto Serif SC","Source Han Serif SC","Source Han Serif CN","Songti SC","STSong","SimSun","Noto Serif CJK SC","Noto Serif TC","Noto Serif JP","Noto Serif KR","Noto Serif Thai","Noto Serif",serif;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;background:#0b0f13;color:var(--ink);font-family:"Noto Serif SC","Source Han Serif SC","Source Han Serif CN","Songti SC","STSong","SimSun","Noto Serif CJK SC","Noto Serif TC","Noto Serif JP","Noto Serif KR","Noto Serif Thai","Noto Serif Myanmar","Noto Sans Myanmar","Myanmar Text","Myanmar MN","Myanmar Sangam MN","Noto Serif Khmer","Noto Sans Khmer","Khmer UI","Leelawadee UI","Khmer MN","Khmer Sangam MN","Noto Serif Sinhala","Noto Sans Sinhala","Nirmala UI","Iskoola Pota","Sinhala MN","Sinhala Sangam MN","Noto Serif Devanagari","Noto Sans Devanagari","Kohinoor Devanagari","Devanagari Sangam MN","Mangal","Noto Serif",serif;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
 canvas#scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #top{position:fixed;left:0;right:0;top:0;padding:calc(12px + var(--safe-t)) 16px 10px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;pointer-events:none;transition:opacity 1.6s}
@@ -139,8 +139,10 @@ body.med #lecturePanel{opacity:.3}
 @media (max-width:340px){#bar button{min-width:44px;padding:0 3px;font-size:11px}#bar{gap:0}}
 html.ls .brand .name,html.ls #shichen,html.ls #online,html.ls #bar button,html.ls .ct,html.ls #sitLbl,html.ls #intro .s,html.ls #toast,html.ls #hint{letter-spacing:.02em}
 html.ls #intro .t{font-size:36px;letter-spacing:.06em;margin-right:0}html.ls #enter{letter-spacing:.08em;text-indent:0}
+/* #91：缅甸文、高棉文、僧伽罗文、天城文是复杂文字，字距会拆开连写（天城文的横线会断开），一律不加字距 */
+html:lang(my) *,html:lang(km) *,html:lang(si) *,html:lang(hi) *{letter-spacing:0!important;text-indent:0!important}
 #bar svg{flex:none}.ic svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
-#langMenu{position:fixed;right:16px;top:calc(56px + var(--safe-t));padding:6px;border-radius:16px;background:rgba(16,20,25,.9);border:1px solid var(--line);display:none;z-index:4;min-width:150px}#langMenu.on{display:block}#langMenu button{display:block;width:100%;text-align:left;padding:9px 12px;border-radius:10px;font-size:14px;color:var(--ink2)}#langMenu button:hover{background:rgba(255,255,255,.05);color:var(--ink)}#langMenu button.cur{color:var(--gold)}
+#langMenu{position:fixed;right:16px;top:calc(56px + var(--safe-t));padding:6px;border-radius:16px;background:rgba(16,20,25,.9);border:1px solid var(--line);display:none;z-index:4;min-width:150px;max-height:calc(100vh - 72px - var(--safe-t));overflow-y:auto}#langMenu.on{display:block}#langMenu button{display:block;width:100%;text-align:left;padding:9px 12px;border-radius:10px;font-size:14px;color:var(--ink2)}#langMenu button:hover{background:rgba(255,255,255,.05);color:var(--ink)}#langMenu button.cur{color:var(--gold)}
 #effectsPanel{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
 #effectsPanel .effectRow{margin:12px 0;padding-bottom:8px;border-bottom:1px solid var(--line)}
 #effectsPanel .effectRow label{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}

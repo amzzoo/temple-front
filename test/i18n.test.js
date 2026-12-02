@@ -148,3 +148,50 @@ test('画面效果词条和开关对得上（#142 评审：建筑渐进载入、
   const n = Object.keys(I18N.zh).filter(k => k.startsWith('fx_')).length;
   for (const lang of Object.keys(I18N)) assert.equal(Object.keys(I18N[lang]).filter(k => k.startsWith('fx_') && I18N[lang][k] !== undefined).length, n, lang);
 });
+
+// #91：缅甸文、高棉文、僧伽罗文、印地文。英文是对照的基准。
+const SCRIPTS = { my: /[က-႟]/, km: /[ក-៿]/, si: /[඀-෿]/, hi: /[ऀ-ॿ]/ };
+
+test('每种语言的词条与英文完全一致，占位符一致（#91）', () => {
+  const base = I18N.en;
+  for (const [lang, dict] of Object.entries(I18N)) {
+    assert.deepEqual(Object.keys(dict).sort(), Object.keys(base).sort(), `${lang} 的词条和英文不一样`);
+    for (const k of Object.keys(base)) if (k !== 'sc') assert.equal(ph(dict[k]), ph(base[k]), `${lang}.${k} 的占位符不一致`);
+  }
+});
+
+test('新加的四种语言都翻译了，用自己的文字；语言名和 lang 属性不重复（#91）', () => {
+  const same = new Set(['plaque', 'sc', 'name_fmt']);
+  for (const [lang, re] of Object.entries(SCRIPTS)) {
+    const dict = I18N[lang];
+    assert.ok(dict, `缺少 ${lang}`);
+    assert.equal(dict._html, lang);
+    for (const [k, v] of Object.entries(dict)) {
+      if (k.startsWith('test_') || same.has(k)) continue; // test_* 只有中英文，其余回落英文
+      assert.notDeepEqual(v, I18N.en[k], `${lang}.${k} 还是英文`);
+    }
+    for (const k of ['_n', 'name', 'enter', 'a_incense', 'a_bell', 'a_worship', 'a_lamp', 'a_sit', 'a_gassho', 'a_muyu', 'bow_pop'])
+      assert.match(dict[k], re, `${lang}.${k} 不是这种语言的文字`);
+    for (const w of [...dict.name_adj, ...dict.name_noun, ...dict.parts]) assert.match(w, re, `${lang}: "${w}"`);
+  }
+  const names = Object.values(I18N).map((d) => d._n), htmls = Object.values(I18N).map((d) => d._html);
+  assert.equal(new Set(names).size, names.length, '语言名重复');
+  assert.equal(new Set(htmls).size, htmls.length, 'lang 属性重复');
+});
+
+test('浏览器语言 my-MM、km-KH、si-LK、hi-IN 自动选对语言（#91）', async () => {
+  const { detectLang } = await import('../public/i18n.js');
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'navigator'), hadLoc = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  Object.defineProperty(globalThis, 'location', { value: { search: '' }, configurable: true, writable: true });
+  try {
+    for (const [tag, want] of [['my-MM', 'my'], ['km-KH', 'km'], ['si-LK', 'si'], ['hi-IN', 'hi'], ['hi', 'hi']]) {
+      Object.defineProperty(globalThis, 'navigator', { value: { languages: [tag], language: tag }, configurable: true });
+      assert.equal(detectLang(), want, tag);
+    }
+    globalThis.location.search = '?lang=km';
+    assert.equal(detectLang(), 'km');
+  } finally {
+    if (had) Object.defineProperty(globalThis, 'navigator', had); else delete globalThis.navigator;
+    if (hadLoc) Object.defineProperty(globalThis, 'location', hadLoc); else delete globalThis.location;
+  }
+});
