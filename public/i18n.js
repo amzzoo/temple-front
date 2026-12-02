@@ -803,6 +803,22 @@ const weatheringWords={
 };
 for(const [lang,w] of Object.entries(weatheringWords))I18N[lang].fx_weathering=w;
 
+// 分叉树干（amzzoo/temple#74）
+const branchesWords={
+  "zh": "分叉树干",
+  "zh-Hant": "分叉樹幹",
+  "en": "Branching tree trunks",
+  "ja": "枝分かれした幹",
+  "ko": "갈라지는 나뭇가지",
+  "vi": "Thân cây phân nhánh",
+  "th": "ลำต้นแตกกิ่ง",
+  "my": "အကိုင်းခွဲသော ပင်စည်",
+  "km": "ដើមឈើមានមែកបែក",
+  "si": "අතු බෙදෙන කඳ",
+  "hi": "शाखाओं में बँटता तना"
+};
+for(const [lang,w] of Object.entries(branchesWords))I18N[lang].fx_branches=w;
+
 const renderTestKeys=["banner", "title", "count", "entrance", "plaza", "exit", "loading", "model_off", "assets_failed", "unavailable", "population", "wait_population", "scene", "actors"];
 const renderTestWords={
   "zh": ["模拟渲染测试 · 人群仅在此浏览器生成", "人物渲染测试", "模拟他人", "山门视角", "广场视角", "退出测试", "场景资源仍在准备，性能读数会变化", "动画人物模型已关闭", "人物资源载入失败", "模拟渲染测试无法启动", "模拟 {count} · 视锥内 {visible} · 剔除 {culled} · VAT {vatOther} · 图集 {atlas} · 自己 {self} · 远处人群 {crowdDrawn} / {crowd}（{crowdMode}） · 人群上传 {crowdKB} KB/帧", "模拟 {count} · 自己 {self} · 远处人群 {crowd}", "全场景 {fps} FPS · 帧时间 {ms} / P95 {p95} ms · {frames} 帧 · DPR {dpr} · 绘制 {calls} · 三角形 {triangles} · 几何 {geometries} · 纹理 {textures} · GPU 利用率未知", "人物颜色绘制（含自己）{calls} 次 · 三角形 {triangles} · 使用几何 {geometries} / 纹理 {textures}"],

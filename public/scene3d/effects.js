@@ -9,6 +9,7 @@ import {createGravel} from './gravel.js';
 import {createLeaves} from './leaves.js';
 import {createContact} from './contact.js';
 import {createHorizon} from './horizon.js';
+import {createBranches} from './branches.js';
 import {createFoliageAtlases} from './foliage.js';
 import {PHOTO_COUNT} from './photo-textures.js';
 import {createGeometryStream} from './geometry-stream.js';
@@ -85,6 +86,7 @@ export function createEffects(scene,world,mobile,ground,maxAnisotropy=1,outsideC
  const scatter={grass:createGrass(scene,world,options.grass,heightAt),gravel:createGravel(scene,world,options.gravel,heightAt),leaves:createLeaves(scene,world,options.leaves,heightAt)};
  const contact=createContact(scene,world,heightAt);surfaces.configure(options,false);
  const horizon=createHorizon(scene,world,outsideColor);
+ const branches=createBranches(scene,world,surfaces.material('wood'));branches.configure(options.branches.on);
  function applyFoliage(){
   if(!foliageReady)return;
   if(options.treeCards.on&&!atlases&&!foliageFailed){
@@ -128,7 +130,7 @@ export function createEffects(scene,world,mobile,ground,maxAnisotropy=1,outsideC
    }
    temple.configure(options);surfaces.configure(options,photosStarted);
    if(before.photo.on&&!next.photo.on)cancelUploads();
-   applyFoliage();report();
+   branches.configure(options.branches.on);applyFoliage();report();
    const reliefChanged=JSON.stringify(before.relief)!==JSON.stringify(next.relief);
    if(reliefChanged){relief=createRelief(world,next.relief);applyGround();}
    if(reliefChanged||JSON.stringify(before.paving)!==JSON.stringify(next.paving))paving.configure(next.paving);
@@ -138,6 +140,6 @@ export function createEffects(scene,world,mobile,ground,maxAnisotropy=1,outsideC
   reset(){api.configure(normalizeEffects(null,mobile));},
   update(eye,positions,viewer=eye,view=null){temple.update(viewer);walls.update(eye,options.bricks,options.variation.on?options.variation.strength:0,view);for(const m of Object.values(scatter))m.update(eye);contact.update(options.contact,positions);},
   debug:()=>({options:structuredClone(options),geometry:stream.status(),uploads:uploads.length,walls:walls.debug(),scatter:Object.fromEntries(Object.entries(scatter).map(([k,m])=>[k,m.debug()])),contact:contact.debug()}),
-  dispose(){if(ground.geometry!==flatGround)ground.geometry.dispose();ground.geometry=flatGround;stream.dispose();temple.dispose();walls.dispose();paving.dispose();Object.values(scatter).forEach(m=>m.dispose());contact.dispose();horizon.dispose();atlases?.dispose();surfaces.dispose();cancelUploads();},
+  dispose(){if(ground.geometry!==flatGround)ground.geometry.dispose();ground.geometry=flatGround;stream.dispose();temple.dispose();branches.dispose();walls.dispose();paving.dispose();Object.values(scatter).forEach(m=>m.dispose());contact.dispose();horizon.dispose();atlases?.dispose();surfaces.dispose();cancelUploads();},
  };report();return api;
 }
