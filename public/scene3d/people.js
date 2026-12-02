@@ -11,7 +11,8 @@ import { facing } from './geom.js';
 import { part, merge } from './build.js';
 import { poseAt } from './anim.js';
 import { createMonkVat, vatClip, vatOwnsPose, phaseOf, VAT } from './monk-vat.js';
-import {createMonkLOD} from './monk-lod.js';
+import {createMonkLOD,MONK_FRAMES} from './monk-lod.js';
+import {MONK2,monkVariantOf,variantClip} from './monk-variants.js';
 import {createMonkImpostors} from './monk-impostors.js';
 
 export const MONK = {
@@ -96,6 +97,12 @@ export function createPeople(scene, S, appearance={on:false,detail:1}, vatOption
   const onDraw=renderTest?count=>record('vat',count,VAT.tris,2):undefined;
   const vat=createMonkVat(scene,{...vatOptions,onDraw});
   const impostors=createMonkImpostors(scene,vatOptions?.loadAtlas,renderTest?count=>record('atlas',count,2,1):undefined);
+  // Existing tests/benchmarks can opt into both models explicitly. Live visitors always use both.
+  const variants=vatOptions?.variants??(!vatOptions&&!renderTest);
+  const vat2=variants?createMonkVat(scene,{...vatOptions,variant:MONK2,onDraw:renderTest?count=>record("vat",count,MONK2.vat.tris,2):undefined}):null;
+  const atlas2=variants?createMonkImpostors(scene,vatOptions?.loadAtlas,renderTest?count=>record("atlas",count,2,1):undefined,MONK2):null;
+  const ready2=()=>!!(vat2?.ready&&atlas2?.ready);
+  const choose=id=>ready2()&&monkVariantOf(id)===1;
   const lod=createMonkLOD(),sphere=new THREE.Sphere(new THREE.Vector3(),1.15),viewCenter=new THREE.Vector3();
   const testMatrix=new THREE.Matrix4();
   let lodOptions={on:true,nearLimit:60};
@@ -186,12 +193,12 @@ export function createPeople(scene, S, appearance={on:false,detail:1}, vatOption
   // 低模每帧：begin → 别人（update）→ 自己（self）→ end
   function addActor(actor,coverage=1){
     const matrix=actor.matrix??testMatrix.makeRotationY(actor.heading).setPosition(actor.x,actor.y,actor.z);
-    vat.add(matrix,actor.clip,actor.opacity,coverage,actor.tint);
+    (actor.variant?vat2:vat).add(matrix,actor.clip,actor.opacity,coverage,actor.tint);
   }
   function frame(now, pnow, self, view) {
     const useLod=vat.ready&&(renderTest?.lod??lodOptions.on)&&view;
     const brightness=view?.brightness??1;
-    vat.begin(brightness,view?.monkLight);
+    vat.begin(brightness,view?.monkLight);vat2?.begin(brightness,view?.monkLight);
     let actors;
     if(renderTest){
       for(const key of Object.keys(drawn))drawn[key]=0;
@@ -201,18 +208,20 @@ export function createPeople(scene, S, appearance={on:false,detail:1}, vatOption
       }):[];
       testVisible=actors;
     }else actors=update(now,pnow,useLod?view:null);
+    for(const actor of actors){actor.variant=choose(actor.id);if(actor.variant)actor.clip=variantClip(actor.clip,MONK_FRAMES.vat.clips);}
     if(useLod){
       const tiers=lod.update(actors,pnow,{nearLimit:Math.round(lodOptions.nearLimit)});
       if(tiers.far.length)impostors.load();
-      impostors.draw(tiers.far,view.camera.position,brightness,view.monkLight);
+      impostors.draw(tiers.far.filter(e=>!e.actor.variant),view.camera.position,brightness,view.monkLight);
+      atlas2?.draw(tiers.far.filter(e=>e.actor.variant),view.camera.position,brightness,view.monkLight);
       for(const {actor,coverage} of tiers.near){
-        addActor(actor,impostors.ready?coverage:1);
+        addActor(actor,(actor.variant?atlas2:impostors).ready?coverage:1);
       }
-      if(!impostors.ready)for(const {actor,coverage} of tiers.far){
-        if(actor.proxy)actor.proxy.visible=coverage===-1;
+      for(const {actor,coverage} of tiers.far){
+        if(!(actor.variant?atlas2:impostors).ready&&actor.proxy)actor.proxy.visible=coverage===-1;
       }
     }else{
-      lod.reset();impostors.draw([],null,brightness);
+      lod.reset();impostors.draw([],null,brightness);atlas2?.draw([],null,brightness);
       for(const actor of actors)addActor(actor);
     }
     if (self) {
@@ -221,22 +230,23 @@ export function createPeople(scene, S, appearance={on:false,detail:1}, vatOption
       self.body.visible = !on;
       if (on) {
         const c = posAt(p, now);
-        vat.add(vatMatrix(self.body, self.group, p.anim), vatClip(p, pnow, Math.hypot(p.dx - c.x, p.dz - c.z) > 0.02, phaseOf(String(S.me))), 1,1,monkStatusStyle(p.away,false,0,pnow).tint);
+        const variant=choose(S.me),clip=vatClip(p,pnow,Math.hypot(p.dx-c.x,p.dz-c.z)>.02,phaseOf(String(S.me)));
+        (variant?vat2:vat).add(vatMatrix(self.body,self.group,p.anim),variant?variantClip(clip,MONK_FRAMES.vat.clips):clip,1,1,monkStatusStyle(p.away,false,0,pnow).tint);
       }
     }
-    vat.end();
+    vat.end();vat2?.end();
   }
 
   // 可以选的人（画面上看得到、不是正在离开的），给镜头的光线用
   const meshes = () => [...shown.values()].filter((e) => e.shown && !S.people.get(e.mesh.userData.id)?.leaving).map((e) => e.mesh);
 
   return {update:frame,meshes,configure(next,monkModel=false,nextLod=lodOptions){
-    configure(next);lodOptions=nextLod;vat.configure(monkModel);
+    configure(next);lodOptions=nextLod;vat.configure(monkModel);vat2?.configure(monkModel);if(monkModel)atlas2?.load();
   },resetLOD:()=>lod.reset(),testPositions:()=>testVisible,
   testStats:()=>renderTest&&({visible:testVisible.length,culled:Math.max(0,renderTest.count-testVisible.length),
     vatState:vat.ready?'ready':vat.state==='ready'?'off':vat.state,atlasState:impostors.state,...drawn,
     self:Number(testSelf),vatOther:Math.max(0,drawn.vat-Number(testSelfVat))}),
-  vat,impostors,count:()=>shown.size,
-  dispose(){for(const id of [...shown.keys()])drop(id);vat.dispose?.();impostors.dispose?.();}, // #414 换地图：VAT、远景图集、每个人的材质都放掉
+  vat,impostors,vat2,atlas2,monkCounts:()=>({vat:vat.count+(vat2?.count??0),atlas:impostors.count+(atlas2?.count??0),atlasState:impostors.state,variant2Vat:vat2?.count??0,variant2Atlas:atlas2?.count??0}),count:()=>shown.size,
+  dispose(){for(const id of [...shown.keys()])drop(id);for(const m of [vat,impostors,vat2,atlas2])m?.dispose?.();}, // #414 换地图：两套 VAT、两份远景图集、每个人的材质都放掉
   get geo(){return geo;},get flatShading(){return solid.flatShading;}};
 }
