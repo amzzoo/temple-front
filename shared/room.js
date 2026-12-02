@@ -246,7 +246,7 @@ export class Room {
     this.maps = Object.create(null); // 地图 id -> MapState（没有原型：客户端送来的 constructor、__proto__ 这类名字查不到东西，#414 审计第 2 点）
     for (const [id, w] of Object.entries(maps || { [DEFAULT_MAP]: world })) this.maps[id] = new MapState(id, w, actions);
     this.defaultMap = Object.keys(this.maps)[0];
-    this._mc = Object.create(null); for (const id of Object.keys(this.maps)) this._mc[id] = 0; // 每张图在场的人数（#414 第 4 步）：跟着 present 一起加减
+    this._mc = Object.create(null); for (const id of Object.keys(this.maps)) this._mc[id] = 0; this.mcVersion = 0; // 每张图在场的人数（#414 第 4 步）：跟着 present 一起加减
   }
 
   // 这个人所在的地图（不认得的地图就是默认地图）。"在不在这张图"一律照它（服务器的 mapOfP 是同一个规则，#414 审计第 3 点）
@@ -357,7 +357,7 @@ export class Room {
     const known = this.byToken.get(token);
     if (known) {
       const p = this.people.get(known);
-      if (!p.online) { this.present++; this._mc[this.mcKey(p)]++; } // 已经在线的同一个 token 再 hello：人数不变
+      if (!p.online) { this.present++; this._mc[this.mcKey(p)]++; this.mcVersion++; } // 已经在线的同一个 token 再 hello：人数不变
       p.online = true; p.away = false; p.leftAt = 0;
       return { person: p, resumed: true, events: [this.stateEv(p)] };
     }
@@ -372,7 +372,7 @@ export class Room {
       sitting: false, away: false, online: true, leftAt: 0,
       last: {},
     };
-    this.people.set(id, p); this.present++; this._mc[this.mcKey(p)]++;
+    this.people.set(id, p); this.present++; this._mc[this.mcKey(p)]++; this.mcVersion++;
     this.byToken.set(token, id);
     return { person: p, resumed: false, events: [{ t: 'ev', a: 'join', p: this.pub(p) }] };
   }
@@ -381,7 +381,7 @@ export class Room {
   disconnect(id) {
     const p = this.people.get(id);
     if (!p || !p.online) return { events: [] };
-    p.online = false; p.leftAt = this.now(); this.present--; this._mc[this.mcKey(p)]--;
+    p.online = false; p.leftAt = this.now(); this.present--; this._mc[this.mcKey(p)]--; this.mcVersion++;
     p.carry = 0; // 挑着的水（#369）：断线就倒回井里，不会凭空进缸
     p.brick = 0; // 抱着的砖（#367）：断线就放回砖堆，工地不会凭空多
     return { events: [this.stateEv(p)] };
@@ -405,7 +405,7 @@ export class Room {
   remove(id) {
     const p = this.people.get(id);
     if (!p) return { events: [] };
-    if (p.online) { this.present--; this._mc[this.mcKey(p)]--; }
+    if (p.online) { this.present--; this._mc[this.mcKey(p)]--; this.mcVersion++; }
     this.unsit(p);
     this.people.delete(id); this.byToken.delete(p.token);
     return { events: [onMap({ t: 'ev', a: 'leave', id }, this.mapOf(p).id)] };
@@ -655,7 +655,7 @@ export class Room {
     p.carry = 0; p.brick = 0;         // 水回到井里、砖回到砖堆（和断线一样）
     p.act = null; p.moves = []; p.last[a] = t;
     const at = this.spawnPoint(this.maps[to]);
-    if (p.online) { this._mc[this.mcKey(p)]--; this._mc[this.mcKey({ map: to })]++; } // 各图人数跟着换
+    if (p.online) { this._mc[this.mcKey(p)]--; this._mc[this.mcKey({ map: to })]++; this.mcVersion++; } // 各图人数跟着换
     p.map = to; p.x = p.dx = at.x; p.z = p.dz = at.z; p.mt = t;
     return { reply: [], from: M.id };
   }
