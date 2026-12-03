@@ -23,7 +23,7 @@ export const EFFECTS = [
   ['staticShadows','fx_staticShadows'],
   ['indoorShade','fx_indoorShade'], // 室内遮光（amzzoo/temple#74）：在殿里剖开屋顶时，屋顶照样挡太阳；要开着太阳阴影（静态或实时）才看得出来 // 静态投影（amzzoo/temple#74）：建筑、墙、树投到地上的阴影，只在太阳方向变了才重画；开实时太阳阴影时停用
   ['horizon','fx_horizon'],
-  ['treeCards','fx_treeCards','distance',[20,36,60],null,null,36], // 树木贴图；distance：菩提树的叶片卡片在镜头几米内画（amzzoo/temple#74，V6.7.23 原型的 20 / 36 / 60 m），更远换成简单的树冠
+  ['treeCards','fx_treeCards','distance',[20,36,60],null,null,36], // 树木贴图；distance：菩提树的叶片卡片在镜头几米内画（amzzoo/temple#74，V6.7.23 原型的 20 / 36 / 60 m），更远每团少画一张卡片，照样是贴图（维护者 2026-12-03：所有树都要有贴图，远处不换成没有贴图的树冠）；关掉这一项才是纯色的树冠、竹叶
   ['geometryStream','fx_geometryStream'],
   ['relief','fx_relief','height',0,2,0.05,0.6], // 地势轻微起伏（#73）：只改画法，服务器、寻路照旧是平面；height 是大范围起伏的幅度（米）
   ['crowd','fx_crowd','faint',0,0.8,0.05,0.18], // 远处人群（#116）：名单外的真人画成简化的人群（格子人数是真的，位置是大概的）；faint 是"淡一点"（amzzoo/temple#333 第 3 步；0.18 = 原来的透明度 0.82，默认值待维护者看过再定）

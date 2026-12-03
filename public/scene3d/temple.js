@@ -16,9 +16,9 @@ import { varyGeometry } from './variation.js';
 // 在殿里剖开的屋顶换上这个材质：不写颜色、不写深度，镜头看不到；阴影 pass 照样画它，殿里照样有屋顶的影子（室内遮光，#74）。
 // 不用图层：three 的阴影 pass 拿主镜头的图层来筛，放到别的图层就不投影了。
 export const SHADOW_ONLY = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-import { BODHI_CROWNS, createBodhiCards } from './foliage.js';
+import { BODHI_CROWNS, createBodhiCards, createPuffCards } from './foliage.js';
 import { lampTops, lampFlames } from './lamps.js';
-import { grove } from './bamboo-grove.js';
+import { grove, groveFoliage } from './bamboo-grove.js';
 
 export const STONE = {
   brick: 0x9c5038, brickDark: 0x763a29, sand: 0xc4a57a, sandDark: 0x9a7f5a, white: 0xe9e3d3,
@@ -174,19 +174,24 @@ const bodhi = () => merge([...bodhiBase(),...bodhiLeaves()]);
 // 竹林精舍（#414 多地图 V1，简朴）：竹丛照占地（圆）的半径插一丛竹竿，顶上几团叶子；小池是石边 + 水面。
 // 这几个在模组载入时就会被 fitModels 用到，中心和乱数在这里自己算（不靠后面才定义的 center，TDZ 同 temple-front#40）
 const polyMid = (poly) => ({ x: poly.reduce((s, p) => s + p[0], 0) / poly.length, z: poly.reduce((s, p) => s + p[1], 0) / poly.length });
-const bambooClump = (poly) => () => {
+// 一丛的样子（只算数字）：竹竿合进几何（bambooClump），叶团（puffs，以竹丛中心为原点）由 buildTemple 画成竹叶贴图的卡片，
+// 没有贴图才画成原来的纯色叶团（维护者 2026-12-03，#74：竹叶也要有贴图）
+const bambooClumpPlan = (poly) => {
   // 密一点（每平方米约 9 根）、竿子粗一点，三种绿；每根竿子顶上一团、中段偶尔再一团叶子，看起来是一丛而不是几根棍子
-  const c = polyMid(poly), r = Math.max(0.6, extent(poly).w / 2 - 0.25), n = Math.max(10, Math.round(r * r * 9)), ps = [];
+  const c = polyMid(poly), r = Math.max(0.6, extent(poly).w / 2 - 0.25), n = Math.max(10, Math.round(r * r * 9)), culms = [], puffs = [];
   let seed = Math.abs(Math.round(c.x * 73 + c.z * 131)) + 1; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const greens = [STONE.leaf, STONE.leafDark, 0x6f8f45];
   for (let i = 0; i < n; i++) {
     const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * r, x = Math.cos(a) * d, z = Math.sin(a) * d, h = 5.5 + rnd() * 4.5;
-    ps.push(part(cyl(0.045, 0.065, h, 5), greens[i % 3], { x, z, y: h / 2, rx: (rnd() - 0.5) * 0.14, rz: (rnd() - 0.5) * 0.14 }));
-    ps.push(part(new THREE.IcosahedronGeometry(0.5 + rnd() * 0.4, 0), greens[(i + 1) % 3], { x: x * 1.12, z: z * 1.12, y: h - 0.5, sy: 1.7 }));
-    if (i % 3 === 0) ps.push(part(new THREE.IcosahedronGeometry(0.35 + rnd() * 0.3, 0), greens[(i + 2) % 3], { x: x * 1.18, z: z * 1.18, y: h * (0.55 + rnd() * 0.15), sy: 1.4 }));
+    culms.push({ h, color: greens[i % 3], at: { x, z, y: h / 2, rx: (rnd() - 0.5) * 0.14, rz: (rnd() - 0.5) * 0.14 } });
+    puffs.push({ r: 0.5 + rnd() * 0.4, color: greens[(i + 1) % 3], x: x * 1.12, z: z * 1.12, y: h - 0.5, sy: 1.7 });
+    if (i % 3 === 0) { const pr = 0.35 + rnd() * 0.3; puffs.push({ r: pr, color: greens[(i + 2) % 3], x: x * 1.18, z: z * 1.18, y: h * (0.55 + rnd() * 0.15), sy: 1.4 }); }
   }
-  return merge(ps);
+  return { culms, puffs };
 };
+const bambooClump = (poly) => () => merge(bambooClumpPlan(poly).culms.map((k) => part(cyl(0.045, 0.065, k.h, 5), k.color, k.at)));
+// 叶团的纯色样子：没有贴图时的代替（和原来的竹叶、树冠一样）
+const puffShapes = (puffs, detail = 0) => puffs.map((f) => part(new THREE.IcosahedronGeometry(f.r, f.detail ?? detail), f.color, { x: f.x, y: f.y, z: f.z, sy: f.sy }));
 const pondShape = (poly) => () => {
   const { w, d } = extent(poly), rx = w / 2, rz = d / 2;
   return merge([
@@ -522,16 +527,44 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
   const objects={},meshes=[],roofs=[],proxies=new Map(),proxyMaterial=progressive?flatMaterial():null;
   const glow=new THREE.MeshBasicMaterial({color:STONE.flame});
   let leafFallback=null,leafCards=null,leafRange=options?.treeCards?.distance??36;
-  // 叶片卡片只在镜头 leafRange 米内画，更远用简单的树冠（#74）；切换了就回传 true，静态投影跟着重画
+  // 菩提树的叶片卡片：镜头 leafRange 米内每团三张，更远每团两张（照样是贴图；维护者 2026-12-03，#74：远处不换成没有贴图的树冠）。
+  // 张数变了就回传 true，静态投影跟着重画
   const leafNear=eye=>{
     if(!leafCards)return false;
     const near=!eye||Math.hypot(eye.x-leafFallback.position.x,eye.z-leafFallback.position.z)<=leafRange;
-    if(near===leafCards.visible)return false;
-    leafCards.visible=near;leafFallback.visible=!near;return true;
+    const count=near?leafCards.userData.full:leafCards.userData.far;
+    if(count===leafCards.count)return false;
+    leafCards.count=count;return true;
   };
+  // 竹林精舍的竹叶、禅修场两旁的树冠（#74：所有树都要有贴图）：有图集就画贴图卡片（竹叶图集、整棵树的图集），
+  // 没有图集（关掉树木贴图、图集做不出来）才画原来的纯色叶团；要用的时候才建，换了就放掉旧的
+  const grovePuffs=groveFoliage(WORLD,{density:options?.bamboo?(options.bamboo.on?options.bamboo.density:0):1});
+  for(const [key,poly] of Object.entries(WORLD.blocks))if(/^bamboo\d+$/.test(key)){
+    const c=center(poly);for(const f of bambooClumpPlan(poly).puffs)grovePuffs.bamboo.push({...f,x:f.x+c.x,z:f.z+c.z});
+  }
+  const hasGrove=grovePuffs.bamboo.length+grovePuffs.trees.length>0;
+  let groveCards=[],groveFallback=null,groveKey;
+  function setGrove(atlases){
+    for(const m of groveCards){scene.remove(m);m.geometry.dispose();m.material.dispose();m.dispose();}
+    groveCards=[];
+    if(atlases){
+      if(groveFallback){scene.remove(groveFallback);groveFallback.geometry.dispose();groveFallback.material.dispose();groveFallback=null;}
+      if(grovePuffs.bamboo.length)groveCards.push(createPuffCards(atlases.bamboo,grovePuffs.bamboo,{seed:302}));
+      // 整棵树的图集（树干在图下方三分之一）：卡片从地面立起，图上的树干正好接着几何的树干
+      if(grovePuffs.trees.length)groveCards.push(createPuffCards(atlases.tree,grovePuffs.trees.map(t=>({x:t.x,y:3.9,z:t.z,w:7,h:7.8,color:0xe6ead8})),{faces:3,seed:24}));
+      for(const m of groveCards){m.userData.groveLeaves=true;scene.add(m);}
+    }else if(!groveFallback){
+      groveFallback=new THREE.Mesh(join([...puffShapes(grovePuffs.bamboo),...puffShapes(grovePuffs.trees.map(t=>({...t,detail:1})))]),flatMaterial());
+      groveFallback.castShadow=true;groveFallback.receiveShadow=true;groveFallback.userData.groveLeaves=true;scene.add(groveFallback);
+    }
+  }
   let lastEye=null;
   function add(mesh){meshes.push(mesh);scene.add(mesh);}
-  function setFoliage(texture){
+  // atlases：{leaf, tree, bamboo}（effects.js 的 createFoliageAtlases）或 null；只给一张贴图就是菩提树的叶片
+  function setFoliage(atlases){
+    const texture=atlases?.isTexture?atlases:atlases?.leaf??null;
+    const key=atlases&&!atlases.isTexture&&atlases.bamboo&&atlases.tree?atlases:null;
+    if(hasGrove&&key!==groveKey){groveKey=key;setGrove(key);}
     if(!leafFallback||(leafCards?.material.map??null)===texture)return;
     if(leafCards){
       scene.remove(leafCards);
@@ -615,6 +648,7 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
       if(proxy){scene.add(proxy);proxies.set(job.id,proxy);}
     }
   }
+  if(hasGrove&&!options){groveKey=null;setGrove(null);} // 没有画质设定（测试、简单画面）：照旧画纯色叶团
   return {
     objects,glow,setFoliage,prepare,commit,cushions,
     // 现在画面上挡视线的建筑（墙、柱、屋顶；照当下显示：在殿里剖开的屋顶不算）：点远处的蒲团时判断有没有被挡住（amzzoo/temple#344）
@@ -635,9 +669,13 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
       variation=strength;
       for(const mesh of meshes)if(!mesh.userData.lampFlames)varyGeometry(mesh.geometry,variation);
     },
+    // 竹林的叶子现在是什么（测试、?debug 用）：cards = 贴图卡片的张数，fallback = 纯色叶团有没有画
+    groveLeaves:()=>({puffs:grovePuffs.bamboo.length,trees:grovePuffs.trees.length,cards:groveCards.reduce((n,m)=>n+m.count,0),textured:groveCards.length>0,fallback:!!groveFallback}),
     dispose(){
       cushions?.dispose();
       setFoliage(null);
+      for(const m of groveCards){scene.remove(m);m.geometry.dispose();m.material.dispose();m.dispose();}
+      if(groveFallback){scene.remove(groveFallback);groveFallback.geometry.dispose();groveFallback.material.dispose();}
       if(leafFallback){scene.remove(leafFallback);leafFallback.geometry.dispose();leafFallback.material.dispose();}
       for(const mesh of proxies.values()){scene.remove(mesh);mesh.geometry.dispose();}
       proxyMaterial?.dispose();
