@@ -10,11 +10,11 @@ import * as THREE from '../vendor/three.module.min.js';
 import { WORLD, ACTIONS } from '../shared/rules.js';
 import { posAt } from '../shared/room.js';
 import { cushionAt, matAt } from '../shared/cushions.js';
-import { CAM, clamp, orbit, facing, cameraFacing, groundHit, isTap, blockList } from './geom.js';
+import { CAM, clamp, orbit, facing, cameraFacing, groundHit, isTap, blockList, armLength, circuitYaw } from './geom.js';
 import { createPeople, HEAD_Y, applyPose } from './people.js';
 import {monkSceneLight} from './monk-vat.js';
 import { createCrowd } from './crowd.js';
-import { MODELS, createBricks } from './temple.js';
+import { MODELS, createBricks, stupaBoxes } from './temple.js';
 import { createEffects } from './effects.js';
 import { sunDir, mix } from './sky.js';
 import { DISTANT_MIST, MIST_OFF, environmentAt, mistAt } from './environment.js';
@@ -25,7 +25,7 @@ import { createLectureStage } from './lecture.js';
 import { createGarden } from './garden.js';
 import { createCarry } from './carry.js';
 import { createSweep } from './sweep.js';
-import { createCircuitMarker } from './circuit.js';
+import { createCircuitMarker, stupaCenter } from './circuit.js';
 import { createBirds, dayNight, bellSpots, bellNear } from './birds.js';
 import { createLotus } from './lotus.js';
 import { createSunShadows, createTempleLights } from './lighting.js';
@@ -187,15 +187,24 @@ export function createScene3D(cv, opts) {
     people.resetLOD();
     last=performance.now();lastRAF=0;
   }
+  // 镜头不钻进塔（#360 实景反馈）：照阶梯砖塔一层一层的框把镜头往里收；碰到就马上收，离开以后慢慢放回原来的距离（滚轮照旧马上变）
+  let arm = CAM.dist, armPulled = false, camFor = null, camBoxes = [], followAt = 0;
   function placeCamera() {
-    const c = orbit(focus, cam.yaw, cam.pitch, cam.dist);
+    if (camFor !== WORLD.blocks) { camFor = WORLD.blocks; camBoxes = stupaBoxes(WORLD).map((b) => { const g = gy((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2); return { ...b, y0: b.y0 + g, y1: b.y1 + g }; }); }
+    let dist = cam.dist;
+    if (!testAnchor && camBoxes.length) {
+      const lim = Math.min(cam.dist, armLength(focus, cam.yaw, cam.pitch, cam.dist, camBoxes));
+      if (lim < arm || !armPulled) arm = lim; else arm += (lim - arm) * 0.12;
+      armPulled = arm < cam.dist - 0.01; dist = arm;
+    }
+    const c = orbit(focus, cam.yaw, cam.pitch, dist);
     camera.position.set(c.x, c.y, c.z); camera.lookAt(focus);
     outside.position.x = c.x;
     outside.position.z = c.z;
   }
 
   // ---------- 操作：左键拖动转视角、点一下走过去；右键拖动转视角并转身；滚轮 / 双指缩放 ----------
-  const ptrs = new Map(); let pinch = null,lastInput=-Infinity,lastMove=-Infinity;
+  const ptrs = new Map(); let pinch = null,lastInput=-Infinity,lastMove=-Infinity,lastDrag=-Infinity; // lastDrag：访客自己转镜头、缩放的时刻（绕塔时镜头跟着转，访客转过就先不跟）
   for(const type of ['pointerdown','pointermove','wheel']){
     on(cv,type,event=>{
       if(type!=='pointermove'||event.buttons||event.pointerType==='touch')lastInput=performance.now();
@@ -212,8 +221,9 @@ export function createScene3D(cv, opts) {
     const p = ptrs.get(e.pointerId); if (!p) return;
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
     p.x = e.clientX; p.y = e.clientY; p.moved = Math.max(p.moved, Math.hypot(p.x - p.x0, p.y - p.y0));
-    if (pinch && ptrs.size === 2) { cam.dist = clamp(pinch.dist0 * (pinch.d0 / spread()), CAM.min, CAM.max); return; }
+    if (pinch && ptrs.size === 2) { lastDrag = performance.now(); cam.dist = clamp(pinch.dist0 * (pinch.d0 / spread()), CAM.min, CAM.max); return; }
     if (!isTap(p) || p.button === 2) { // 拖动
+      lastDrag = performance.now();
       cam.yaw -= dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, CAM.pitchMin, CAM.pitchMax);
       if (p.button === 2) faceYaw = cameraFacing(cam.yaw);
     }
@@ -237,7 +247,7 @@ export function createScene3D(cv, opts) {
   function personAt(x, y) {
     if (S.status !== 'live' && S.status !== 'demo') return null;
     aim(x, y);
-    const h = ray.intersectObjects([...people.meshes(), ...(me.visible ? [meBody] : [])], false)[0];
+    const h = ray.intersectObjects([...people.meshes(), ...(me.visible && S.people.get(S.me)?.sitting ? [meBody] : [])], false)[0]; // 自己只在坐着时点得到（「这是你的蒲团」）；站着点到自己当没点到，点的是后面的东西（#360：绕完站在柱子前面再点一次）
     if (!h) return null;
     return h.object === meBody ? S.people.get(S.me) || null : S.people.get(h.object.userData.id) || null;
   }
@@ -272,6 +282,8 @@ export function createScene3D(cv, opts) {
     if (h && Number.isInteger(h.instanceId)) return sweepPiles.mesh.userData.spots[h.instanceId] ?? null;
     return sweepPiles.siteAt(ray); // 扫把、木桩、石头（#368 实景反馈）：扫干净了也点得到，由 app.js 说扫干净了
   }
+  // 光线在 d 米以内有没有被殿墙、屋顶挡住（aim 之后用）
+  function occludedBefore(d) { const far = ray.far; ray.far = Math.max(0, d - 0.05); const b = ray.intersectObjects(effects.temple.occluders(), false).length > 0; ray.far = far; return b; }
   function cushionHit(x, y) {
     if (S.status !== 'live' && S.status !== 'demo') return null;
     const meshes = effects.temple.cushions?.meshes; if (!meshes?.length) return null;
@@ -291,7 +303,7 @@ export function createScene3D(cv, opts) {
     if (who) { tapPerson?.(who); return; }
     const act = objectAt(x, y);
     if (act) { tapObject?.(act); return; }
-    if (circuitMark && (S.status === 'live' || S.status === 'demo')) { aim(x, y); if (ray.intersectObject(circuitMark.mesh, false).length) { tapObject?.('circuit'); return; } }
+    if (circuitMark && (S.status === 'live' || S.status === 'demo')) { aim(x, y); const d = circuitMark.hit(ray); if (d !== null && !occludedBefore(d)) { tapObject?.('circuit'); return; } }
     const leaf = leafAt(x, y); // 落叶堆（#368）：交给 app.js 照物件的名字处理
     if (leaf !== null) { tapObject?.('leaf' + leaf); return; }
     const cushion = cushionHit(x, y);
@@ -329,9 +341,18 @@ export function createScene3D(cv, opts) {
       const face = applyPose(meBody, p, tms, S, Date.now()); if (face !== null) faceYaw = face; // 动作的姿势；鞠躬时转向对象
       let d = faceYaw - me.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); me.rotation.y += d * 0.25;
       if(!testAnchor){
-        focus.x += (c.x - focus.x) * 0.2; focus.z += (c.z - focus.z) * 0.2;
-        focus.y += (CAM.height + ground - focus.y) * 0.2;
+        // 照时间跟（#360：60 帧时每帧收两成，和原来一样；画面慢的机器镜头也不会落在人后面好几米）
+        const dt = Math.min(0.5, Math.max(0, tms - followAt) / 1000), kf = 1 - Math.exp(-dt / 0.075);
+        focus.x += (c.x - focus.x) * kf; focus.z += (c.z - focus.z) * kf;
+        focus.y += (CAM.height + ground - focus.y) * kf;
+        // 绕塔（#360 实景反馈）：镜头跟着人绕，在人的后面、稍微偏外（看得到前面的路，佛塔在右边）
+        // 照时间转（每 0.6 秒收掉六成多的差），画面慢的机器也跟得上；访客 3 秒内自己转过镜头就先不跟
+        if (opts.circling?.() && !ptrs.size && performance.now() - lastDrag > 3000) {
+          const sc = stupaCenter(WORLD), yw = sc ? circuitYaw(sc, c) : null;
+          if (yw !== null) { let dy = yw - cam.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); cam.yaw += dy * (1 - Math.exp(-dt / 0.6)); }
+        }
       }
+      followAt = tms;
     } else me.visible = false;
     crowd.update(Date.now(), tms, effects.crowdOn, { ...effects.crowdLook, brightness: monkLight?.brightness ?? 1, light: monkLight }); // 画法、淡一点、此刻的光线（和远景人物同一种亮度）
     lectureStage.update(tms);
@@ -504,6 +525,6 @@ export function createScene3D(cv, opts) {
       renderer.renderLists.dispose(); if (ownRenderer) renderer.dispose(); // 借来的 renderer 留给下一个画面
       else resetShadowDepth(renderer); // 它的影子深度材质还指着刚放掉的贴图：标成要重选程式，下一个画面不会把旧贴图传回 GPU（#74）
     },
-    debug: { cushionHits: () => ({ ...cushionHits }), sweep: () => sweepPiles.debug(), stats: () => ({rain:rain.visible,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,dpr:renderer.getPixelRatio(),initMs,timings:[...timings],clouds:clouds.count(),sunShadow:sunShadows.active(),shadowResolution:sunShadows.resolution(),lampShadow:templeLights.shadowActive()}), lecture: () => lectureStage.debug(), cam, me: () => ({ x: me.position.x, z: me.position.z, ry: me.rotation.y, visible: me.visible }), tapAt, objectAt, target: () => selRing.visible, sky: () => ({ h: lastSkyH, weather: lastWeather, ...palette, monkLight, rainVisible: rain.mesh.visible, rainCount: rain.count }), people: () => people.count(), crowd: () => crowd.count, monkLod: () => people.monkCounts(), seatOf: (id) => { const p = S.people.get(id); return p ? seat(p) : null; }, screenOf: (key) => { const o = WORLD.objects[key]; if (!o) return null; v3.set(o.x, 1.0, o.z).project(camera); return { x: ((v3.x + 1) / 2) * W, y: ((1 - v3.y) / 2) * H }; } },
+    debug: { cushionHits: () => ({ ...cushionHits }), sweep: () => sweepPiles.debug(), circuit: () => ({ post: circuitMark?.post ?? null, start: circuitMark?.start ?? null, arm, dist: cam.dist, yaw: cam.yaw, circling: !!opts.circling?.(), cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z } }), stats: () => ({rain:rain.visible,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,dpr:renderer.getPixelRatio(),initMs,timings:[...timings],clouds:clouds.count(),sunShadow:sunShadows.active(),shadowResolution:sunShadows.resolution(),lampShadow:templeLights.shadowActive()}), lecture: () => lectureStage.debug(), cam, me: () => ({ x: me.position.x, z: me.position.z, ry: me.rotation.y, visible: me.visible }), tapAt, objectAt, target: () => selRing.visible, sky: () => ({ h: lastSkyH, weather: lastWeather, ...palette, monkLight, rainVisible: rain.mesh.visible, rainCount: rain.count }), people: () => people.count(), crowd: () => crowd.count, monkLod: () => people.monkCounts(), seatOf: (id) => { const p = S.people.get(id); return p ? seat(p) : null; }, screenOf: (key) => { const o = typeof key === 'string' ? WORLD.objects[key] : key; if (!o) return null; v3.set(o.x, o.y ?? 1.0, o.z).project(camera); return { x: ((v3.x + 1) / 2) * W, y: ((1 - v3.y) / 2) * H }; } },
   };
 }
