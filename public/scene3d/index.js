@@ -22,6 +22,7 @@ import { createRain } from './weather.js';
 import { createClouds } from './clouds.js';
 import { createLampGlow } from './lamp-glow.js';
 import { createLectureStage } from './lecture.js';
+import { createBackgroundBuddha } from './background-buddha.js';
 import { createGarden } from './garden.js';
 import { createCarry } from './carry.js';
 import { createSweep } from './sweep.js';
@@ -103,6 +104,7 @@ export function createScene3D(cv, opts) {
   outside.material.depthWrite = false; outside.renderOrder = -1;
   const ground = flat(WORLD.walk, 0, COL.court);ground.receiveShadow=true;scene.add(ground); // 可走的庭院
   const lectureStage = createLectureStage(scene, WORLD, {renderer,onBuddhaReady:()=>sunShadows.invalidate()});
+  const backgroundBuddha = createBackgroundBuddha(scene, WORLD);
   let earAt = 0;
   let loadKey=''; // 静态投影：载入完一件（几何、树叶、贴图）才重画，载入进度的其他回报不算
   const effects = createEffects(scene, WORLD, mobile,
@@ -187,8 +189,9 @@ export function createScene3D(cv, opts) {
     last=performance.now();lastRAF=0;
   }
   function placeCamera() {
-    const c = orbit(focus, cam.yaw, cam.pitch, cam.dist);
+    const c = orbit(focus, cam.yaw, Math.max(cam.pitch, 0.12), cam.dist);
     camera.position.set(c.x, c.y, c.z); camera.lookAt(focus);
+    if (cam.pitch < 0.12) camera.rotateX(0.12 - cam.pitch);
     outside.position.x = c.x;
     outside.position.z = c.z;
   }
@@ -497,10 +500,10 @@ export function createScene3D(cv, opts) {
         if (o.isLight) o.dispose?.(); // 灯的阴影贴图（shadow.map）不在任何材质上，要灯自己放
       });
       for (const t of [scene.background, scene.environment]) if (t && t.isTexture) t.dispose();
-      for (const m of [effects, people, crowd, garden, carry, bricks, sweepPiles, circuitMark, birds, lotus, lectureStage, clouds, rain, templeLights, sunShadows]) try { m?.dispose?.(); } catch (e) { console.warn('[3d] dispose', e); }
+      for (const m of [effects, people, crowd, garden, carry, bricks, sweepPiles, circuitMark, birds, lotus, lectureStage, backgroundBuddha, clouds, rain, templeLights, sunShadows]) try { m?.dispose?.(); } catch (e) { console.warn('[3d] dispose', e); }
       scene.clear();
       renderer.renderLists.dispose(); if (ownRenderer) renderer.dispose(); // 借来的 renderer 留给下一个画面
     },
-    debug: { cushionHits: () => ({ ...cushionHits }), stats: () => ({rain:rain.visible,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,dpr:renderer.getPixelRatio(),initMs,timings:[...timings],clouds:clouds.count(),sunShadow:sunShadows.active(),shadowResolution:sunShadows.resolution(),lampShadow:templeLights.shadowActive()}), lecture: () => lectureStage.debug(), cam, me: () => ({ x: me.position.x, z: me.position.z, ry: me.rotation.y, visible: me.visible }), tapAt, objectAt, target: () => selRing.visible, sky: () => ({ h: lastSkyH, weather: lastWeather, ...palette, monkLight, rainVisible: rain.mesh.visible, rainCount: rain.count }), people: () => people.count(), crowd: () => crowd.count, monkLod: () => people.monkCounts(), seatOf: (id) => { const p = S.people.get(id); return p ? seat(p) : null; }, screenOf: (key) => { const o = WORLD.objects[key]; if (!o) return null; v3.set(o.x, 1.0, o.z).project(camera); return { x: ((v3.x + 1) / 2) * W, y: ((1 - v3.y) / 2) * H }; } },
+    debug: { cushionHits: () => ({ ...cushionHits }), stats: () => ({rain:rain.visible,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,dpr:renderer.getPixelRatio(),initMs,timings:[...timings],clouds:clouds.count(),sunShadow:sunShadows.active(),shadowResolution:sunShadows.resolution(),lampShadow:templeLights.shadowActive()}), lecture: () => lectureStage.debug(), backgroundBuddha: () => backgroundBuddha.debug(), cam, me: () => ({ x: me.position.x, z: me.position.z, ry: me.rotation.y, visible: me.visible }), tapAt, objectAt, target: () => selRing.visible, sky: () => ({ h: lastSkyH, weather: lastWeather, ...palette, monkLight, rainVisible: rain.mesh.visible, rainCount: rain.count }), people: () => people.count(), crowd: () => crowd.count, monkLod: () => people.monkCounts(), seatOf: (id) => { const p = S.people.get(id); return p ? seat(p) : null; }, screenOf: (key) => { const o = WORLD.objects[key]; if (!o) return null; v3.set(o.x, 1.0, o.z).project(camera); return { x: ((v3.x + 1) / 2) * W, y: ((1 - v3.y) / 2) * H }; } },
   };
 }

@@ -69,6 +69,9 @@ const result = await ev(`(async () => {
   let after = before;
   for (let i = 0; i < 100 && after <= before && before !== Infinity; i++) { await s(250); after = done(); }
   if (before !== Infinity && after <= before) return { ok: false, why: '细节几何 25 秒都没有进度（' + notice.textContent + '）：渐进载入卡住了' };
+  const both=()=>js.scene.debug.lecture().buddhaState==='ready'&&js.scene.debug.backgroundBuddha()==='ready';
+  for(let i=0;i<80&&!both();i++)await s(250);
+  if(!both())return {ok:false,why:'Buddha load states: plaza='+js.scene.debug.lecture().buddhaState+', background='+js.scene.debug.backgroundBuddha()};
   const stats = js.scene.debug && js.scene.debug.stats ? js.scene.debug.stats() : null;
   if (stats && stats.rain !== true) return { ok: false, why: '开了 ?weather=rain，画面上没有雨（天气没交给画面？）' };
   // 画质档（效果面板最上面）：选「省电」草要关、选单要认得出是省电；再选回「均衡」（本机默认），不能有例外

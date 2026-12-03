@@ -7,7 +7,7 @@ import { reliefHit } from './height.js';
 export const TAP_PX = 6;
 
 // 第三人称视角：绕着自己转。yaw = 0 时镜头在自己的南边（山门那一侧），看向大殿
-export const CAM = { dist: 9, min: 3, max: 28, pitch: 0.5, pitchMin: 0.12, pitchMax: 1.35, height: 1.2 };
+export const CAM = { dist: 9, min: 3, max: 28, pitch: 0.5, pitchMin: -0.85, pitchMax: 1.35, height: 1.2 };
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // 镜头位置：在 target 周围，水平方向 yaw，仰角 pitch，距离 dist
