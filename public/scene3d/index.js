@@ -30,6 +30,8 @@ import { createCircuitMarker } from './circuit.js';
 import { createBirds, dayNight, bellSpots, bellNear } from './birds.js';
 import { createLotus } from './lotus.js';
 import { createSunShadows, createTempleLights } from './lighting.js';
+import { trackShadowDepth, resetShadowDepth } from './shadow-depth.js';
+trackShadowDepth(THREE.Object3D); // 换地图时共用的影子深度材质别再上传旧贴图（#74，见 shadow-depth.js）
 
 // 浏览器能不能用 WebGL 2（three.js 0.185 只用 WebGL 2；不能就请访客换浏览器）
 export function webglOK() {
@@ -503,6 +505,7 @@ export function createScene3D(cv, opts) {
       for (const m of [effects, people, crowd, garden, carry, bricks, sweepPiles, circuitMark, birds, lotus, lectureStage, backgroundBuddha, clouds, rain, templeLights, sunShadows]) try { m?.dispose?.(); } catch (e) { console.warn('[3d] dispose', e); }
       scene.clear();
       renderer.renderLists.dispose(); if (ownRenderer) renderer.dispose(); // 借来的 renderer 留给下一个画面
+      else resetShadowDepth(renderer); // 它的影子深度材质还指着刚放掉的贴图：标成要重选程式，下一个画面不会把旧贴图传回 GPU（#74）
     },
     debug: { cushionHits: () => ({ ...cushionHits }), stats: () => ({rain:rain.visible,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,dpr:renderer.getPixelRatio(),initMs,timings:[...timings],clouds:clouds.count(),sunShadow:sunShadows.active(),shadowResolution:sunShadows.resolution(),lampShadow:templeLights.shadowActive()}), lecture: () => lectureStage.debug(), backgroundBuddha: () => backgroundBuddha.debug(), cam, me: () => ({ x: me.position.x, z: me.position.z, ry: me.rotation.y, visible: me.visible }), tapAt, objectAt, target: () => selRing.visible, sky: () => ({ h: lastSkyH, weather: lastWeather, ...palette, monkLight, rainVisible: rain.mesh.visible, rainCount: rain.count }), people: () => people.count(), crowd: () => crowd.count, monkLod: () => people.monkCounts(), seatOf: (id) => { const p = S.people.get(id); return p ? seat(p) : null; }, screenOf: (key) => { const o = WORLD.objects[key]; if (!o) return null; v3.set(o.x, 1.0, o.z).project(camera); return { x: ((v3.x + 1) / 2) * W, y: ((1 - v3.y) / 2) * H }; } },
   };
