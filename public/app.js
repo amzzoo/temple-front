@@ -98,6 +98,7 @@ const Med = { on: false, end: 0, mins: 0, timer: 0, lock: null, bows: 0, standMo
 const sceneOpts = {
   S, hour: hourNow, birdsNear: (near, dn, bells = 0) => { Sound.near = near; Sound.bells = bells; Sound.sitting = !!Med.on; if (dn) { Sound.day = dn.day; Sound.night = dn.night; } }, // #382：画面告诉声音鸟多近、白天还是夜里
   weather: () => environment.weather, label: (k) => t(k), selected: () => Sel.p, lowPower,
+  circling: () => walker.tag() === 'circuit', // 正在绕塔：镜头跟着绕（#360）
   onLoad(load){detailLoad=load;renderLoading();},
   onFirstFrame(){
     firstFrameMs=performance.mark('temple-first-frame').startTime;
@@ -114,7 +115,7 @@ const sceneOpts = {
       { interruptWorship: isWorshiping(S.people.get(S.me)) });
   },
   // 点到一个人（拖动镜头不算）：打开他的名牌（可以鞠躬）；点到自己就说明这是自己
-  tapPerson: (p) => { if (p.id === S.me) { hidePop(); return toast(t('my_cushion')); } select(p, false); },
+  tapPerson: (p) => { if (p.id === S.me) { hidePop(); if (p.sitting) toast(t('my_cushion')); return; } select(p, false); }, // 自己：坐在蒲团上才说「这是你的蒲团」（#360：站着点到自己不再误报）
   // 点到香炉、钟、灯台（拖动镜头不算）：和按动作栏一样，走过去再做
   tapObject: (a) => { hidePop(); if (WORLD.objects[a]?.to) return goTap(a); if (/^plot\d+$/.test(a)) return tend(Number(a.slice(4))); if (a === 'tank') return tankTap(); if (a === 'well') return wellTap(); if (a === 'brickpile' || a === 'bricksite') return brickTap(a); if (/^leaf\d+$/.test(a)) return sweepAt(Number(a.slice(4))); if (a === 'circuit') return circuitTap(); Act[a]?.(); }, // 菜园的土畦、水缸（#366）、水井（#369）
   // 点到蒲团（#344）：看得到有人坐着就说有人（最后由服务器裁决）；不然走到蒲团正上方，到了再选静坐时长
