@@ -63,6 +63,7 @@ test('点扫把、木桩、石头对得到第几处；黄土那块不算（点�
   for (const b of s.debug().brooms) {
     ray.set(new THREE.Vector3(b.x, 5, b.z), new THREE.Vector3(0, -1, 0));
     assert.equal(s.siteAt(ray), b.n, 'leaf' + b.n + ' 的扫把点不到');
+    const sh = s.siteHit(ray); assert.equal(sh.n, b.n); assert.ok(sh.d > 0 && sh.d < 5, '回光线碰到的距离（index.js 看有没有隔墙）');
     const o = w.objects['leaf' + b.n];
     ray.set(new THREE.Vector3(o.x, 5, o.z), new THREE.Vector3(0, -1, 0));
     assert.equal(s.siteAt(ray), null, 'leaf' + b.n + ' 的黄土不该挡住点地');
@@ -71,6 +72,8 @@ test('点扫把、木桩、石头对得到第几处；黄土那块不算（点�
 
 test('index.js：点到扫把交给 app.js；把自己的位置交给落叶的画面', () => {
   const src = fs.readFileSync(new URL('../public/scene3d/index.js', import.meta.url), 'utf8');
-  assert.match(src, /return sweepPiles\.siteAt\(ray\);/);
+  assert.match(src, /const site = pile === null \? sweepPiles\.siteHit\(ray\) : null;/);
+  assert.match(src, /return occludedBefore\(pile !== null \? h\.distance : site\.d\) \? null : pile \?\? site\.n;/, '隔墙不算（#368 23:11）');
+  assert.match(src, /const l = leafAt\(x, y\); if \(l !== null\) return \{ kind: 'leaf' \+ l \};/, '滑鼠指到扫把、木桩、石头、落叶变手指，和点一下用同一个 leafAt');
   assert.match(src, /sweepPiles\.update\(live \? S\.leaves : null, Date\.now\(\) \+ \(S\.offset \|\| 0\), tms, p \? posAt\(p, Date\.now\(\)\) : null\)/);
 });
