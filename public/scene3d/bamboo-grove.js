@@ -1,6 +1,7 @@
 // 竹林精舍的画面（amzzoo/temple#511）：照 V6 原型 bambooScene()（experiment/78-hybrid-rendering 的 v6.html）移植。
 // 可走范围、池、亭柱、佛座、门柱是 WORLD 的障碍（shared/bamboo.js，和服务器同一份）；这里只画不挡路的部分：
-//   两侧和南北的密竹林（在可走范围外）、中轴小径、池边踏石、池间小桥、禅修场的地面、三座亭的平台和屋顶、山门横梁、禅修场两旁的树。
+//   两侧和南北的密竹林（在可走范围外）、中轴小径、池边踏石、池间小桥、禅修场的地面、三座亭的平台和屋顶、山门横梁、禅修场两旁的树干。
+//   竹叶和树冠不在这里合并：见 groveFoliage()（#74：都要有贴图）。
 // 回传一组 { geometry, c }：c 是那一块的中心，temple.js 照 20 米一格分开合并，镜头看不到的格子整块不画。
 import * as THREE from '../vendor/three.module.min.js';
 import { part, merge } from './build.js';
@@ -48,17 +49,33 @@ export function grovePlan(density = 1) {
   return all.filter((_, i) => i % every === 0);
 }
 
-// 一丛竹：几根往外微斜的竹竿，顶上一团、中段一团叶子；y：脚下地面的高度（两侧抬起的地势）
-function clump({ s, y = 0 }, rand) {
-  const ps = [];
+// 一丛竹的样子（只算数字）：几根往外微斜的竹竿，顶上一团、中段一团叶子；y：脚下地面的高度（两侧抬起的地势）。
+// 竹竿合进 20 米一格的几何（grove()）；叶团不合进去（维护者 2026-12-03，#74：竹叶也要有贴图）：
+// temple.js 照 groveFoliage() 画成竹叶贴图的卡片，没有贴图（关掉树木贴图、图集做不出来）才画成原来的纯色叶团
+function clumpPlan({ s, y = 0 }, rand) {
+  const culms = [], puffs = [];
   for (let i = 0; i < CULMS; i++) {
     const a = rand() * Math.PI * 2, d = rand() * 0.9 * s, h = (6.5 + rand() * 4) * s, cx = Math.cos(a) * d, cz = Math.sin(a) * d;
     const lean = 0.08 + rand() * 0.06;
-    ps.push(part(new THREE.CylinderGeometry(0.05 * s, 0.075 * s, h, 5), C.culm[i % 3], { x: cx, z: cz, y: y + h / 2, rx: Math.sin(a) * lean, rz: -Math.cos(a) * lean }));
-    ps.push(part(new THREE.IcosahedronGeometry((0.7 + rand() * 0.4) * s, 0), C.leaf[i % 3], { x: cx * 1.6, z: cz * 1.6, y: y + h - 0.4, sy: 1.6 }));
-    if (i % 2 === 0) ps.push(part(new THREE.IcosahedronGeometry((0.5 + rand() * 0.3) * s, 0), C.leaf[(i + 1) % 3], { x: cx * 1.4, z: cz * 1.4, y: y + h * 0.62, sy: 1.4 }));
+    culms.push({ h, color: C.culm[i % 3], at: { x: cx, z: cz, y: y + h / 2, rx: Math.sin(a) * lean, rz: -Math.cos(a) * lean } });
+    puffs.push({ r: (0.7 + rand() * 0.4) * s, color: C.leaf[i % 3], x: cx * 1.6, z: cz * 1.6, y: y + h - 0.4, sy: 1.6 });
+    if (i % 2 === 0) puffs.push({ r: (0.5 + rand() * 0.3) * s, color: C.leaf[(i + 1) % 3], x: cx * 1.4, z: cz * 1.4, y: y + h * 0.62, sy: 1.4 });
   }
-  return merge(ps);
+  return { culms, puffs };
+}
+const clump = (p, rand) => merge(clumpPlan(p, rand).culms.map((c) => part(new THREE.CylinderGeometry(0.05 * p.s, 0.075 * p.s, c.h, 5), c.color, c.at)));
+
+// 禅修场两旁的树（x=±24，z −40 到 −20）：树干是几何，树冠在 groveFoliage().trees
+const GROVE_TREES = [];
+for (let z = -40; z <= -20; z += 5) for (const x of [-24, 24]) GROVE_TREES.push({ x, z, color: C.leaf[(z + x) & 1 ? 1 : 2] });
+
+// 竹林精舍的叶子（#74）：bamboo 是每一团竹叶 {x, y, z, r, sy, color}（世界座标），trees 是禅修场两旁的树冠。
+// 和 grove() 同一个种子、同样的顺序，所以叶团正好在竹竿顶上；density 和 grove() 一样
+export function groveFoliage(world, { density = 1 } = {}) {
+  if (!world?.blocks?.pondW) return { bamboo: [], trees: [] };
+  const rand = seeded(GROVE_SEED + 1), bamboo = [];
+  for (const p of grovePlan(density)) for (const f of clumpPlan({ ...p, y: edgeHeight(p.x, p.z) }, rand).puffs) bamboo.push({ ...f, x: f.x + p.x, z: f.z + p.z });
+  return { bamboo, trees: GROVE_TREES.map((t) => ({ ...t, y: 4.6, r: 2.3, sy: 0.85 })) };
 }
 
 const flat = (w, d, color, y = 0.02) => part(new THREE.BoxGeometry(w, 0.02, d), color, { y });
@@ -98,13 +115,8 @@ export function grove(world, { density = 1 } = {}) {
   // 南山门：两根门柱（WORLD 的障碍）上面的横梁、檐
   // 高度跟 temple.js 的门柱（柱头 6.5 米）：横梁要高过到达点的镜头
   out.push({ geometry: merge([boxAt(7, 0.48, 1.0, C.red, { y: 6.7 }), boxAt(7.6, 0.42, 1.5, C.sand, { y: 7.15 }), boxAt(6.4, 0.2, 1.2, C.red, { y: 7.45 })]), c: { x: 0, z: GATE_Z } });
-  // 禅修场两旁的树（x=±24，z −40 到 −20）
-  for (let z = -40; z <= -20; z += 5) for (const x of [-24, 24]) {
-    out.push({ geometry: merge([
-      part(new THREE.CylinderGeometry(0.22, 0.32, 3.2, 6), C.trunk, { y: 1.6 }),
-      part(new THREE.IcosahedronGeometry(2.3, 1), C.leaf[(z + x) & 1 ? 1 : 2], { y: 4.6, sy: 0.85 }),
-    ]), c: { x, z } });
-  }
+  // 禅修场两旁的树（x=±24，z −40 到 −20）：这里只有树干，树冠见 groveFoliage()
+  for (const { x, z } of GROVE_TREES) out.push({ geometry: part(new THREE.CylinderGeometry(0.22, 0.32, 3.2, 6), C.trunk, { y: 1.6 }), c: { x, z } });
   return out;
 }
 

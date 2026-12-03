@@ -95,7 +95,7 @@ export function createEffects(scene,world,mobile,ground,maxAnisotropy=1,outsideC
   }
   const filter=options.anisotropy;
   atlases?.setFilter(filter.on?Math.min(limits.anisotropy,Math.round(filter.samples)):1);
-  temple.setFoliage(options.treeCards.on?atlases?.leaf??null:null);
+  temple.setFoliage(options.treeCards.on?atlases:null); // 菩提树的叶片、竹林的竹叶和树冠（#74）
   horizon.configure(options.horizon.on,options.treeCards.on?atlases?.tree??null:null);
   if(!options.treeCards.on&&atlases){atlases.dispose();atlases=null;}
  }
