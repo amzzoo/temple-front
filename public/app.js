@@ -204,6 +204,8 @@ const lecture = createLecturePlayer({
   volume: () => { if (S.status === 'watch') return 0; const p = S.people.get(S.me); return scene.lectureVolume?.(p ? posAt(p, Date.now()) : null) || 0; }, // 离讲堂、露天说法场多近：> 0 才显示"开始听"；按了以后照它定音量（#76 P1）
   place: () => { const p = S.people.get(S.me); return p ? scene.lecturePlace?.(posAt(p, Date.now())) || null : null; }, places: () => scene.lecturePlaces || [], // 离得最近的那间讲堂（#76 P2）
   positionless: () => S.status === 'watch', manualVolume: WATCH_VOLUME, // 观礼的人没有自己的位置：不自动播放，自己按"开始听"才用固定音量听（#76、#148 Codex P2）
+  // 声音默认打开（#76 维护者 2026-12-03 23:11）：按了"停止听"记在这一页（自动重载也记得），走开再走近、换一处都不强行恢复；新开一页照默认
+  optedOut: (() => { try { return SS?.getItem('js_lecture_off') === '1'; } catch { return false; } })(), remember: (off) => { if (off) SS?.setItem('js_lecture_off', '1'); else SS?.removeItem('js_lecture_off'); },
   onFrame: (frame) => { Sound.lecture = !!frame.listening; scene.setLecture?.(frame); }, // #382：讲堂在放，鸟和风铃让位
 });
 const cfgOf = (k, d) => (typeof CFG[k] === "number" ? CFG[k] : d);
@@ -448,7 +450,7 @@ function chaseLost(id, key) { if (walker.drop('bow:' + id)) toast(t(key)); }
 
 // 按下时还不知道是点一下还是拖动镜头，所以这里只开声音，什么都不做（#45）。
 // 真的"点一下"时，3D 画面会叫 sceneOpts 的 walkTo（地面）、tapPerson（人）、tapObject（香炉、钟、灯台）。
-$('#scene').addEventListener('pointerdown', () => { if (scene.FX.entered) Sound.init(); });
+$('#scene').addEventListener('pointerdown', () => { if (scene.FX.entered) { Sound.init(); lecture.prime(); } }); // 自动入寺（没点"入寺"）的：之后点画面也拿一次讲堂播放许可
 $('#scene').addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && scene.FX.entered) $('#scene').style.cursor = scene.hit(e.clientX, e.clientY) ? 'pointer' : 'default'; });
 $('#popBow').addEventListener('click', () => { const p = Sel.p; hidePop(); if (p) bowTo(p.id); });
 addEventListener('keydown', (e) => {
@@ -1025,7 +1027,7 @@ document.addEventListener('visibilitychange', () => {
 function enterTemple(automatic=false) {
   if(loadStage!==3||sceneEntered)return;
   if(automatic){$('#intro').style.transition='none';scene.FX.veil=0;}
-  else Sound.init(); // 讲堂不在这里先拿播放许可、不拉取媒体（#76 P1）：走近讲堂按了"开始听"才在那一下点击里播
+  else { Sound.init(); lecture.prime(); } // 讲堂借这一下点击拿播放许可（#76 2026-12-03 23:11）：不设音源、不拉取媒体，走近讲堂才自动出声
   $('#intro').classList.add('gone');
   scene.FX.entered=true;sceneEntered=true;
   if(scene.renderTest)$('#renderTestPanel').hidden=false;

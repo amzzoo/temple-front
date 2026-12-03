@@ -17,7 +17,7 @@ class Media extends EventTarget{
 const wait=()=>new Promise(r=>setTimeout(r,0));
 const ep=(id,hall)=>({id,title:id,kind:'audio',speaker:'讲者'+id,src:`/lecture-media/${id}.wav`,duration:30,...(hall?{hall}:{})});
 
-test('#76 P2：主堂、别堂各播各的；换一处放掉原来的音源、要再按；只有外链的写"站外收听"，什么都没有的写"筹备中"',async()=>{
+test('#76 P2：主堂、别堂各播各的；换一处放掉原来的音源、接上那一处的（不叠播），按过"停止听"的换一处也不播；只有外链的写"站外收听"，什么都没有的写"筹备中"',async()=>{
  const places=lecturePlaces(buildWorld()),P=Object.fromEntries(places.map(p=>[p.id,p]));
  const nodes=new Map(),root={hidden:true,querySelector(s){if(!nodes.has(s))nodes.set(s,new Element());return nodes.get(s);}},media=new Media(),frames=[];
  let clock=Date.UTC(2026,10,26,12,0,8),here=P.lecture1;
@@ -29,11 +29,13 @@ test('#76 P2：主堂、别堂各播各的；换一处放掉原来的音源、�
  const step=async()=>{clock+=250;player.update();await wait();},status=()=>nodes.get('[data-lecture="status"]').textContent,button=root.querySelector('button');
  const click=()=>button.dispatchEvent(new Event('click'));
  try{
-  await step();click();await step();await step();
-  assert.equal(media.src,'/lecture-media/main.wav','主堂放主堂的节目');assert.equal(player.debug().hall,'lecture1');
-  here=P.lecture2;await step();
-  assert.equal(media.src,'','进了另一处：放掉原来的音源');assert.equal(player.debug().manual,false,'要再按"开始听"');assert.equal(media.plays,1);
-  click();await step();assert.equal(media.src,'/lecture-media/en.wav','lecture2 放自己的节目');
+  await step();await step();await step();
+  assert.equal(media.src,'/lecture-media/main.wav','主堂自动放主堂的节目（#76 2026-12-03 23:11 声音默认打开）');assert.equal(player.debug().hall,'lecture1');assert.equal(media.plays,1);
+  here=P.lecture2;await step();await step();
+  assert.equal(media.src,'/lecture-media/en.wav','进了另一处：放掉原来的、接上 lecture2 自己的节目（同一个媒体元素，不叠播）');assert.equal(media.plays,2);assert.equal(media.paused,false);
+  click();await step();assert.equal(media.paused,true,'停止听');
+  here=P.lecture1;await step();await step();
+  assert.equal(media.src,'','按过"停止听"：换一处也不播、不拉取');assert.equal(media.plays,2);
   here=P.lecture3;await step();
   assert.equal(media.src,'');assert.equal(status(),'lecture_offsite','只有外链：站外收听，不像寺里正在播');
   here=P.lecture4;await step();assert.equal(status(),'lecture_preparing','什么都没有：筹备中');
