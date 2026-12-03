@@ -5,7 +5,7 @@ import './_browser-paths.js';
 import { setWorld, WORLD } from '../shared/rules.js';
 import { clearPath, findPath } from '../shared/room.js';
 
-const { circuitPoints, circuitRadius, lapRoute, stupaCenter, CIRCUIT } = await import('../public/scene3d/circuit.js');
+const { circuitPoints, circuitRadius, lapRoute, stupaCenter, postCenter, CIRCUIT } = await import('../public/scene3d/circuit.js');
 // 段数照半径推（#73 第 2 步西南主塔的圈比较大，分段比较多）；原来的小佛塔是 16 段。不写死，两张地图都过
 const segOf = (w) => Math.max(CIRCUIT.seg, Math.ceil((2 * Math.PI * circuitRadius(w)) / 2.5));
 const { createWalker } = await import('../public/walk.js');
@@ -16,7 +16,12 @@ test('每种院落数：整圈可走（段数照半径推）、从山门走得�
     for (const courts of [0, 1, 2, 4, 7, 12]) {
       const w = setWorld({ courts }), pts = circuitPoints(w), c = stupaCenter(w);
       assert.equal(pts?.length, segOf(w), `courts ${courts}`);
-      assert.ok(pts[0].x < c.x, '从佛塔西边起步');
+      // 有绕塔柱子（#360 实景反馈，私有 #564）：起点在柱子那一边（佛塔东边台阶前），离柱子 1.5 米；没有柱子的地图照旧从西边起步
+      const post = postCenter(w);
+      if (post) {
+        assert.ok(pts[0].x > c.x, `courts ${courts}：从柱子那一边（佛塔东边）起步`);
+        assert.ok(Math.abs(Math.hypot(pts[0].x - post.x, pts[0].z - post.z) - 1.5) < 0.05, `courts ${courts}：起点离柱子 1.5 米`);
+      } else assert.ok(pts[0].x < c.x, '没有柱子：从佛塔西边起步');
       assert.ok(findPath(w.spawn, pts[0]), '从山门走得到起点');
       for (let i = 0; i < pts.length; i++) {
         const a = pts[i], b = pts[(i + 1) % pts.length];
@@ -25,7 +30,8 @@ test('每种院落数：整圈可走（段数照半径推）、从山门走得�
         const dx = b.x - a.x, dz = b.z - a.z, rx = -dz, rz = dx;
         assert.ok(rx * (c.x - a.x) + rz * (c.z - a.z) > 0, `courts ${courts} 第 ${i} 段佛塔在右手边`);
       }
-      assert.ok(pts[Math.round(pts.length / 4)].z < c.z, '西 → 北：顺时针'); // 第四分之一圈的那一点在佛塔北边
+      const q = pts[Math.round(pts.length / 4)]; // 第四分之一圈的那一点：东边起步在佛塔南边，西边起步在北边
+      assert.ok(post ? q.z > c.z : q.z < c.z, post ? '东 → 南：顺时针' : '西 → 北：顺时针');
     }
   } finally { setWorld({ courts: was }); }
 });
