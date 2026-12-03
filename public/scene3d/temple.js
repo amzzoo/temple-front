@@ -124,11 +124,47 @@ const well = () => merge([
 // 搬砖（amzzoo/temple#367）：砖堆是错缝叠起来的几层砖；工地是一块矮石台，四角木桩。砖都是同一种尺寸（BRICK），
 // 工地上的砖照真实的块数一块一块叠（createBricks），抱着的砖在胸前（双手抱一块）
 export const BRICK = Object.freeze({ l: 0.24, h: 0.06, w: 0.11 });
-const brickPile = () => { const ps = []; for (let y = 0; y < 4; y++) for (let i = 0; i < 4 - (y >> 1); i++) for (let j = 0; j < 3; j++) ps.push(part(box(BRICK.l, BRICK.h, BRICK.w), (i + j + y) % 3 ? STONE.brick : STONE.brickDark, { x: (i - 1.5 + (y % 2) * 0.5) * (BRICK.l + 0.01), y: BRICK.h / 2 + y * (BRICK.h + 0.005), z: (j - 1) * (BRICK.w + 0.06) })); return merge(ps); };
-const brickSite = () => merge([
-  part(box(1.6, 0.12, 1.2), STONE.sandDark, { y: 0.06 }),
-  ...[[-0.78, -0.58], [0.78, -0.58], [-0.78, 0.58], [0.78, 0.58]].map(([x, z]) => part(box(0.07, 0.5, 0.07), STONE.wood, { x, y: 0.25, z })),
-]);
+// 砖堆、工地（#367）。维护者 2026-12-03 10:43 UTC 实景反馈：远处找不到 → 照占地（WORLD.blocks）画满，堆高一点、立竹竿
+// 砖堆取不完、不计数，堆多高只是样子（不代表任何数目）；工地上的砖才是服务器的真实块数（createBricks 一块一块砌）
+const plainBrick = () => new THREE.BoxGeometry(BRICK.l, BRICK.h, BRICK.w); // 砖堆的砖多：不倒角（每块 12 个三角形）
+export const brickPile = ({ w = 2, d = 1.4 } = {}) => () => {
+  const ps = [], L = BRICK.l + 0.01, Wd = BRICK.w + 0.01, H = BRICK.h + 0.005;
+  const nx = 3, nz = Math.max(3, Math.floor((d - 0.2) / Wd)), sx = nx * L;
+  // 两个木托盘、上面码得方方正正的砖（11 层和 8 层）。看得到的外面一圈和最上面一层一块一块画，里面看不到的是一整块（省三角形）
+  [[-(w / 2 - 0.1 - sx / 2), 11], [w / 2 - 0.1 - sx / 2, 8]].forEach(([cx, layers], s) => {
+    ps.push(part(box(sx + 0.06, 0.08, nz * Wd + 0.06), STONE.wood, { x: cx, y: 0.04 }));
+    ps.push(part(new THREE.BoxGeometry(sx - 2 * L + BRICK.l, (layers - 1) * H, (nz - 2) * Wd + BRICK.w), STONE.brickDark, { x: cx, y: 0.08 + ((layers - 1) * H) / 2, z: 0 }));
+    for (let y = 0; y < layers; y++) for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+      if (y < layers - 1 && i > 0 && i < nx - 1 && j > 0 && j < nz - 1) continue;
+      ps.push(part(plainBrick(), (i + j + y + s) % 4 ? STONE.brick : STONE.brickDark, { x: cx + (i - (nx - 1) / 2) * L, y: 0.08 + BRICK.h / 2 + y * H, z: (j - (nz - 1) / 2) * Wd }));
+    }
+  });
+  // 竹竿和一块赭色的布：远处看得到"这里取砖"
+  ps.push(part(cyl(0.03, 0.035, 2.6, 6), STONE.sand, { x: 0, y: 1.3, z: -(d / 2 - 0.12) }));
+  ps.push(part(box(0.02, 0.55, 0.42), 0xb8863b, { x: 0, y: 2.2, z: -(d / 2 - 0.12) + 0.23 }));
+  return merge(ps);
+};
+// 工地：地基照占地往里缩 0.3 米（放砖的人站在占地边上，身体不会穿进砖墙），外面一圈黄土比占地大，四角竹竿搭架子；砖照 brickSlot 沿地基四边一层一层砌
+export const SITE_INSET = 0.3;
+export const siteInner = ({ w, d }) => ({ w: w - 2 * SITE_INSET, d: d - 2 * SITE_INSET });
+export const brickSite = ({ w = 3.2, d = 2.4 } = {}) => () => { const i = siteInner({ w, d }); return merge([
+  part(box(w + 1.6, 0.02, d + 1.6), STONE.soil, { y: 0.01 }),
+  part(box(i.w, 0.08, i.d), STONE.sandDark, { y: 0.04 }),
+  ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => part(cyl(0.035, 0.04, 2.6, 6), STONE.sand, { x: sx * (i.w / 2 - 0.06), y: 1.3, z: sz * (i.d / 2 - 0.06) })),
+  ...[-1, 1].map((sz) => part(cyl(0.03, 0.03, i.w - 0.05, 6), STONE.sand, { y: 2.45, z: sz * (i.d / 2 - 0.06), rz: Math.PI / 2 })),
+  ...[-1, 1].map((sx) => part(cyl(0.03, 0.03, i.d - 0.05, 6), STONE.sand, { x: sx * (i.w / 2 - 0.06), y: 2.3, rx: Math.PI / 2 })),
+]); };
+// 工地上第 k 块砖（从 0 数）在哪里：离工地中心的 x、z，第几层，转不转 90°。每层沿南、东、北、西四边一圈，单双层错开半块（错缝）
+export function brickSlot(k, w = 3.2, d = 2.4) {
+  const L = BRICK.l + 0.01, nx = Math.max(1, Math.floor((w - L / 2) / L)), nz = Math.max(0, Math.floor((d - 2 * BRICK.w - L / 2) / L)); // 留半块给错缝
+  const per = 2 * nx + 2 * nz, course = Math.floor(k / per), r = k % per, shift = (course % 2 ? 1 : -1) * L / 4;
+  const zEdge = d / 2 - BRICK.w / 2, xEdge = (nx * L) / 2 - BRICK.w / 2;
+  if (r < nx) return { x: (r - (nx - 1) / 2) * L + shift, z: zEdge, course, turn: false };
+  if (r < nx + nz) return { x: xEdge, z: ((r - nx) - (nz - 1) / 2) * L - shift, course, turn: true };
+  if (r < 2 * nx + nz) return { x: ((2 * nx + nz - 1 - r) - (nx - 1) / 2) * L - shift, z: -zEdge, course, turn: false };
+  return { x: -xEdge, z: ((per - 1 - r) - (nz - 1) / 2) * L + shift, course, turn: true };
+}
+export const brickPerCourse = (w = 3.2, d = 2.4) => { const L = BRICK.l + 0.01; return 2 * Math.max(1, Math.floor((w - L / 2) / L)) + 2 * Math.max(0, Math.floor((d - 2 * BRICK.w - L / 2) / L)); };
 
 // ---------- 照占地画的（#73 新地图：墙、台、栏杆、佛塔、菩提树）：以占地的中心为原点 ----------
 // 墙的长短、方向每一段都不一样，所以每个障碍各有一个照它的占地做的样子。先用简单的形状，#73 第 2 步换成真的建筑
@@ -285,8 +321,8 @@ export function fitModels(world = WORLD) {
   for (const [k, o] of Object.entries(world.objects || {})) if (o.to && world.blocks[k]) MODELS[k] = stele;
   if (world.blocks.tank) MODELS.tank = waterTank; // 菜园的水缸（#366）
   if (world.blocks.well) MODELS.well = well;       // 水井（#369）
-  if (world.blocks.brickpile) MODELS.brickpile = brickPile; // 砖堆（#367）
-  if (world.blocks.bricksite) MODELS.bricksite = brickSite; // 工地（#367）
+  if (world.blocks.brickpile) MODELS.brickpile = brickPile(extent(world.blocks.brickpile)); // 砖堆（#367）：照占地画满
+  if (world.blocks.bricksite) MODELS.bricksite = brickSite(extent(world.blocks.bricksite)); // 工地（#367）：照占地画满
   for (const k of Object.keys(world.blocks)) if (k.startsWith('lantern')) MODELS[k] = lantern;
 }
 fitModels();
@@ -693,7 +729,7 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
 // 抱着砖的人（p.b，服务器说了才算）胸前画一块。都是一个 InstancedMesh，只有数目变了、或有人抱着走动才更新
 export function createBricks(scene, S, world, heightAt = () => 0) {
   const geo = box(BRICK.l, BRICK.h, BRICK.w), mat = new THREE.MeshLambertMaterial({ color: STONE.brick });
-  const CAP = 300, CARRY = 256, PER_ROW = 6, PER_LAYER = 60;
+  const CAP = 300, CARRY = 256;
   const stack = new THREE.InstancedMesh(geo, mat, CAP), held = new THREE.InstancedMesh(geo, mat, CARRY);
   for (const m of [stack, held]) { m.count = 0; m.frustumCulled = false; m.castShadow = true; scene.add(m); }
   stack.name = 'Brick site stack'; held.name = 'Carried bricks';
@@ -702,11 +738,13 @@ export function createBricks(scene, S, world, heightAt = () => 0) {
   function layStack() {
     const site = world.objects?.bricksite, n = site ? Math.min(CAP, S.bricks?.count | 0) : 0;
     if (n === shown) return; shown = n;
-    const y0 = (site ? heightAt(site.x, site.z) : 0) + 0.12;
+    // 照工地的地基沿四边砌（#367 实景反馈：工地画满占地）；没有占地的（测试用的小地图）当 3.2 × 2.4
+    const { w, d } = siteInner(world.blocks?.bricksite ? extent(world.blocks.bricksite) : { w: 3.2, d: 2.4 });
+    const y0 = (site ? heightAt(site.x, site.z) : 0) + 0.08;
     for (let k = 0; k < n; k++) {
-      const layer = Math.floor(k / PER_LAYER), r = k % PER_LAYER, i = r % PER_ROW, j = Math.floor(r / PER_ROW);
-      const x = site.x + (i - (PER_ROW - 1) / 2) * (BRICK.l + 0.01), z = site.z + (j - 4.5) * (BRICK.w + 0.005);
-      m4.compose(v.set(x, y0 + BRICK.h / 2 + layer * (BRICK.h + 0.004), z), q.identity(), one); stack.setMatrixAt(k, m4);
+      const b = brickSlot(k, w, d);
+      q.setFromAxisAngle(up, b.turn ? Math.PI / 2 : 0);
+      m4.compose(v.set(site.x + b.x, y0 + BRICK.h / 2 + b.course * (BRICK.h + 0.004), site.z + b.z), q, one); stack.setMatrixAt(k, m4);
     }
     stack.count = n; stack.instanceMatrix.needsUpdate = true;
   }
