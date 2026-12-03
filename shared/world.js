@@ -24,6 +24,7 @@ export const COURTS = 4;      // 院落数的默认值（后台设定 courts）
 const WALL = 0.4;             // 墙的半宽（含人物半径的余量）
 export const HALL = { x0: -21, x1: 21, z0: -74, z1: -46, door: 12 };
 export const AVENUE = 8;      // 大道的半宽
+export const STUPA_BAND = 6;  // 西南主塔外侧的地面比寺的西边界多扩几米（#360）
 export const COURT = { w: 24, d: 26, gap: 5, door: 6, lecture: 8, lectureDoor: 5, x0: 28 }; // x0：院落离中轴最近的那面墙
 const ASSEMBLY = { hw: 28, d: 40 };
 
@@ -85,7 +86,10 @@ export function buildWorld({ courts = COURTS } = {}) {
   objects.bell = { x: 16, z: zBell, reach: 3.6 };
   blocks.bell = box(16, zBell, 2.2, 2.2);
   const zRail = zBell + 6, xSite = C.x0 + C.w + 6;          // 寺的东西边界
-  add('railW', wallZ(zRail, -xSite, -AVENUE));
+  // 西南主塔外侧（#360 维护者 12-03 实景反馈）：石栏以南的地面往西多扩 STUPA_BAND 米，佛塔西边能走的地方从 4 米宽成 10 米宽；
+  // 西边的石栏跟着延长到新的边上，挡住扩出来的那一块和北边院落之间的角
+  const xWest = xSite + STUPA_BAND;
+  add('railW', wallZ(zRail, -xWest, -AVENUE));
   add('railE', wallZ(zRail, AVENUE, xSite));
 
   // 露天说法场：北边是讲座和菩提树
@@ -98,6 +102,9 @@ export function buildWorld({ courts = COURTS } = {}) {
   // 西南主塔（#73 第 2 步，参考那烂陀 Temple No. 3）：说法场西边、砖堆以西，12 m 见方（画面是约 18 m 高的阶梯砖塔，temple-front#55）。
   // 绕塔的圈半径照占地推（约 9.7 m），院落数 0–12 都整圈可走、从山门走得到（#73 量过）
   blocks.stupa = box(-48, zA + 14, 6, 6);
+  // 绕塔的柱子（#360 实景反馈）：立在佛塔东边、台阶前面（朝说法场，远处看得到），点它选绕几圈。
+  // 离绕塔的圈（半径 6√2 + 1.2 ≈ 9.69 米，前端 circuit.js 照佛塔占地推）再往外 1.5 米：绕完站在圈上的起点，和柱子分开；前端照柱子的方向定起点
+  blocks.circuitpost = box(-48 + 6 * Math.SQRT2 + 1.2 + 1.5, zA + 14, 0.4, 0.4);
   for (let i = 0; i < GARDEN.plots; i++) {
     const x = i % 2 ? 36.2 : 31.8, z = zG + 7 + 6 * (i >> 1);
     objects[`plot${i}`] = { x, z, reach: 2.6 };
@@ -126,7 +133,7 @@ export function buildWorld({ courts = COURTS } = {}) {
   for (let z = H.z1 + 14, k = 1; z < zRail - 2; z += 16, k++) { blocks[`lanternL${k}`] = box(-AVENUE + 0.6, z, 0.35, 0.35); blocks[`lanternR${k}`] = box(AVENUE - 0.6, z, 0.35, 0.35); }
 
   return {
-    walk: rect(-xSite, H.z0, xSite, zS),
+    walk: [[-xSite, H.z0], [xSite, H.z0], [xSite, zS], [-xWest, zS], [-xWest, zRail], [-xSite, zRail]], // 石栏以南往西多一块（#360）
     spawn: { x: 0, z: zS - 4, r: 1.5 },
     objects, blocks, regions,
     // 给画面和压测用的几个位置
