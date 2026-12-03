@@ -72,7 +72,7 @@ export function applyPose(mesh, p, pnow, S, now, base = 0) {
   return null;
 }
 
-// 低模的位置矩阵：照替身的位置、朝向、姿势（前倾、下蹲）；礼拜由 VAT 自己播，只取位置和朝向
+// 低模的位置矩阵：照替身的位置、朝向、姿势（前倾、下蹲）；鞠躬、礼拜等由 VAT 自己播，只取位置和朝向（不再叠加替身的前倾，#168）
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _p = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
 export function vatMatrix(body, group, anim, out = new THREE.Matrix4(), baseY = 0) { // baseY：脚下地面的高度（地势起伏 #73）
   const own = vatOwnsPose(anim);

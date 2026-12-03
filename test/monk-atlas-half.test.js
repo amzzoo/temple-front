@@ -19,8 +19,8 @@ const name=u=>String(u).split('/').pop();
 // 假的载入函数：记下要了哪个网址，回一张照档名大小的贴图（-half 是一半）
 function fakeLoader(){
   const got=[];
-  // 原来的人物 3072×3552（V34 加了 8 行，amzzoo/temple#246），V4.1 3072×2784
-  const fn=async u=>{got.push(name(u));const half=name(u).includes('-half'),h=name(u).startsWith('monk2')?2784:3552;return new THREE.Texture({width:half?1536:3072,height:half?h/2:h});};
+  // 原来的人物 3072×3552（V34 加了 8 行，amzzoo/temple#246），V4.1 3072×3168（人际鞠躬加了 4 行，#168）
+  const fn=async u=>{got.push(name(u));const half=name(u).includes('-half'),h=name(u).startsWith('monk2')?3168:3552;return new THREE.Texture({width:half?1536:3072,height:half?h/2:h});};
   return {fn,got};
 }
 // 无损 / 有损 WebP 的画布大小（VP8L 或 VP8X 头）
@@ -45,12 +45,13 @@ test('半解析度的图集：两张都在、大小是一半、排法一样，�
   assert.equal(atlasFormat(MONK_ATLAS,.5),atlasFormat(MONK_ATLAS,.5),'一半的格式只做一份');
 });
 
-test('载入：一半要的是 -half.webp、检查的是 1536×1392；两种解析度各自快取',async()=>{
+test('载入：一半要的是 -half.webp、检查的是 1536×1584；两种解析度各自快取',async()=>{
   const {fn,got}=fakeLoader();
   const half=await loadMonkAtlas(fn,undefined,.5);
   assert.deepEqual(half.image,{width:1536,height:1776});
   assert.deepEqual(got,['monk-impostor-atlas-half.webp']);
-  assert.deepEqual((await loadMonkAtlas(fn,MONK2,.5)).image,{width:1536,height:1392});
+  assert.deepEqual((await loadMonkAtlas(fn,MONK2,.5)).image,{width:1536,height:1584});
+  await assert.rejects(loadMonkAtlas(async()=>new THREE.Texture({width:1536,height:1392}),MONK2,.5),/dimensions/,'#168 以前的 V4.1 一半图集（少 4 行，没有鞠躬）不用');
   assert.equal(got.at(-1),'monk2-impostor-atlas-half.webp');
   assert.notEqual(await loadMonkAtlas(fn),half,'完整的另外下载');
   assert.equal(await loadMonkAtlas(fn,undefined,.5),half,'同一张不再下载');

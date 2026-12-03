@@ -2,7 +2,7 @@
   "preview_sha256": "9fbb6750788bd71bbd9c21e172a5627a8a70762664b05c6f4efea37888b00aca",
   "vat": {
     "width": 1024,
-    "rows": 1324,
+    "rows": 1520,
     "rowsPerFrame": 4,
     "verts": 1580,
     "tris": 2534,
@@ -107,15 +107,25 @@
         "oneShot": false,
         "legacy": false,
         "offset": 912
+      },
+      {
+        "name": "bow",
+        "start": 331,
+        "frames": 49,
+        "ms": 5000,
+        "atlasFrames": 8,
+        "oneShot": true,
+        "legacy": false,
+        "offset": 928
       }
     ]
   },
   "atlas": {
     "width": 3072,
-    "height": 2784,
+    "height": 3168,
     "cell": 96,
     "columns": 32,
-    "rows": 29,
+    "rows": 33,
     "azimuths": 8,
     "elevations": 2
   },
@@ -127,8 +137,8 @@
       "sha256": "a86804168c094d85b178ef66772aab8f239ca5ca0501fec59db59b6f54f3de0e"
     },
     "monk2-impostor-atlas.webp": {
-      "bytes": 1411362,
-      "sha256": "465d73b4c0a4628a3ec77e40362ee674481620d4fefb6e9c2ed7ce807de8f7fb"
+      "bytes": 1690278,
+      "sha256": "affa0d8601685124e4c8dac556dfb4691d71a3638686c369eb0bc2f50a31c79a"
     },
     "monk2-index.bin": {
       "bytes": 15204,
@@ -139,8 +149,8 @@
       "sha256": "990e65f65bcf47568d036bafcbf7d4c8487460218d296bc8864f4bc5faa8cb89"
     },
     "monk2-vat.bin": {
-      "bytes": 10846208,
-      "sha256": "97af55a46399f2770d5477a835942ece5c168b18a3b7dfc04ad522ee00287d00"
+      "bytes": 12451840,
+      "sha256": "5169f66d94cfb6ccee6eecebdc6e47156717e6a65a81b2347551e591921b164d"
     }
   }
 }
