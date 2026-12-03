@@ -24,6 +24,11 @@ export const CLUMPS = [
   [-17, -50, 1.6], [17, -50, 1.6], [-11, -51, 1.3], [11, -51, 1.3],
 ];
 
+// 北边禅修场的蒲团（#511，维护者 2026-12-03「竹林精舍也要加上铺垫」：禅修的蒲团，不是铺石板）：
+// 面向佛像亭（朝北，-z）；第一排离佛像约 7 米（亭前留拜佛的空地），往南 8 排、排距 2.2 米；
+// 中轴留 6 米宽的走道（第一列离中线 3 米），每边 6 列、列距 2 米（|x| ≤ 13）：两侧到竹林边、南边到池亭（z > -25）都留空，不铺满。
+export const MEDITATION = Object.freeze({ x: 0, z: -41, fx: 0, fz: -1, rows: 8, rowGap: 2.2, aisle: 3, perSide: 6, colGap: 2 });
+
 export function buildBamboo() {
   const blocks = {}, objects = {};
   // 两口池：水不能走；池边、踏石、中轴小径都能走
@@ -45,6 +50,7 @@ export function buildBamboo() {
     walk: [[-HW, Z0], [HW, Z0], [HW, Z1], [-HW, Z1]],
     spawn: { x: 0, z: 39, r: 1.5 },
     objects, blocks, regions: {},
+    cushionFields: { meditation: MEDITATION },   // 开放场地的蒲团：不是 AOI 房间，大家都看得到（shared/cushions.js）
     zones: {
       assembly: { x0: -HW, x1: HW, z0: -45.5, z1: -10.5 },  // 北边的禅修场：人多时站这里（demo、压测、地面压平都用 assembly）
       pondW: { x0: -22, x1: -4, z0: 1, z1: 25 }, pondE: { x0: 4, x1: 22, z0: 1, z1: 25 },

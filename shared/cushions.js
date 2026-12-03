@@ -1,5 +1,5 @@
 // 静山寺 · 实体蒲团（#344，V1 布局来自 temple-front#16 的 public/scene3d/temple.js）：纯几何，服务器、画面、测试共用一份。
-// - 蒲团是大殿、讲堂里固定的静坐位置，不是入寺的座位（Room.seat 的容量和它无关），蒲团数也不绑定 SEATS。
+// - 蒲团是大殿、讲堂和开放禅修场（竹林精舍北边，#511）固定的静坐位置，不是入寺的座位（Room.seat 的容量和它无关），蒲团数也不绑定 SEATS。
 // - 坐标取整到公分：服务器的位置是公分精度（r2），走到蒲团就正好落在这个坐标上，用 cushionAt 直接查得到（O(1)）。
 // - yaw：坐在上面的人面向哪里（atan2(dx, dz)，0 = 朝 +z）：背对门、面向殿里的佛座或讲堂的讲坛；同一个房间的人朝向一样。
 // 不依赖浏览器、不依赖 three.js。
@@ -11,7 +11,8 @@ const cm = (v) => Math.round(v * 100);
 export const cushionKey = (x, z) => `${cm(x)},${cm(z)}`;
 
 const layouts = new WeakMap();
-// 每个有蒲团的房间一项：{ id, c, w, d, points: [{ key, x, z, yaw, row, col, side }] }（同一份 world 只算一次）
+// 每个有蒲团的房间或开放场地一项：{ id, c, w, d, points: [{ key, x, z, yaw, row, col, side, room }], open? }（同一份 world 只算一次）
+// 房间：world.regions 里的 hall、lectureN（门口往里排）；开放场地：world.cushionFields（open: true，room 是场地名，不是 AOI 区域）
 export function cushionLayout(world) {
   let out = layouts.get(world);
   if (out) return out;
@@ -32,6 +33,26 @@ export function cushionLayout(world) {
       }
     }
     if (points.length) out.push({ id, c, w, d, points });
+  }
+  // 开放场地上的蒲团（#511 竹林精舍的禅修场，维护者 2026-12-03）：没有墙、不是 AOI 房间（regions），由地图明写 world.cushionFields。
+  // 每一项：{ x, z：第一排中间（最靠近佛像那排），fx, fz：坐的人面向哪里（单位向量），rows, rowGap：往后几排、排距，
+  //          aisle：中轴走道半宽（第一列离中线多远），perSide, colGap：每边几列、列距 }。排法和大殿一样：两边对称、留中轴、避开障碍。
+  for (const [id, f] of Object.entries(world.cushionFields ?? {})) {
+    const tx = -f.fz, tz = f.fx, points = [];
+    for (let row = 0; row < f.rows; row++) {
+      const dist = row * f.rowGap;
+      for (const side of [-1, 1]) for (let col = 0; col < f.perSide; col++) {
+        const t = f.aisle + col * f.colGap;
+        const px = cm(f.x - f.fx * dist + tx * side * t) / 100, pz = cm(f.z - f.fz * dist + tz * side * t) / 100;
+        const margin = CUSHION_RADIUS + 0.30;
+        if (obstacles.some((b) => Math.abs(px - b.x) < b.w / 2 + margin && Math.abs(pz - b.z) < b.d / 2 + margin)) continue;
+        points.push({ key: cushionKey(px, pz), x: px, z: pz, yaw: Math.atan2(f.fx, f.fz), row, col, side, room: id });
+      }
+    }
+    if (!points.length) continue;
+    const xs = points.map((p) => p.x), zs = points.map((p) => p.z);
+    const w = Math.max(...xs) - Math.min(...xs), d = Math.max(...zs) - Math.min(...zs);
+    out.push({ id, c: { x: (Math.max(...xs) + Math.min(...xs)) / 2, z: (Math.max(...zs) + Math.min(...zs)) / 2 }, w, d, points, open: true });
   }
   Object.freeze(out);
   layouts.set(world, out);
