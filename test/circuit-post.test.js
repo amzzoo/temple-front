@@ -97,7 +97,7 @@ test('index.js / app.js：绕塔时镜头跟着转、访客自己转过就先不
   assert.match(src, /lastDrag = performance\.now\(\);\n/);
   assert.match(src, /const d = circuitMark\.hit\(ray\); if \(d !== null && !occludedBefore\(d\)\) \{ tapObject\?\.\('circuit'\); return; \}/);
   assert.match(src, /me\.visible && S\.people\.get\(S\.me\)\?\.sitting \? \[meBody\] : \[\]/);
-  assert.match(src, /armLength\(focus, cam\.yaw, cam\.pitch, cam\.dist, camBoxes\)/);
+  assert.match(src, /armLength\(focus, cam\.yaw, pitch, cam\.dist, camBoxes\)/); assert.match(src, /const c = orbit\(focus, cam\.yaw, pitch, dist\);/);
   const app = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   assert.match(app, /circling: \(\) => walker\.tag\(\) === 'circuit'/);
   assert.match(app, /if \(p\.id === S\.me\) \{ hidePop\(\); if \(p\.sitting\) toast\(t\('my_cushion'\)\); return; \}/);

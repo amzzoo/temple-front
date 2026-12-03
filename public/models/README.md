@@ -37,3 +37,17 @@ V33 的采样来自 [交接脚本](https://github.com/amzzoo/temple/blob/9a3ed64
 V34 礼拜（amzzoo/temple#246、#168，维护者批准单拜 6 秒、连续三拜 18 秒）：采样来自 [交接生成器](https://github.com/amzzoo/temple/blob/5fa600964c0ce29495d722941181bb809621ee19/experiments/temple-prototype/worship_v34_handoff.py)（依赖上面 V33 的交接脚本、03 静坐的交接包和 GLB），48 帧位置（float16）SHA-256 `26c263e5afe752d89a9620448906562888d052c74f5870defc4ddd70c6a3bce9`，首末帧相同，最低 y 约 −3.9×10⁻⁹（float16 是 −0）。#246 分支（提交 `fa945d2`）的 `scripts/bake-v33-actions.py --worship-v34` 把它烘进 VAT 和图集；这里用 `scripts/v34-worship-assets.py` 检查（前 183 帧、图集前 29 行原样不动，48 帧的杂凑对得上）后转成 WebP，再用 `scripts/half-atlas.py` 产生一半的那张。图集新加 8 行（第 29–36 行，16 个采样帧 × 16 个角度）：俯身在 40° 俯角会投影到脚底下方，这几行的脚底锚点是格子第 80 像素（其余 84），远景着色器照同一个数（`monk-lod.js` 的 `MONK_ATLAS.lowOrigin`）。在 Windows 本机（numpy 2.2.6、scipy 1.18.1）重跑采样器，数值和原预览一样，只有 6 个 y = 0 的位置是 +0 而不是 −0（所以生成器自己的杂凑断言不过）；本机重画的 256 格和 #246 的图集逐像素相同。手掌和额头的接触没有精确量过。
 
 V4.1（`monk2-*`）没有烘 V34：V34 的生成器只吃原来的 1000 Mesh GLB（检查 SHA-256、1,189 个顶点），用它的骨架和动作名字；V4.1 的骨架、GLB 和烘焙程序在 ChatGPT 的交接包里（amzzoo/temple#354），没有进 GitHub，没办法照实重定向。V4.1 照旧用自己的一拜（49 帧），按 V34 同样的"第几拜"进度播，三拜就是三遍。
+
+
+## 广场坐佛（#102）
+
+维护者上传并认可的 Tripo 2000 Mesh 四边形档，输入为 ChatGPT 原创简化金身坐佛图。原 GLB 不减面、不改贴图：5,424 三角面、3,134 顶点、单网格单材质、三张 PBR 贴图，无骨骼动画。
+
+`plaza-buddha.glb`：1,813,064 字节，SHA-256 `8881b63855ee02519ed7a441f0bbbe693e930f55122789f3ec5f4880cbb4143e`。GitHub 回读逐字节 SHA-256 一致。Tripo 本次生成的付费/公开再分发资格仍须维护者确认，不能将既有人物的付费证明视为本件授权；合并发布前核实。
+
+
+## #111 远山立佛（本地组合预览 V2）
+
+99m本体，静态烘焙，无实时骨骼；2784顶点、4345三角面，1张颜色图。
+
+`background-buddha.glb`：338500字节；SHA-256 `ca4ac28a17e7a59fa0c3e63f3f32d680bedff8292603ea9811a174402102a002`。与 #106 广场佛像共存。公开分发前确认本件Tripo许可。
