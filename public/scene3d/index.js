@@ -280,13 +280,16 @@ export function createScene3D(cv, opts) {
     const far = ray.far; ray.far = Math.max(0, h.distance - 0.05); const blocked = ray.intersectObjects(effects.temple.occluders(), false).length > 0; ray.far = far;
     return blocked ? null : m;
   }
-  // 光线碰到的落叶堆（#368）：回第几处，没碰到是 null。只在点击时算
+  // 光线碰到的落叶堆（#368）：回第几处，没碰到是 null。点一下（tapAt）和滑鼠指到（hit，变手指）用同一个，只在这两时算、不是每帧
+  // 隔着殿墙、屋顶（temple.occluders）不算，和蒲团一样（#368 维护者 2026-12-03 23:11：遮挡时恢复普通指针，提示和点得到的范围一致）
   function leafAt(x, y) {
     if (S.status !== 'live' && S.status !== 'demo') return null;
     aim(x, y);
     const h = sweepPiles.count() ? ray.intersectObject(sweepPiles.mesh, false)[0] : null;
-    if (h && Number.isInteger(h.instanceId)) return sweepPiles.mesh.userData.spots[h.instanceId] ?? null;
-    return sweepPiles.siteAt(ray); // 扫把、木桩、石头（#368 实景反馈）：扫干净了也点得到，由 app.js 说扫干净了
+    const pile = h && Number.isInteger(h.instanceId) ? sweepPiles.mesh.userData.spots[h.instanceId] ?? null : null;
+    const site = pile === null ? sweepPiles.siteHit(ray) : null; // 扫把、木桩、石头（#368 实景反馈）：扫干净了也点得到，由 app.js 说扫干净了
+    if (pile === null && !site) return null;
+    return occludedBefore(pile !== null ? h.distance : site.d) ? null : pile ?? site.n;
   }
   // 光线在 d 米以内有没有被殿墙、屋顶挡住（aim 之后用）
   function occludedBefore(d) { const far = ray.far; ray.far = Math.max(0, d - 0.05); const b = ray.intersectObjects(effects.temple.occluders(), false).length > 0; ray.far = far; return b; }
@@ -498,8 +501,8 @@ export function createScene3D(cv, opts) {
     setLecture: (frame) => lectureStage.setFrame(frame),
     lectureVolume: (position) => lectureStage.volumeAt(position),
     lecturePlace: (position) => lectureStage.placeAt(position), lecturePlaces: lectureStage.places, // 分堂（#76 P2）
-    // 滑鼠移到人身上时变成手指（选人是在"点一下"时，见 tapAt；按下去时还不知道是不是拖动镜头）
-    hit: (x, y) => { const p = personAt(x, y); if (p) return { kind: 'person', p }; const a = objectAt(x, y); if (a) return { kind: a }; const c = cushionHit(x, y); if (c) return { kind: 'cushion', c }; const m = matHit(x, y); return m ? { kind: 'mat', m } : null; },
+    // 滑鼠移到人、物件、落叶堆 / 扫把 / 木桩 / 石头（#368）、蒲团、拜垫上时变成手指（选人是在"点一下"时，见 tapAt；按下去时还不知道是不是拖动镜头）
+    hit: (x, y) => { const p = personAt(x, y); if (p) return { kind: 'person', p }; const a = objectAt(x, y); if (a) return { kind: a }; const l = leafAt(x, y); if (l !== null) return { kind: 'leaf' + l }; const c = cushionHit(x, y); if (c) return { kind: 'cushion', c }; const m = matHit(x, y); return m ? { kind: 'mat', m } : null; },
     palette: () => null,
     seat,
     invalidate() {}, ring() {}, flare() {}, arc,

@@ -136,13 +136,14 @@ export function createSweep(scene, world, heightAt = () => 0) {
     if (k === key && !(regrowing && tms - last > 10_000)) return;
     key = k; last = tms; layout(L, now);
   }
-  // 点到的是哪一处：扫把、木桩、石头（黄土不算）；ray 是 index.js 已经对准的 Raycaster
-  function siteAt(ray) {
+  // 点到的是哪一处：扫把、木桩、石头（黄土不算）；ray 是 index.js 已经对准的 Raycaster。siteHit 连光线碰到的距离一起回（index.js 看有没有隔墙）
+  function siteHit(ray) {
     const h = ray.intersectObject(sites, false).find((x) => x.faceIndex >= patchFaces);
     if (!h) return null;
     let best = null, d = 2.6;
     for (const s of spots) { const e = Math.hypot(h.point.x - s.o.x, h.point.z - s.o.z); if (e < d) { d = e; best = s.n; } }
-    return best;
+    return best === null ? null : { n: best, d: h.distance };
   }
-  return { update, mesh, sites, siteAt, count: () => mesh.count, debug: () => ({ spots: spots.length, piles: mesh.count, flashes, glowing: glow.visible, level: +glowMaterial.opacity.toFixed(2), brooms: parts.map((f) => ({ n: f.s.n, x: +f.broom.x.toFixed(2), z: +f.broom.z.toFixed(2), stake: { x: +f.stake.x.toFixed(2), z: +f.stake.z.toFixed(2) } })) }) };
+  const siteAt = (ray) => siteHit(ray)?.n ?? null;
+  return { update, mesh, sites, siteAt, siteHit, count: () => mesh.count, debug: () => ({ spots: spots.length, piles: mesh.count, flashes, glowing: glow.visible, level: +glowMaterial.opacity.toFixed(2), brooms: parts.map((f) => ({ n: f.s.n, x: +f.broom.x.toFixed(2), z: +f.broom.z.toFixed(2), stake: { x: +f.stake.x.toFixed(2), z: +f.stake.z.toFixed(2) } })) }) };
 }
