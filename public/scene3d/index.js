@@ -267,10 +267,10 @@ export function createScene3D(cv, opts) {
   // 光线碰到的落叶堆（#368）：回第几处，没碰到是 null。只在点击时算
   function leafAt(x, y) {
     if (S.status !== 'live' && S.status !== 'demo') return null;
-    if (!sweepPiles.count()) return null;
     aim(x, y);
-    const h = ray.intersectObject(sweepPiles.mesh, false)[0];
-    return h && Number.isInteger(h.instanceId) ? sweepPiles.mesh.userData.spots[h.instanceId] ?? null : null;
+    const h = sweepPiles.count() ? ray.intersectObject(sweepPiles.mesh, false)[0] : null;
+    if (h && Number.isInteger(h.instanceId)) return sweepPiles.mesh.userData.spots[h.instanceId] ?? null;
+    return sweepPiles.siteAt(ray); // 扫把、木桩、石头（#368 实景反馈）：扫干净了也点得到，由 app.js 说扫干净了
   }
   function cushionHit(x, y) {
     if (S.status !== 'live' && S.status !== 'demo') return null;
@@ -339,7 +339,8 @@ export function createScene3D(cv, opts) {
     { const near = birds.update(tms, effects.birds, focus); if (tms - earAt > 1000) { earAt = tms; opts.birdsNear?.(near, hour ? dayNight(hour()) : null, bellNear(bells, focus)); } } // 一秒告诉声音一次：最近的鸟多近、现在白天还是夜里、离风铃多近
     garden.update(S.status === 'live' || S.status === 'demo' ? S.garden : null, Date.now() + (S.offset || 0), tms);
     carry.update(Date.now()); bricks.update(Date.now());
-    sweepPiles.update(S.status === 'live' || S.status === 'demo' ? S.leaves : null, Date.now() + (S.offset || 0), tms);
+    { const live = S.status === 'live' || S.status === 'demo', p = live ? S.people.get(S.me) : null; // 自己走近扫把闪两下（#368）：只在本机算
+      sweepPiles.update(live ? S.leaves : null, Date.now() + (S.offset || 0), tms, p ? posAt(p, Date.now()) : null); }
     // 目标框跟着选中的人（他离开、或看不到大家时就收起来）
     const sp = selected?.(), live = S.status === 'live' || S.status === 'demo';
     const sq = sp && live && !sp.leaving ? S.people.get(sp.id) : null;
@@ -503,6 +504,6 @@ export function createScene3D(cv, opts) {
       renderer.renderLists.dispose(); if (ownRenderer) renderer.dispose(); // 借来的 renderer 留给下一个画面
       else resetShadowDepth(renderer); // 它的影子深度材质还指着刚放掉的贴图：标成要重选程式，下一个画面不会把旧贴图传回 GPU（#74）
     },
-    debug: { cushionHits: () => ({ ...cushionHits }), stats: () => ({rain:rain.visible,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,dpr:renderer.getPixelRatio(),initMs,timings:[...timings],clouds:clouds.count(),sunShadow:sunShadows.active(),shadowResolution:sunShadows.resolution(),lampShadow:templeLights.shadowActive()}), lecture: () => lectureStage.debug(), cam, me: () => ({ x: me.position.x, z: me.position.z, ry: me.rotation.y, visible: me.visible }), tapAt, objectAt, target: () => selRing.visible, sky: () => ({ h: lastSkyH, weather: lastWeather, ...palette, monkLight, rainVisible: rain.mesh.visible, rainCount: rain.count }), people: () => people.count(), crowd: () => crowd.count, monkLod: () => people.monkCounts(), seatOf: (id) => { const p = S.people.get(id); return p ? seat(p) : null; }, screenOf: (key) => { const o = WORLD.objects[key]; if (!o) return null; v3.set(o.x, 1.0, o.z).project(camera); return { x: ((v3.x + 1) / 2) * W, y: ((1 - v3.y) / 2) * H }; } },
+    debug: { cushionHits: () => ({ ...cushionHits }), sweep: () => sweepPiles.debug(), stats: () => ({rain:rain.visible,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,dpr:renderer.getPixelRatio(),initMs,timings:[...timings],clouds:clouds.count(),sunShadow:sunShadows.active(),shadowResolution:sunShadows.resolution(),lampShadow:templeLights.shadowActive()}), lecture: () => lectureStage.debug(), cam, me: () => ({ x: me.position.x, z: me.position.z, ry: me.rotation.y, visible: me.visible }), tapAt, objectAt, target: () => selRing.visible, sky: () => ({ h: lastSkyH, weather: lastWeather, ...palette, monkLight, rainVisible: rain.mesh.visible, rainCount: rain.count }), people: () => people.count(), crowd: () => crowd.count, monkLod: () => people.monkCounts(), seatOf: (id) => { const p = S.people.get(id); return p ? seat(p) : null; }, screenOf: (key) => { const o = WORLD.objects[key]; if (!o) return null; v3.set(o.x, 1.0, o.z).project(camera); return { x: ((v3.x + 1) / 2) * W, y: ((1 - v3.y) / 2) * H }; } },
   };
 }
