@@ -26,7 +26,7 @@ test('选哪一格：和远景人物的 sampleMonkAnimation 完全一样（方�
     assert.deepEqual([got.col,got.row],[want.col,want.row],`第 ${i} 个`);
     assert.ok(got.col>=0&&got.col<MONK_ATLAS.columns&&got.row>=0&&got.row<MONK_ATLAS.rows);
   }
-  assert.equal(CROWD_CLIPS.idle.name,'idleV6');assert.equal(CROWD_CLIPS.act.name,'worship');
+  assert.equal(CROWD_CLIPS.idle.name,'idleV6');assert.equal(CROWD_CLIPS.act.name,'bow');
   const [a,b]=crowdClock(CROWD_CLIPS.idle.ms*3.25);assert.ok(Math.abs(a-.25)<1e-9&&b>=0&&b<1,'共享时间是每个动作循环到哪里');
   const ph=new Set();for(let i=0;i<20;i++)ph.add(crowdPhase(3,-4,i).toFixed(6));assert.equal(ph.size,20,'同一格里每个人相位不同');
 });

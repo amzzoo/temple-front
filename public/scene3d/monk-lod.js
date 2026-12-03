@@ -6,7 +6,9 @@ const angles=azimuths*elevations;
 const layout=[
   ['idleV6',0,16,6041.6665,8],
   ['walk',16,24,2375,12],
-  ['worship',40,34,5000,8,true],
+  // 人际鞠躬（amzzoo/temple#168，维护者 2026-12-03 选历史 11 号「合掌鞠躬 和尚那样的.001」）：交接包 monk-bake-config.json 的 bow，
+  // 40–73 帧就是 11 号（scripts/v41-bow-assets.py 的说明；以前这里叫 worship，礼拜早已改用下面的 V34）
+  ['bow',40,34,5000,8,true],
   ['sit',74,12,2400,4],
   ['idle',86,1,4000,1],
   ['incense',87,24,3000,6,true],

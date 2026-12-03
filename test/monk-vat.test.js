@@ -78,18 +78,24 @@ test('礼拜（V34，amzzoo/temple#246）：一拜 6 秒，从服务器的 t0 �
   assert.deepEqual(vatClip(q, t0, false), [s, n, 0]);
   assert.deepEqual(vatClip(q, t0 + dur - ms / 2, false), [s, n, n / 2]);
   assert.equal(vatClip(q, t0 + dur, false)[0], CLIPS.idle[0], '播完就回到待机');
-  assert.deepEqual(CLIPS.worship, [40, 34, 5000], '旧的礼拜片段留着（远处人群用）');
+  assert.deepEqual(CLIPS.bow, [40, 34, 5000], '人际鞠躬是 11 号合掌鞠躬：原来的 40–73 帧（以前叫 worship，远处人群也用它，#168）');
+  assert.equal(CLIPS.worship, undefined, '没有叫 worship 的片段：礼拜只用 V34');
 });
 
 test('动作选段：静坐、行走、待机循环；相位固定', () => {
   assert.equal(vatClip({ sitting: true }, 5, true)[0], CLIPS.sit[0], '静坐优先');
   assert.equal(vatClip({}, 5, true)[0], CLIPS.walk[0]);
-  assert.equal(vatClip({ anim: { type: 'bow', t0: 0, dur: 1900 } }, 5, false)[0], CLIPS.idle[0], '鞠躬照旧用替身的前倾');
+  // 人际鞠躬（#168）：VAT 播 11 号合掌鞠躬，从服务器的 t0 起、照规则表的 dur（1.9 秒）播完整段，播完回到待机
+  const bowAnim = { anim: { type: 'bow', t0: 1000, dur: ACTIONS.bow.dur } };
+  assert.deepEqual(vatClip(bowAnim, 1000, false), [40, 34, 0]);
+  assert.deepEqual(vatClip(bowAnim, 1000 + ACTIONS.bow.dur / 2, false), [40, 34, 17], '一半');
+  assert.equal(vatClip(bowAnim, 1000 + ACTIONS.bow.dur, false)[0], CLIPS.idle[0], '播完回到待机');
+  assert.equal(vatClip(bowAnim, 1000 + ACTIONS.bow.dur, true)[0], CLIPS.walk[0], '播完在走就走');
   for (const t of [0, 1234.5, 1e12, -50]) for (const c of [CLIPS.idle, CLIPS.walk, CLIPS.sit]) {
     const [, n, f] = vatClip(c === CLIPS.sit ? { sitting: true } : {}, t, c === CLIPS.walk, 0.3);
     assert.ok(f >= 0 && f < n, `${t}: ${f}`);
   }
-  assert.ok(vatOwnsPose({ type: 'worship' }) && !vatOwnsPose({ type: 'bow' }) && !vatOwnsPose(undefined));
+  assert.ok(vatOwnsPose({ type: 'worship' }) && vatOwnsPose({ type: 'bow' }) && !vatOwnsPose({ type: 'gassho' }) && !vatOwnsPose(undefined));
   assert.equal(phaseOf('abc'), phaseOf('abc'));
   assert.notEqual(phaseOf('abc'), phaseOf('abd'));
   assert.ok(phaseOf('x') >= 0 && phaseOf('x') < 1);
@@ -160,11 +166,14 @@ test('people.js：低模好了，替身看不见但照旧选得到；关掉低�
   people.configure({ on: true, detail: 1 }, false); people.update(1200, 1200, { p: me, group, body });
   assert.equal(people.meshes()[0].visible, true, "看不到大家时拿掉了，回来是新的替身"); assert.equal(body.visible, true); assert.equal(scene.getObjectByName('monk-vat').count, 0);
 
-  // 礼拜：替身照旧前倾（选人的形状），低模的矩阵只取位置和朝向
+  // 礼拜、鞠躬：替身照旧前倾（选人的形状），低模的矩阵只取位置和朝向（鞠躬不再叠加替身的前倾，#168）
   const m = new THREE.Mesh(); m.rotation.order = 'YXZ'; m.position.set(1, -0.3, 2); m.rotation.set(1, 0.5, 0);
   const e = vatMatrix(m, null, { type: 'worship' }).elements;
   assert.ok(Math.abs(e[13]) < 1e-9, '不往下低'); assert.ok(Math.abs(e[5] - 1) < 1e-9, '不前倾'); assert.ok(Math.abs(e[12] - 1) < 1e-9 && Math.abs(e[14] - 2) < 1e-9);
   assert.ok(Math.abs(vatMatrix(m, null, { type: 'worship' }, undefined, 0.4).elements[13] - 0.4) < 1e-9, '地势起伏（#73）：礼拜时站在脚下地面的高度，不是 0');
   const b = vatMatrix(m, null, { type: 'bow' }).elements;
-  assert.ok(Math.abs(b[13] + 0.3) < 1e-9 && Math.abs(b[5] - Math.cos(1)) < 1e-9, '鞠躬照替身的姿势');
+  assert.ok(Math.abs(b[13]) < 1e-9 && Math.abs(b[5] - 1) < 1e-9 && Math.abs(b[12] - 1) < 1e-9 && Math.abs(b[14] - 2) < 1e-9, '鞠躬：只取位置和朝向，不前倾');
+  // 自己：group 是位置和朝向，body 是替身的姿势；鞠躬时只用 group
+  const g = new THREE.Group(); g.position.set(3, 0.2, 4); g.rotation.y = 0.7; g.updateMatrix();
+  assert.deepEqual([...vatMatrix(m, g, { type: 'bow' }).elements], [...g.matrix.elements], '自己鞠躬也不叠加前倾');
 });

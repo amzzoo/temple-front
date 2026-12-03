@@ -93,7 +93,7 @@ test('V34 礼拜的远景（amzzoo/temple#246）：每一拜从同一格开始�
     const {row}=impostorCell([183,48,20],0,Math.sin(yaw)*Math.cos(el),Math.sin(el),Math.cos(yaw)*Math.cos(el));
     assert.ok(row>=lowOrigin.row&&row<MONK_ATLAS.rows,`${deg}° ${k}: ${row}`);
   }
-  assert.ok(impostorCell(CLIPS.worship.slice(0,2).concat(0),0,0,0,1).row<lowOrigin.row,'旧礼拜还在原来的行');
+  assert.ok(impostorCell(CLIPS.bow.slice(0,2).concat(0),0,0,0,1).row<lowOrigin.row,'鞠躬（11 号，原来叫 worship 的那段）还在原来的行');
   const v=patchImpostor(THREE.ShaderLib.basic.vertexShader,THREE.ShaderLib.basic.fragmentShader).vertex;
   assert.ok(v.includes(`position.y + (aCell.y >= 29. ? ${80/96-.5} : 0.375)`),'V34 的行锚点 80，其余 84');
 });

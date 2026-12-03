@@ -1,5 +1,5 @@
 // 静山寺 · 人物低模（#168：维护者决定默认用 Tripo 1000 Mesh，1,818 个三角形；GPU 顶点动画 VAT + Instancing）
-// - 资源在 public/models/（README 有格式和授权）。保留 V6 的行走、礼拜和静坐，追加 V33 的待机、供奉和起身，V34 的一拜（礼拜改用它）。
+// - 资源在 public/models/（README 有格式和授权）。保留 V6 的行走、合掌鞠躬（人际鞠躬，#168 11 号）和静坐，追加 V33 的待机、供奉和起身，V34 的一拜（礼拜改用它）。
 // - 只是画法：画谁、在哪里、做什么动作，照旧由 people.js 决定（只画服务器确认过的人；看不到大家时不画别人，诚实原则 2）。
 //   people.js 的每个人还留着原来的模型当"替身"（看不见，但选人、名牌、姿势都照旧用它），这里每帧照替身的位置、朝向、姿势画出来。
 // - 近景保留正式站的雾及投影，人物表面用 V6 的柔光，与远景的烘焙图集相配。
@@ -20,7 +20,8 @@ const clips=MONK_FRAMES.vat.clips;
 export const VAT = Object.freeze({ width: 1024, rows: 3*clips.reduce((n,c)=>n+c.frames,0), verts: 1189, tris: 1818, scale: 1.3 });
 // [起始帧, 帧数, 一圈多少毫秒]
 export const CLIPS=Object.freeze(Object.fromEntries(clips.map(c=>[c.name,[c.start,c.frames,c.ms]])));
-const bodyActions=new Set(clips.filter(c=>c.oneShot&&c.name!=='rise').map(c=>c.name));
+// 由 VAT 自己播的动作（规则表的动作名）：片段名就是动作名，只有礼拜用的是 V34 那段（worshipV34，#246）
+const bodyActions=new Set(clips.filter(c=>c.oneShot&&c.name!=='rise').map(c=>c.name==='worshipV34'?'worship':c.name));
 // 相对这个模块（#301）：网站根目录和 GitHub Pages 的子路径都对
 const modelURL = (name) => new URL('../models/' + name, import.meta.url).href;
 export const FILES = Object.freeze({ vat: modelURL('monk-vat.bin'), uv: modelURL('monk-uv.bin'), index: modelURL('monk-index.bin'), color: modelURL('monk-color.jpg') });
@@ -52,7 +53,7 @@ export function worshipBow(anim, pnow) {
   const ms = CLIPS.worshipV34[2], e = Math.max(0, pnow - anim.t0), bow = Math.floor(e / ms);
   return { bow, phase: (e - bow * ms) / ms };
 }
-// 这个动作由 VAT 自己播（不用替身的整个人前倾）
+// 这个动作由 VAT 自己播（不用替身的整个人前倾）：鞠躬、礼拜、上香、敲钟、点灯
 export const vatOwnsPose = (anim) => bodyActions.has(anim?.type);
 // id → 0..1 的固定相位
 export function phaseOf(id) { let h = 2166136261; for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619); return (h >>> 0) / 4294967296; }

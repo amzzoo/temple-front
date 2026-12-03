@@ -19,7 +19,7 @@ import { MONK_ATLAS, MONK_FRAMES } from './monk-lod.js';
 import { loadMonkAtlas, atlasFormat } from './monk-impostors.js';
 
 const clipOf = (name) => MONK_FRAMES.vat.clips.find((c) => c.name === name);
-export const CROWD_CLIPS = Object.freeze({ idle: clipOf('idleV6'), act: clipOf('worship') }); // 平常：待机；礼拜、鞠躬：礼拜（循环）
+export const CROWD_CLIPS = Object.freeze({ idle: clipOf('idleV6'), act: clipOf('bow') }); // 平常：待机；礼拜、鞠躬：合掌鞠躬（循环；同一段帧，以前叫 worship）
 const ELEVATIONS = MONK_ATLAS.elevation_degrees ?? [10, 40], AZ_STEP = 2 * Math.PI / MONK_ATLAS.azimuths;
 
 // 每人的相位：照格子和第几个人固定（同一格里的人不会一起动），0–1

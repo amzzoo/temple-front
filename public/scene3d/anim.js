@@ -11,7 +11,7 @@ export function poseAt(anim, now) {
   const k = (now - anim.t0) / anim.dur;
   if (k < 0 || k >= 1) return null;
   switch (anim.type) {
-    case 'bow': return { tilt: 0.6 * swell(k), drop: 0 };                                  // 鞠躬：一次，深深一躬
+    case 'bow': return { tilt: 0.6 * swell(k), drop: 0 };                                  // 鞠躬：一次，深深一躬（只给程序模型；低模播合掌鞠躬，不用这个前倾）
     case 'worship': { const p = (k * 3) % 1; return { tilt: 1.15 * swell(p), drop: 0.32 * swell(p) }; } // 三拜：跪下、俯身，三次
     case 'gassho': return { tilt: 0.18 * swell(k), drop: 0 };                              // 合掌：轻轻点头
     case 'muyu': return { tilt: 0.06 + 0.06 * Math.abs(Math.sin(k * Math.PI * 10)), drop: 0 }; // 敲木鱼：一下一下的节奏
