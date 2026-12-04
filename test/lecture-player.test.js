@@ -120,6 +120,18 @@ test('入寺那一下点击（prime）：没有音源时在点击里 play 一下
  }finally{h.player.dispose();}
 });
 
+test('还在 seek（长节目跳到中间要几秒）不再改 currentTime，不把 seek 打断；seek 完了差 1 秒以上才再对齐一次（#76 线上实测）',async()=>{
+ const h=await setup({near:1});try{
+  await h.step();await wait();await h.step();assert.equal(h.media.paused,false);
+  const sets=[];let t=h.media.currentTime;Object.defineProperty(h.media,'currentTime',{get:()=>t,set:(v)=>{sets.push(v);t=v;},configurable:true});
+  h.media.seeking=true;for(let i=0;i<12;i++)await h.step();
+  assert.deepEqual(sets,[],'seek 进行中：3 秒都不重设');
+  h.media.seeking=false;await h.step();
+  assert.equal(sets.length,1,'seek 完了：差 3 秒，对齐一次');assert.ok(Math.abs(t-since(h))<0.01);
+  await h.step();assert.equal(sets.length,1,'对齐以后不再动');
+ }finally{h.player.dispose();}
+});
+
 test('观礼（没有自己的位置）：一直显示，不自动播放；自己按"开始听"才用固定音量听',async()=>{
  const h=await setup({near:0.9,watch:true});try{
   await wait();for(let i=0;i<4;i++)await h.step();

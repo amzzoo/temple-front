@@ -31,6 +31,8 @@ test('#76 P2：主堂、别堂各播各的；换一处放掉原来的音源、�
  try{
   await step();await step();await step();
   assert.equal(media.src,'/lecture-media/main.wav','主堂自动放主堂的节目（#76 2026-12-03 23:11 声音默认打开）');assert.equal(player.debug().hall,'lecture1');assert.equal(media.plays,1);
+  const loads=media.loads;here=P.dais;await step();await step();
+  assert.equal(media.src,'/lecture-media/main.wav','露天说法场和主堂同一节目：接着放');assert.equal(media.loads,loads,'不重新载入');assert.equal(media.plays,1);assert.equal(media.paused,false);
   here=P.lecture2;await step();await step();
   assert.equal(media.src,'/lecture-media/en.wav','进了另一处：放掉原来的、接上 lecture2 自己的节目（同一个媒体元素，不叠播）');assert.equal(media.plays,2);assert.equal(media.paused,false);
   click();await step();assert.equal(media.paused,true,'停止听');
