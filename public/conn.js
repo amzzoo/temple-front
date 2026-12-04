@@ -10,6 +10,8 @@
 // - 旧连线的消息和关闭一律不理（已经换成新连线了）。
 // - 服务器送了 bye，就由 onBye 决定怎么办（等 30 秒、60 秒、请刷新…）；随后的关闭不再另外安排重连，
 //   不会把满员 / 繁忙的等待时间和横幅盖掉（#47）。
+// - 服务器说要重启（bye:restart）：onBye 用 retry(ms, quietMs) 晚一点再连，quietMs 之内连不上不说「连不上」，
+//   照样「正在入寺」、照退避再试（amzzoo/temple#588：后台存设定的重启要停 3–4 秒，早连会撞上 502）。过了 quietMs 还连不上才如实说。
 import { decode } from './shared/wire.js';
 
 // 入寺的快照来了，静坐要不要改服务器的（#212 ChatGPT）：服务器照 token 留着你的 sitting（断线宽限期内回来，shared/room.js），
@@ -39,10 +41,11 @@ export function createConn({
   snapMs = 15000,    // 打开之后多久没快照就重来
   connectMs = 20000, // 多久还没打开就放弃这条、退避重连（要比握手慢的情况长，例如 12 秒才打开的不能被关掉）
 }) {
-  let ws = null, reconnects = 0, retryTimer = 0;
+  let ws = null, reconnects = 0, retryTimer = 0, quiet = 0; // quiet：重启的那几秒（计时器 id，0 = 不在）
 
-  function retry(ms) {
+  function retry(ms, quietMs = 0) {
     timers.clear(retryTimer);
+    if (quietMs > 0) { timers.clear(quiet); quiet = timers.set(() => { quiet = 0; }, quietMs); }
     retryTimer = timers.set(connect, ms ?? Math.min(20000, 1000 * 2 ** reconnects) * (0.5 + random()));
     reconnects++;
   }
@@ -50,7 +53,7 @@ export function createConn({
 
   function connect() {
     timers.clear(retryTimer);
-    ui.connecting(reconnects > 0);
+    ui.connecting(reconnects > 0 && !quiet);
     let sock;
     try { sock = open(); } catch { return retry(); }
     ws = sock;
@@ -65,7 +68,7 @@ export function createConn({
       ws = null;
       try { sock.close(); } catch { /* ignore */ }
       if (isStopped()) return;
-      ui.offline();
+      if (!quiet) ui.offline();
       retry();
     }, connectMs);
     sock.onopen = () => {
@@ -89,14 +92,14 @@ export function createConn({
       if (ws !== sock) return;         // 旧连线：不理
       ws = null;
       if (byeSeen || isStopped()) return; // bye 已经决定过了
-      ui.offline();
+      if (!quiet) ui.offline();        // 重启的那几秒连不上是预期的：横幅照样「正在入寺」
       retry();
     };
   }
 
   return {
     connect, retry, stop,
-    live() { reconnects = 0; },        // 收到快照：下次断线从头算退避时间
+    live() { reconnects = 0; timers.clear(quiet); quiet = 0; }, // 收到快照：下次断线从头算退避时间，重启的那几秒也结束了
     send(text) { if (ws && ws.readyState === 1) { ws.send(text); return true; } return false; },
     get socket() { return ws; },
     get reconnects() { return reconnects; },
