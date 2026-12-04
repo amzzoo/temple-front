@@ -198,13 +198,13 @@ export function createCrowd(scene, S, relief = () => ({ key: '', at: () => 0 }),
       if (!on || !live || !cells?.size || (mc && regionAt(mc.x, mc.z))) { hide(); return; }
       mode = look.atlas && atlasState === 'ready' ? 'atlas' : 'simple';
       const s = src.s || 2, drawn = [];
-      let ids = '';
+      let ids = '', plain = 0; // plain：单独画在殿外的普通访客（不带 tg）
       if (!test) for (const p of S.people.values()) {
         if (p.leaving) continue;
         const q = posAt(p, now); if (regionAt(q.x, q.z)) continue; // 殿、讲堂里的人不在格子里
-        drawn.push(q); ids += p.id + ';'; // 只记名单，不记在哪一格（R1）
+        drawn.push(q); ids += p.id + ';'; if (!p.tg) plain++; // 只记名单，不记在哪一格（R1）；带测试 / 维护标识的人不在公开人数里（#579），不从人群扣
       }
-      const budget = test ? test.n : crowdBudget(S.count, S.rc, drawn.length); // 不超过此刻的真实人数（#158）；测试时就是模拟的人数
+      const budget = test ? test.n : crowdBudget(S.count, S.rc, plain); // 不超过此刻的真实人数（#158）；测试时就是模拟的人数
       const hard = `${src.v | 0}|${s}|${relief().key}|${mode}|${atlasScale}`, next = `${ids}|${budget}`; // 地势起伏、画法改了也马上重排（#73）
       if (crowdObj !== src || sig !== hard || (soft !== next && pnow - laidAt >= RELAYOUT_MS)) {
         crowdObj = src; sig = hard; soft = next; laidAt = pnow; layout(crowdLeft(cells, drawn, s, budget), s);

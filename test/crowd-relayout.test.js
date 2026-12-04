@@ -48,3 +48,17 @@ test('#333 R1：新的格子（v 变了）马上重排，不等一秒',()=>{
   c.update(0,16,true);assert.equal(c.layouts,n0,'什么都没变：不重排');
   S.crowd={...S.crowd,v:2};c.update(0,32,true);assert.equal(c.layouts,n0+1,'服务器送来新的格子：马上重排');
 });
+
+test('#579：带 tg 的人不在公开人数里，单独画在殿外也不从人群里扣；普通访客照扣；人群 + 单独画的普通访客不超过公开人数',()=>{
+  const scene={add(){},remove(){}};
+  const cells=createTestCrowd(WORLD,600,{act:0}).cells;
+  const spots=outsideSpots(40,11),people=new Map();
+  for(let i=0;i<30;i++)people.set('p'+i,{id:'p'+i,x:spots[i].x,z:spots[i].z,dx:spots[i].x,dz:spots[i].z,mt:0});
+  for(let i=30;i<40;i++)people.set('t'+i,{id:'t'+i,tg:i%2?1:2,x:spots[i].x,z:spots[i].z,dx:spots[i].x,dz:spots[i].z,mt:0});
+  const S={status:'live',me:null,people,count:500,rc:{},crowd:{s:2,v:1,cells}}; // 公开人数 500：只数普通访客（服务器 #595）
+  const c=createCrowd(scene,S);
+  c.update(0,0,true);
+  // 上限是 500 − 30 = 470（格子分配取整，实际可能略少）；把带 tg 的 10 人也扣掉的话上限只剩 460
+  assert.ok(c.count>500-40&&c.count<=500-30,`人群应在 461–470 之间，现在 ${c.count}（带 tg 的 10 人不该扣）`);
+  assert.ok(c.count+30<=S.count,'人群 + 单独画的普通访客不超过公开人数');
+});
