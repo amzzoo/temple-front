@@ -4,7 +4,10 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { lectureGain, lecturePlaces } from '../shared/lectures.js';
 import { monkGeometry } from './people.js';
-import { loadPlazaBuddha } from './plaza-buddha.js';
+import { loadPlazaBuddha, buddhaReflectionIntensity } from './plaza-buddha.js';
+// 大殿佛座上的坐佛（amzzoo/temple#74 维护者 2026-12-03 23:15）：和广场坐佛同一份 GLB，只下载、解析、解码一次，共用几何、贴图和反射；
+// 自己一份材质（clone：贴图、反射是同一份，只多一组 uniform），照殿内的光把反射调低，不自发光。WORLD.blocks.altar 是佛座（temple.js platform(1.0)，顶面 1.08 米），朝 +z（礼拜垫、殿门）
+export const HALL_BUDDHA_HEIGHT=3.0, HALL_ALTAR_TOP=1.08, HALL_BUDDHA_REFLECTION=0.4;
 
 export function createLectureStage(scene,world,{loadBuddha=loadPlazaBuddha,onBuddhaReady=()=>{},renderer=null}={}) {
   const places=lecturePlaces(world), group=new THREE.Group();group.visible=false;scene.add(group);
@@ -12,13 +15,19 @@ export function createLectureStage(scene,world,{loadBuddha=loadPlazaBuddha,onBud
   const dais=places.find(p=>p.id==='dais');
   const statueRoot=new THREE.Group();statueRoot.name='plaza-buddha';
   let disposed=false,statue=null,buddhaDay=1,buddhaState=dais?'loading':'absent';
+  const altar=dais?world.blocks?.altar:null,hallRoot=new THREE.Group();hallRoot.name='hall-buddha';let hallMesh=null; // 只在那烂陀寺（有露天说法场的地图）放
+  if(altar){const xs=altar.map(p=>p[0]),zs=altar.map(p=>p[1]);hallRoot.position.set((Math.min(...xs)+Math.max(...xs))/2,HALL_ALTAR_TOP,(Math.min(...zs)+Math.max(...zs))/2);scene.add(hallRoot);}
+  const hallLight=()=>{if(hallMesh)hallMesh.material.envMapIntensity=buddhaReflectionIntensity(buddhaDay)*HALL_BUDDHA_REFLECTION;};
   if(dais){
     statueRoot.position.set(dais.x,dais.y||0,dais.z);statueRoot.rotation.y=dais.yaw||0;scene.add(statueRoot);
     Promise.resolve().then(()=>disposed?null:loadBuddha()).then(asset=>{
       if(!asset)return;
       if(disposed){asset.dispose();return;}
       if(renderer){try{asset.prepareReflection?.(renderer);}catch(e){asset.dispose();throw e;}}
-      statue=asset;asset.setLight?.(buddhaDay);statueRoot.add(asset.mesh);buddhaState='ready';onBuddhaReady();
+      statue=asset;asset.setLight?.(buddhaDay);statueRoot.add(asset.mesh);
+      if(altar&&asset.mesh.isMesh){hallMesh=new THREE.Mesh(asset.mesh.geometry,asset.mesh.material.clone());hallMesh.name='hall-buddha-mesh';hallMesh.scale.setScalar(HALL_BUDDHA_HEIGHT);
+        hallMesh.castShadow=hallMesh.receiveShadow=true;hallLight();hallRoot.add(hallMesh);}
+      buddhaState='ready';onBuddhaReady();
     }).catch(e=>{if(!disposed){buddhaState='failed';console.warn('[plaza-buddha]',e);}});
   }
   const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=512;
@@ -71,7 +80,7 @@ export function createLectureStage(scene,world,{loadBuddha=loadPlazaBuddha,onBud
   };
   return {
     places,
-    setBuddhaLight(day){buddhaDay=day;statue?.setLight?.(day);},
+    setBuddhaLight(day){buddhaDay=day;statue?.setLight?.(day);hallLight();},
     setFrame(f){lastFrame=f;
       const halls=new Map((f.halls||[]).map(h=>[h.id,h]));
       for(const g of signs)drawSign(g,halls.get(g.id),f.words||{});
@@ -92,7 +101,8 @@ export function createLectureStage(scene,world,{loadBuddha=loadPlazaBuddha,onBud
     // 离得最近（收听程度最大）的那一处；都听不到就是 null
     placeAt(position){let best=null,g=0;for(const p of places){const v=lectureGain(position,[p]);if(v>g){g=v;best=p;}}return best;},
     signs:()=>signs.map(g=>({id:g.id,text:g.key})),
-    debug:()=>({visible:group.visible,shown:stages.filter(s=>s.root.visible).map(s=>s.id),signs:signs.map(g=>g.key),kind:lastFrame.episode?.kind,places:places.length,videoReady:!!video?.videoWidth,buddhaState}),
-    dispose(){if(disposed)return;disposed=true;scene.remove(statueRoot);statue?.dispose();statue=null;scene.remove(group);scene.remove(signGroup);for(const g of signs){g.texture.dispose();g.material.dispose();}signGeometry.dispose();postGeometry.dispose();boardGeometry.dispose();texture?.dispose();poster.dispose();geometry.dispose();figureGeometry.dispose();rollerGeometry.dispose();platformGeometry.dispose();for(const m of [posterMaterial,clothMaterial,frameMaterial,figureMaterial])m.dispose();},
+    debug:()=>({visible:group.visible,shown:stages.filter(s=>s.root.visible).map(s=>s.id),signs:signs.map(g=>g.key),kind:lastFrame.episode?.kind,places:places.length,videoReady:!!video?.videoWidth,buddhaState,
+      hallBuddha:hallMesh?{x:hallRoot.position.x,y:hallRoot.position.y,z:hallRoot.position.z,height:HALL_BUDDHA_HEIGHT,sharesGeometry:hallMesh.geometry===statue?.mesh.geometry,sharesMap:hallMesh.material.map===statue?.mesh.material.map,sharesReflection:hallMesh.material.envMap===statue?.mesh.material.envMap,reflection:+hallMesh.material.envMapIntensity.toFixed(3)}:null}),
+    dispose(){if(disposed)return;disposed=true;scene.remove(statueRoot);scene.remove(hallRoot);hallMesh?.material.dispose();hallMesh=null;statue?.dispose();statue=null;scene.remove(group);scene.remove(signGroup);for(const g of signs){g.texture.dispose();g.material.dispose();}signGeometry.dispose();postGeometry.dispose();boardGeometry.dispose();texture?.dispose();poster.dispose();geometry.dispose();figureGeometry.dispose();rollerGeometry.dispose();platformGeometry.dispose();for(const m of [posterMaterial,clothMaterial,frameMaterial,figureMaterial])m.dispose();},
   };
 }
