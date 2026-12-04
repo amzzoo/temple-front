@@ -7,7 +7,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { WORLD } from '../shared/rules.js';
 import { posAt } from '../shared/room.js';
 import { facing } from './geom.js';
-import { cushionLayout, CUSHION_RADIUS, matLayout, MAT_SIZE } from '../shared/cushions.js';
+import { cushionLayout, matLayout } from '../shared/cushions.js';
 import { part, merge, flatMaterial } from './build.js';
 import { beveledBox } from './bevel.js';
 import { worldUV } from './materials.js';
@@ -18,7 +18,8 @@ import { varyGeometry } from './variation.js';
 export const SHADOW_ONLY = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 import { BODHI_CROWNS, createBodhiCards, createPuffCards } from './foliage.js';
 import { lampTops, lampFlames } from './lamps.js';
-import { grove, groveFoliage } from './bamboo-grove.js';
+import { grove, groveFoliage, MEDITATION_FIELD_TOP } from './bamboo-grove.js';
+import { cushionGeometry, cushionTexture, styleForRegion } from './cushion-styles.js';
 
 export const STONE = {
   brick: 0x9c5038, brickDark: 0x763a29, sand: 0xc4a57a, sandDark: 0x9a7f5a, white: 0xe9e3d3,
@@ -461,7 +462,7 @@ export function buildGeometryJob(world,job,options) {
   if(options)for(const id of job.regions){
     const r=world.regions[id],{w,d}=extent(r.poly),c=center(r.poly),z0=c.z-d/2;
     const h=id==='hall'?5.6:4.2,columns=[];
-    append(part(new THREE.BoxGeometry(w,.02,d),STONE.flag,{y:.015}),'paving',c);
+    append(part(new THREE.BoxGeometry(w,.02,d),STONE.flag,{y:.015}),'paving',c); // 顶面 = PAVING_TOP
     if(id==='hall')append(part(box(w,4.4,.2),STONE.brick,{y:2.2,z:-d/2-.11}),'brick',c);
     for(const x of [c.x-w/2,c.x+w/2])for(const z of [z0+.6,z0+d-.6]){
       if(id==='hall'){
@@ -554,38 +555,48 @@ function makeProxy(world,job,material){
 }
 
 // 蒲团（#344）：布局在 shared/cushions.js（服务器用同一份判断谁占了哪个蒲团）；这里只画。不是入寺的座位（Room.seat）
+// V5.1 外观（#344 维护者 2026-12-04 14:01，cushion-styles.js）：大殿 C、讲堂 B、竹林禅修场 D、佛前礼拜垫 F。
+// 每款一份几何、一张贴图、一个材质，一个区域一个 InstancedMesh（draw call 和原来一样多）；颜色在贴图里，没有 instanceColor。
+// 垫子的底面贴着实际的承托面（石板顶 PAVING_TOP、竹林禅修场地面 MEDITATION_FIELD_TOP）往下埋 2 mm，不同厚度不按固定顶高放。
 export { cushionLayout, CUSHION_RADIUS } from '../shared/cushions.js';
-export function createCushions(scene,world){
-  const layout=cushionLayout(world),meshes=[];
-  const geo=new THREE.CylinderGeometry(.40,CUSHION_RADIUS,.065,12,1);
-  const material=new THREE.MeshLambertMaterial({color:0xffffff});
-  const shades=[0xa9854e,0xb3935c,0x987744,0xc0a16d].map(c=>new THREE.Color(c));
+export const PAVING_TOP=.025; // 殿、讲堂地上石板的顶面（下面 paving 那一块 .02 厚、中心 y .015）
+export function createCushions(scene,world,{anisotropy=1}={}){
+  const layout=cushionLayout(world),meshes=[],kits=new Map();
+  // 一款一份：几何、贴图、材质（同款的区域共用）
+  const kit=(key,support)=>{
+    if(!kits.has(key)){
+      const geo=cushionGeometry(key,support),map=cushionTexture(key,{anisotropy});
+      kits.set(key,{geo,map,material:new THREE.MeshLambertMaterial({color:0xffffff,map})});
+    }
+    return kits.get(key);
+  };
   const matrix=new THREE.Matrix4();
   for(const region of layout){
+    const key=styleForRegion(region),{geo,material}=kit(key,region.open?MEDITATION_FIELD_TOP:PAVING_TOP);
     const mesh=new THREE.InstancedMesh(geo,material,region.points.length);
-    mesh.name='Meditation cushions '+region.id;mesh.userData.cushions=region.points;mesh.userData.room=region.id; // 点到第几个（instanceId）就是 points 的第几个（#344）
-    for(const [i,p] of region.points.entries()){
-      matrix.makeTranslation(p.x,.059,p.z);mesh.setMatrixAt(i,matrix);
-      mesh.setColorAt(i,shades[(p.row*3+p.col+(p.side>0?1:0))%shades.length]);
-    }
-    mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
+    mesh.name='Meditation cushions '+region.id;mesh.userData.cushions=region.points;mesh.userData.room=region.id;mesh.userData.style=key; // 点到第几个（instanceId）就是 points 的第几个（#344）
+    for(const [i,p] of region.points.entries()){matrix.makeRotationY(p.yaw).setPosition(p.x,0,p.z);mesh.setMatrixAt(i,matrix);} // 方形的边对着佛座 / 讲坛；高度在几何里
+    mesh.instanceMatrix.needsUpdate=true;
     mesh.computeBoundingSphere();mesh.receiveShadow=true;mesh.castShadow=false;
     scene.add(mesh);meshes.push(mesh);
   }
-  // 佛前礼拜垫（amzzoo/temple#359）：3 个长方形的垫子，比蒲团深一点的赭红，分得出是礼拜用的；点到第几个（instanceId）就是 matLayout 的第几个
-  const matPoints=matLayout(world),matGeo=new THREE.BoxGeometry(MAT_SIZE.w,.05,MAT_SIZE.d),matMaterial=new THREE.MeshLambertMaterial({color:0x8e4a32});
-  const matMesh=matPoints.length?new THREE.InstancedMesh(matGeo,matMaterial,matPoints.length):null;
+  // 佛前礼拜垫（amzzoo/temple#359）：3 个长方形的垫子（F 款，尺寸就是共享的 MAT_SIZE），点到第几个（instanceId）就是 matLayout 的第几个
+  const matPoints=matLayout(world);
+  const matMesh=matPoints.length?new THREE.InstancedMesh(kit('F',PAVING_TOP).geo,kit('F',PAVING_TOP).material,matPoints.length):null;
   if(matMesh){
-    matMesh.name='Worship mats';matMesh.userData.mats=matPoints;matMesh.userData.room='hall';
-    for(const [i,m] of matPoints.entries()){matrix.makeRotationY(m.yaw).setPosition(m.x,.045,m.z);matMesh.setMatrixAt(i,matrix);}
+    matMesh.name='Worship mats';matMesh.userData.mats=matPoints;matMesh.userData.room='hall';matMesh.userData.style='F';
+    for(const [i,m] of matPoints.entries()){matrix.makeRotationY(m.yaw).setPosition(m.x,0,m.z);matMesh.setMatrixAt(i,matrix);}
     matMesh.instanceMatrix.needsUpdate=true;matMesh.computeBoundingSphere();matMesh.receiveShadow=true;matMesh.castShadow=false;
     scene.add(matMesh);
   }
-  return {layout,meshes,mats:matMesh,dispose(){
-    for(const mesh of meshes){scene.remove(mesh);mesh.dispose();}
-    if(matMesh){scene.remove(matMesh);matMesh.dispose();}
-    geo.dispose();material.dispose();matGeo.dispose();matMaterial.dispose();
-  }};
+  return {layout,meshes,mats:matMesh,styles:kits,
+    setAnisotropy(n){for(const {map} of kits.values())if(map.anisotropy!==Math.max(1,n)){map.anisotropy=Math.max(1,n);map.needsUpdate=true;}},
+    dispose(){
+      for(const mesh of meshes){scene.remove(mesh);mesh.dispose();}
+      if(matMesh){scene.remove(matMesh);matMesh.dispose();}
+      for(const {geo,map,material} of kits.values()){geo.dispose();map.dispose();material.dispose();} // 每款的共用资源只放一次
+      kits.clear();
+    }};
 }
 
 export function buildTemple(scene,options=null,surfaces=null,progressive=false) {
@@ -716,7 +727,7 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
     const proxy=job&&proxies.get(job.id);
     if(proxy){scene.remove(proxy);proxy.geometry.dispose();proxies.delete(job.id);}
   }
-  const cushions=options?createCushions(scene,WORLD):null;
+  const cushions=options?createCushions(scene,WORLD,{anisotropy:options.anisotropy?.on?Math.round(options.anisotropy.samples):1}):null;
   const jobs=geometryJobs(WORLD);
   for(const job of jobs){
     if(!progressive||job.id==='entrance'){
@@ -739,6 +750,7 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
       return changed; // 屋顶藏起来或露出来：投影跟着变
     },
     configure(next){
+      cushions?.setAnisotropy(next.anisotropy?.on?Math.round(next.anisotropy.samples):1); // 坐垫贴图跟着画质的各向异性（three 会再限到显卡上限）
       leafRange=next.treeCards?.distance??leafRange;leafNear(lastEye);
       const nextIndoor=next.indoorShade?.on??true;
       if(nextIndoor!==indoor){indoor=nextIndoor;for(const {mesh,poly} of roofs)cutaway(mesh,poly);}

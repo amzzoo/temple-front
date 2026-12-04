@@ -27,9 +27,13 @@ test('all cushions fit their room, avoid obstacles and preserve central aisle',(
 test('shared instanced geometry and material; one mesh per room; disposal',()=>{
  const scene=new THREE.Scene(),world=buildWorld(),c=createCushions(scene,world);
  assert.equal(c.meshes.length,5);
- assert.ok(c.meshes.every(m=>m.isInstancedMesh&&m.geometry===c.meshes[0].geometry&&m.material===c.meshes[0].material&&!m.castShadow));
- let disposed=0;c.meshes[0].geometry.addEventListener('dispose',()=>disposed++);
- c.meshes[0].material.addEventListener('dispose',()=>disposed++);
+ // V5.1（#344）：讲堂 B 四间共用一份几何、材质，大殿 C 自己一份（cushion-styles.test.js 查得更细）
+ const lectures=c.meshes.filter(m=>m.userData.style==='B');
+ assert.equal(lectures.length,4);
+ assert.ok(c.meshes.every(m=>m.isInstancedMesh&&!m.castShadow));
+ assert.ok(lectures.every(m=>m.geometry===lectures[0].geometry&&m.material===lectures[0].material));
+ let disposed=0;lectures[0].geometry.addEventListener('dispose',()=>disposed++);
+ lectures[0].material.addEventListener('dispose',()=>disposed++);
  console.log('CUSHIONS '+JSON.stringify(c.layout.map(r=>({room:r.id,count:r.points.length}))));
  assert.ok(c.layout[0].points.length>=120);
  assert.ok(c.layout.slice(1).every(r=>r.points.length>=16));
