@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import './_browser-paths.js'; // conn.js 用 './shared/wire.js'（浏览器的网址），这里对应到 shared/
-const { createConn } = await import('../public/conn.js');
+const { createConn, restartFailUi } = await import('../public/conn.js');
 
 function harness({ bye, ...opts } = {}) {
   let now = 0, nextId = 1;
@@ -39,6 +39,7 @@ function harness({ bye, ...opts } = {}) {
     isStopped: () => stopped,
     timers: t,
     random: () => 0.5,
+    now: () => now,
     ...opts,
   });
   const msg = (s, m) => s.onmessage({ data: JSON.stringify(m) });
@@ -216,4 +217,61 @@ test('amzzoo/temple#332：connectMs / snapMs 可以从外面传；打开后连�
   const B = h.socks[1];
   h.advance(2999); assert.equal(B.closed, 0);
   h.advance(1); assert.equal(B.closed, 1, 'connectMs 到了还没打开就关掉');
+});
+
+// amzzoo/temple#588（Fable 7416763664）：后台存设定的重启约停 3–4 秒（systemd RestartSec=3）。以前 0.8–3.8 秒就重连，撞上停机的 502，横幅变成「连不上」
+const uis = (h) => h.log.filter((x) => x.startsWith('ui:'));
+function restartHarness() {
+  let h = null;
+  h = harness({ bye: (reason) => { h.log.push(`bye:${reason}`); if (reason === 'restart') h.conn.restarted(); } });
+  h.conn.connect();
+  const A = h.socks[0]; A.readyState = 1; A.onopen(); h.msg(A, { t: 'snapshot' }); h.setLive(true); h.conn.live();
+  h.log.length = 0;
+  h.msg(A, { t: 'bye', reason: 'restart' }); h.setLive(false); A.onclose(); // 时刻 0 收到 restart
+  return h;
+}
+
+test('amzzoo/temple#588：收到 restart 后 20 秒内的失败说 connecting，过了说 offline；没收过 restart 照旧 offline', () => {
+  assert.equal(restartFailUi(0, 5000), 'connecting', 'restart 后 5 秒');
+  assert.equal(restartFailUi(0, 19999), 'connecting');
+  assert.equal(restartFailUi(0, 20000), 'offline');
+  assert.equal(restartFailUi(0, 25000), 'offline', 'restart 后 25 秒');
+  assert.equal(restartFailUi(null, 5000), 'offline', '没收过 restart');
+});
+
+test('amzzoo/temple#588：restart 后 4–7 秒才连；20 秒内连不上照样「正在入寺」、每 1–3 秒再试；过了才说连不上、走一般的退避', () => {
+  const h = restartHarness();
+  h.advance(5499); assert.equal(h.socks.length, 1, '4000 + 3000 × 0.5 = 5.5 秒才重连');
+  h.advance(1); assert.equal(h.socks.length, 2);
+  for (let i = 1; i <= 8; i++) {                       // 5.5、7.5 … 19.5 秒：还在停机，Nginx 回 502
+    h.socks[i].onclose();
+    h.advance(2000); assert.equal(h.socks.length, i + 2, '1000 + 2000 × 0.5 = 2 秒再试，不加倍');
+  }
+  assert.deepEqual(uis(h).slice(0, 8), Array(8).fill('ui:connecting'), '20 秒内都说「正在入寺」');
+  assert.equal(h.log.includes('ui:offline'), false);
+  assert.equal(uis(h).at(-1), 'ui:reconnecting', '21.5 秒那次：过了 20 秒，如实说连不上、正在重试');
+  h.socks[9].onclose(); assert.equal(uis(h).at(-1), 'ui:offline');
+  h.advance(999); assert.equal(h.socks.length, 10);
+  h.advance(1); assert.equal(h.socks.length, 11, '一般的退避从 1 秒算');
+  h.socks[10].onclose(); h.advance(2000); assert.equal(h.socks.length, 12, '接着加倍（2 秒）');
+});
+
+test('amzzoo/temple#588：restart 后接上了（快照来了）：那几秒结束，之后普通的断线照样马上说连不上', () => {
+  const h = restartHarness();
+  h.advance(5500);
+  const B = h.socks[1]; B.readyState = 1; B.onopen(); h.msg(B, { t: 'snapshot' }); h.setLive(true); h.conn.live();
+  h.setLive(false); B.onclose();                         // 5.5 秒：还在原本的 20 秒里，但已经接上过
+  assert.equal(uis(h).at(-1), 'ui:offline', '不是重启：照实说');
+  h.advance(1000); assert.equal(h.socks.length, 3, '退避从头算（1 秒）');
+});
+
+test('amzzoo/temple#588：没收过 restart 的 retry 照旧（满员 30 秒之后的重连照样说连不上）', () => {
+  const h = harness();
+  h.conn.connect();
+  const A = h.socks[0]; A.readyState = 1; A.onopen();
+  h.msg(A, { t: 'bye', reason: 'full' }); A.onclose();
+  h.advance(30000);
+  assert.equal(uis(h).at(-1), 'ui:reconnecting');
+  h.socks[1].onclose();
+  assert.equal(uis(h).at(-1), 'ui:offline');
 });

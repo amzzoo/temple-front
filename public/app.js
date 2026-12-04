@@ -932,7 +932,9 @@ function onBye(reason) {
   if (DEMO) return; // 演示模式没有真的连线，不要因为 bye 去开 WebSocket（#52 评审）
   const stop = (key, btn) => { setStatus('stopped'); banner(key, btn); conn.stop(); };
   const refresh = { label: 'refresh', fn: () => location.reload() };
-  if (reason === 'restart') { setStatus('offline'); banner('connecting'); return conn.retry(800 + Math.random() * 3000); }
+  // 服务器重启（部署约停 1 秒；后台存座位 / 院落 / 排播要等 systemd 的 RestartSec=3，约停 3–4 秒）：4–7 秒后才连，
+  // 20 秒内连不上照样「正在入寺」（public/conn.js restarted，amzzoo/temple#588）。状态是 offline：不画别人、不显示人数
+  if (reason === 'restart') { setStatus('offline'); banner('connecting'); return conn.restarted(); }
   if (reason === 'watchfull') { conn.stop(); return startHttpWatch(); } // 实时观礼满了：改看共享画面（#200 第 4 部分），不重连 WebSocket
   if (reason === 'full' && HW.entering) { HW.entering = false; conn.stop(); return startHttpWatch(); } // 带租约入寺时已经不是他的轮次：回去看共享画面，租约（位置）照旧
   if (reason === 'full') { setStatus('offline'); banner('full', { label: 'watch_btn', fn: startWatch }); return conn.retry(30000); } // 可以选观礼（#116），不选就 30 秒后再试

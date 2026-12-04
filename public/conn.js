@@ -10,6 +10,9 @@
 // - 旧连线的消息和关闭一律不理（已经换成新连线了）。
 // - 服务器送了 bye，就由 onBye 决定怎么办（等 30 秒、60 秒、请刷新…）；随后的关闭不再另外安排重连，
 //   不会把满员 / 繁忙的等待时间和横幅盖掉（#47）。
+// - 服务器说要重启（bye:restart，onBye 叫 restarted()）：4–7 秒后才连（随机错开）。收到 restart 后 20 秒内的失败不说「连不上」，
+//   横幅照样「正在入寺」，每 1–3 秒（随机）再试，不走一般的退避；过了 20 秒还没接上才如实说、走一般的退避（amzzoo/temple#588 Fable 7416763664：
+//   后台存座位 / 院落 / 排播的重启要停 3–4 秒，以前 0.8–3.8 秒就连，撞上停机的 502）。状态照旧不是 live：不画别人、不显示人数。
 import { decode } from './shared/wire.js';
 
 // 入寺的快照来了，静坐要不要改服务器的（#212 ChatGPT）：服务器照 token 留着你的 sitting（断线宽限期内回来，shared/room.js），
@@ -26,6 +29,12 @@ export function medOnSnapshot(localOn, medId, you, serverSitting) {
   return { end: false, send: you ? sitResync(localOn, serverSitting) : null };
 }
 
+// 收到 restart 后的失败要怎么说（amzzoo/temple#588）：restartAt 是收到 restart 的时刻（没收过是 null），
+// quietMs 之内是重启的那几秒，横幅照样 connecting；之后、或没收过 restart，照旧 offline
+export const RESTART_QUIET_MS = 20000;
+export const restartFailUi = (restartAt, now, quietMs = RESTART_QUIET_MS) =>
+  restartAt != null && now - restartAt < quietMs ? 'connecting' : 'offline';
+
 export function createConn({
   open,              // () => WebSocket（可能丢出例外）
   onOpen,            // (sock) => void：连上了，送 hello
@@ -38,19 +47,24 @@ export function createConn({
   random = Math.random,
   snapMs = 15000,    // 打开之后多久没快照就重来
   connectMs = 20000, // 多久还没打开就放弃这条、退避重连（要比握手慢的情况长，例如 12 秒才打开的不能被关掉）
+  now = () => Date.now(),
 }) {
-  let ws = null, reconnects = 0, retryTimer = 0;
+  let ws = null, reconnects = 0, retryTimer = 0, restartAt = null; // restartAt：收到 restart 的时刻，接上了（live）就清掉
+  const quiet = () => restartFailUi(restartAt, now()) === 'connecting';
 
   function retry(ms) {
     timers.clear(retryTimer);
+    if (quiet()) { retryTimer = timers.set(connect, ms ?? 1000 + 2000 * random()); return; } // 重启的那几秒：每 1–3 秒，不加退避
     retryTimer = timers.set(connect, ms ?? Math.min(20000, 1000 * 2 ** reconnects) * (0.5 + random()));
     reconnects++;
   }
   function stop() { timers.clear(retryTimer); }
+  function restarted() { restartAt = now(); retry(4000 + 3000 * random()); } // 服务器要重启：4–7 秒后才连
+  function failed() { if (!quiet()) ui.offline(); retry(); } // 重启的那几秒连不上是预期的：横幅照样「正在入寺」
 
   function connect() {
     timers.clear(retryTimer);
-    ui.connecting(reconnects > 0);
+    ui.connecting((reconnects > 0 || restartAt != null) && !quiet());
     let sock;
     try { sock = open(); } catch { return retry(); }
     ws = sock;
@@ -65,8 +79,7 @@ export function createConn({
       ws = null;
       try { sock.close(); } catch { /* ignore */ }
       if (isStopped()) return;
-      ui.offline();
-      retry();
+      failed();
     }, connectMs);
     sock.onopen = () => {
       timers.clear(opening); opening = 0;
@@ -89,14 +102,13 @@ export function createConn({
       if (ws !== sock) return;         // 旧连线：不理
       ws = null;
       if (byeSeen || isStopped()) return; // bye 已经决定过了
-      ui.offline();
-      retry();
+      failed();
     };
   }
 
   return {
-    connect, retry, stop,
-    live() { reconnects = 0; },        // 收到快照：下次断线从头算退避时间
+    connect, retry, stop, restarted,
+    live() { reconnects = 0; restartAt = null; }, // 收到快照：下次断线从头算退避时间，重启的那几秒也结束了
     send(text) { if (ws && ws.readyState === 1) { ws.send(text); return true; } return false; },
     get socket() { return ws; },
     get reconnects() { return reconnects; },
