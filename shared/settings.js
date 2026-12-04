@@ -87,6 +87,7 @@ export const SETTINGS = [
   row('lecture.hourUtc', 'int', 12, 0, '每天开播小时（UTC）', { max:23, group:'讲经', browser:true, note:'北京时间减 8 小时，例如 12 UTC = 北京时间 20 点；保存后重启生效' }),
   row('lecture.minuteUtc', 'int', 0, 0, '每天开播分钟', { max:59, group:'讲经', browser:true }),
   row('lecture.mode', 'int', 0, 0, '排播方式（0 每天一次、1 当天循环）', { max:1, group:'讲经', browser:true, note:'每天到开播时间换下一集；起始日期和节目顺序在节目单中' }),
+  row('lecture.dais', 'int', 1, 0, '露天说法场放什么（0 关闭、1 阿弥陀佛佛号、2 楞严咒）', { max:2, group:'讲经', browser:true, live:true, note:'#76：不再和主堂共用节目，整天循环、所有人同一进度；素材是节目单里 hall: "dais" 加 chant 的段落。选了没有素材的那种：门牌显示筹备中、不播' }),
   // ---------- 动作 ----------
   ...Object.entries(ACTIONS).flatMap(([a, r]) => [
     ...(r.cooldown ? [row(`${a}.cooldown`, 'int', r.cooldown, 0, `${NAME[a] || a}：同一人隔多久才能再做`, { group: '动作', live: true, unit: '毫秒', browser: true })] : []),
