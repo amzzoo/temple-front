@@ -12,7 +12,7 @@ import { STEER_KEYS, steerDir, farthest } from './steer.js';
 import { createConn, sitResync } from './conn.js';
 import { setCool as markCool, coolLeft, recool } from './cooldown.js';
 import { reloadedFor, markReload, clearReload } from './reload-mark.js';
-import { planReload, saveMed, loadMed } from './reload-mark.js'; // #330：协议升级时自己重载（放在已有的档里，私有侧的路由表不用改）
+import { planReload, saveMed, loadMed, ownPrefix, createVersionWatch } from './reload-mark.js'; // #330：协议升级时自己重载（放在已有的档里，私有侧的路由表不用改）
 import { watchState, watchOn, helloOf, enterOf, wqKind, waitMsg, unwaitMsg } from './watch.js';
 import { nextDelay, isStale, toSnapshot, fetchTimeout, snapshotAge, leaseDelay, leaseKind, leaseCancel } from './httpwatch.js';
 import { applyCrowd } from './shared/crowd.js';
@@ -731,7 +731,7 @@ function handle(m) {
       S.count = typeof m.count === 'number' ? m.count : undefined;
       if (!m.http) { HW.entering = false; HW.lease = null; S.http = false; } // 连上了（入寺或实时观礼）：租约交给这条连线了
       if (m.watch) { S.free = m.free | 0; if (!m.http) setTurn(m); setStatus('watch'); watchBanner(); } // 普通观礼的候补位置看租约（renewLease）
-      else { watchOn(W, 'snapshot', m); setStatus(DEMO ? 'demo' : 'live'); banner(DEMO ? demoBanner : null); }
+      else { watchOn(W, 'snapshot', m); setStatus(DEMO ? 'demo' : 'live'); banner(DEMO ? demoBanner : null); if (!DEMO) { versionWatch.check(); showNewVersion(); } } // 重连成功也查一次有没有只改前端的新版本（#330）
       if (!DEMO && !m.http) conn.live();
       if (!m.http || !HW.got) lecture.refresh(); // 普通观礼每几秒一份快照：节目单只在第一次拿
       if (m.http) HW.got = true;
@@ -867,6 +867,16 @@ function ev(m) {
 let demo = null;
 const token = RENDER_TEST?'temple-render-test-self':sessionToken();
 // 连线的生命周期在 conn.js（每条连线有自己的计时器；bye 之后的关闭不另外重连，#46、#47）
+// 只改前端的新版本（#330 维护者 2026-12-04 10:56）：首页里对外的 /r/<P>/ 和这一页的不一样，横幅请访客点一下刷新。
+// 不自动刷新、不打断静坐礼拜听经绕塔；关掉以后同一版不再提示；协议升级已经排了自动刷新（bye:version）就不提示。
+// 什么时候查：重连成功、页面回到前景、30–60 分钟随机一次（两次至少隔 5 分钟，reload-mark.js）。别的横幅（断线、满了、观礼）先显示，回到正常再显示这个
+let newVersion = null, versionReloading = false;
+const versionWatch = createVersionWatch({ own: DEMO ? null : ownPrefix(import.meta.url), store: SS, onNew: (p) => { newVersion = p; showNewVersion(); },
+  fetchIndex: () => fetch('/', { cache: 'no-cache', credentials: 'omit' }).then((r) => (r.ok ? r.text() : Promise.reject(new Error('index ' + r.status)))) });
+function showNewVersion() {
+  if (!newVersion || versionReloading || (bannerKey && bannerKey !== 'new_version') || (S.status !== 'live' && S.status !== 'watch')) return;
+  banner('new_version', { label: 'refresh', fn: () => location.reload() }, null, { label: 'later', fn: () => { versionWatch.dismiss(newVersion); newVersion = null; banner(null); } });
+}
 const conn = createConn({
   open: () => new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'),
   onOpen: (sock) => { // 选了观礼（#116）：还没真的入寺，断线重连也照样观礼（public/watch.js）
@@ -912,7 +922,7 @@ function onBye(reason) {
   if (reason === 'full' && HW.entering) { HW.entering = false; conn.stop(); return startHttpWatch(); } // 带租约入寺时已经不是他的轮次：回去看共享画面，租约（位置）照旧
   if (reason === 'full') { setStatus('offline'); banner('full', { label: 'watch_btn', fn: startWatch }); return conn.retry(30000); } // 可以选观礼（#116），不选就 30 秒后再试
   if (reason === 'busy') { setStatus('offline'); banner('busy'); return conn.retry(60000); }
-  if (reason === 'version') { stop(reason, refresh); const d = planReload(SS, Date.now()); if (d !== null) setTimeout(() => location.reload(), d); return; } // #330：错峰、限次自己重载，token 和静坐都在 sessionStorage
+  if (reason === 'version') { versionReloading = true; stop(reason, refresh); const d = planReload(SS, Date.now()); if (d !== null) setTimeout(() => location.reload(), d); return; } // #330：错峰、限次自己重载，token 和静坐都在 sessionStorage
   if (reason === 'flood' || reason === 'replaced') return stop(reason, refresh);
   if (reason === 'origin') return stop('origin');
   setStatus('offline'); banner('offline'); conn.retry();
@@ -1030,7 +1040,7 @@ function watchBanner() {
 }
 document.addEventListener('visibilitychange', () => {
   if (S.status === 'live' || S.status === 'demo') send({ t: 'state', away: document.hidden });
-  if (document.hidden) { if (!Med.on) Sound.suspend(); } else { Sound.resume(); if (Med.on) wake(); if (HW.on) pollWatch(); }
+  if (document.hidden) { if (!Med.on) Sound.suspend(); } else { Sound.resume(); if (Med.on) wake(); if (HW.on) pollWatch(); versionWatch.check(); } // 回到前景查一次新版本（#330）
 });
 
 // ---------- 入寺 ----------

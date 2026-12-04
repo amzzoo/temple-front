@@ -40,3 +40,47 @@ export function loadMed(store, now) {
   } catch { /* 用不了存储 */ }
   return null;
 }
+
+// ---------- 只改前端的新版本（amzzoo/temple#330 维护者 2026-12-04 10:56）----------
+// 版本就是对外静态档的前缀 P（/r/<P>/，scripts/build-static.mjs 的 prefixOf：对外的档变了才换，纯文档、只改服务器不换）。
+// 对外正在给的 P 写在首页里（/ 是 no-cache + ETag，部署切换、退回都跟着换），所以拿首页比对这一页自己的 P。
+// 只改前端的部署不重启服务、旧页面不会断线（#328），要靠"重连成功、页面回到前景、30–60 分钟随机一次"去查；两次至少隔 5 分钟、同时只发一个。
+// 查到不一样只回报（app.js 出可以点的刷新提示），不自动刷新；访客关掉以后同一个 P 不再提示（sessionStorage）。查不到（离线、出错）就当没事，下次再查。
+const PK = 'jingshan.newVersionSeen';
+const P_RE = /\/r\/([0-9a-f]{16})\//;
+export const VERSION_GAP_MS = 5 * 60_000, VERSION_EVERY_MS = [30 * 60_000, 60 * 60_000];
+// 这一页自己的 P（拿 app.js 的 import.meta.url）；不是从 /r/<P>/ 载入的（本机 npm start、serve.mjs）是 null，整个不开
+export function ownPrefix(url) {
+  try { return new URL(url).pathname.match(/^\/r\/([0-9a-f]{16})\//)?.[1] ?? null; } catch { return null; }
+}
+// 首页里第一个 /r/<P>/
+export const prefixIn = (html) => P_RE.exec(String(html || ''))?.[1] ?? null;
+
+// fetchIndex() 回首页的文字（Promise）；onNew(P) 在对外的 P 和自己的不一样、访客还没关掉过时叫；时间、随机数、计时器都由外面传进来（测试用）
+export function createVersionWatch({ own, fetchIndex, onNew, store = null, now = Date.now, random = Math.random, setTimer = setTimeout, clearTimer = clearTimeout }) {
+  let last = now(), busy = false, timer = null, stopped = !own, dismissed = null; // 刚载入的那 5 分钟不查：载入的就是最新的
+  const seen = () => { try { return store?.getItem(PK) ?? dismissed; } catch { return dismissed; } };
+  function check() {
+    if (stopped || busy) return false;
+    const t = now(); if (t - last < VERSION_GAP_MS) return false;
+    last = t; busy = true;
+    Promise.resolve().then(fetchIndex).then((html) => {
+      const p = prefixIn(html);
+      if (!stopped && p && p !== own && p !== seen()) onNew(p);
+    }, () => { last = t - VERSION_GAP_MS + 60_000; }) // 查不到（离线）：一分钟后的下一次触发就能再查
+      .finally(() => { busy = false; });
+    return true;
+  }
+  function schedule() {
+    if (stopped) return;
+    const [a, b] = VERSION_EVERY_MS;
+    timer = setTimer(() => { check(); schedule(); }, a + Math.floor(Math.min(0.999999, Math.max(0, random())) * (b - a)));
+  }
+  schedule();
+  return {
+    check,
+    dismiss(p) { dismissed = String(p); try { store?.setItem(PK, dismissed); } catch { /* 存不了：至少这一页里不再提示 */ } },
+    stop() { stopped = true; if (timer !== null) clearTimer(timer); timer = null; },
+    get on() { return !stopped; },
+  };
+}
