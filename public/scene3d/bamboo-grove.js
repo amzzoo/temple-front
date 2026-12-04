@@ -33,8 +33,8 @@ function edgeStrip(side, z0, z1) {
   return { geometry: part(g, C.edge), c: { x: cx, z: cz } };
 }
 
-// 禅修场平地的顶面高度（竹林精舍的蒲团 D 款贴着它放，#344）
-export const MEDITATION_FIELD_TOP = 0.018;
+// 禅修场平地：.02 厚、中心 y .018 的一块（flat()），顶面 .028；竹林精舍的蒲团 D 款贴着顶面放（#344，测试照真的几何查）
+export const MEDITATION_FIELD_Y = 0.018, MEDITATION_FIELD_TOP = 0.028;
 export function seeded(seed) { let s = seed >>> 0 || 1; return () => ((s = (s * 16807) % 2147483647) / 2147483647); }
 
 // 竹丛的位置：照原型——两侧 |x| 24–49 每 4.0 × 3.8 米一丛（带乱数偏移），南北各一排（山门那一段留空）。
@@ -101,7 +101,7 @@ export function grove(world, { density = 1 } = {}) {
   for (const side of [-1, 1]) for (let z = -GROUND.hd; z < GROUND.hd; z += EDGE_BAND) out.push(edgeStrip(side, z, Math.min(GROUND.hd, z + EDGE_BAND)));
   // 地面：中轴小径（5.5 × 72，中心 z=10）、山门前那一段、禅修场的地面、亭前的横路
   out.push({ geometry: flat(5.5, 72, C.path, 0.025), c: { x: 0, z: 10 } });
-  out.push({ geometry: flat(44, 35, C.field[0], MEDITATION_FIELD_TOP), c: { x: 0, z: -28 } });
+  out.push({ geometry: flat(44, 35, C.field[0], MEDITATION_FIELD_Y), c: { x: 0, z: -28 } });
   out.push({ geometry: flat(22, 5, C.path, 0.03), c: { x: 0, z: -7 } });
   // 池边的踏石：x=±4.5，z 3–24 每 3.6 米一块
   for (const side of [-1, 1]) {

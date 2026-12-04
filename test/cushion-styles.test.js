@@ -10,7 +10,7 @@ import { MAT_SIZE } from '../shared/cushions.js';
 import { buildWorld } from '../shared/world.js';
 import { buildBamboo } from '../shared/bamboo.js';
 const { createCushions, PAVING_TOP } = await import('../public/scene3d/temple.js');
-const { MEDITATION_FIELD_TOP } = await import('../public/scene3d/bamboo-grove.js');
+const { MEDITATION_FIELD_TOP, grove } = await import('../public/scene3d/bamboo-grove.js');
 
 test('每款：顶面 128 + 侧面 128 个三角形；底面 = 承托面 − 2 mm；高度、尺寸照规格；UV 在 0..1', () => {
   for (const [key, s] of Object.entries(CUSHION_STYLES)) {
@@ -48,7 +48,11 @@ test('区域对到款式；承托面就是真的地面（石板顶、竹林禅�
   // 石板：temple.js 里 .02 厚、中心 y .015 的那一块
   const hall = new THREE.BoxGeometry(1, 0.02, 1); hall.translate(0, 0.015, 0); hall.computeBoundingBox();
   assert.ok(Math.abs(hall.boundingBox.max.y - PAVING_TOP) < 1e-9);
-  assert.equal(MEDITATION_FIELD_TOP, 0.018);
+  // 竹林禅修场：照 grove() 真的做出来的那块平地（44 × 35 m）量顶面（#135 Codex：flat() 的 y 是中心不是顶面）
+  const field = grove(buildBamboo()).map((g) => { g.geometry.computeBoundingBox(); return g.geometry.boundingBox; })
+    .find((b) => Math.abs(b.max.x - b.min.x - 44) < 1e-6 && Math.abs(b.max.z - b.min.z - 35) < 1e-6);
+  assert.ok(field, '找到禅修场平地');
+  assert.ok(Math.abs(field.max.y - MEDITATION_FIELD_TOP) < 1e-6, `平地顶 ${field.max.y}`);
 });
 
 test('同款共用一份几何、贴图、材质；没有 instanceColor；方形照 yaw 转；拆场景每份只放一次', () => {
