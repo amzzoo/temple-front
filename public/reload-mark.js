@@ -29,13 +29,13 @@ export function planReload(store, now, random = Math.random) {
 
 // 静坐：开始时存结束时间和时长，结束时清掉
 export function saveMed(store, med) {
-  try { if (med) store.setItem(MK, JSON.stringify({ end: med.end, mins: med.mins })); else store.removeItem(MK); } catch { /* 存不了：重载后就不接着坐 */ }
+  try { if (med) store.setItem(MK, JSON.stringify(med.id ? { end: med.end, mins: med.mins, id: med.id } : { end: med.end, mins: med.mins })); else store.removeItem(MK); } catch { /* 存不了：重载后就不接着坐 */ }
 }
-// 重载后：还没坐完的就接着坐（回传 { end, mins }），坐完了、坏掉的就清掉
+// 重载后：还没坐完的就接着坐（回传 { end, mins }，存了是哪个人物坐的就加 id，#330 接续失败要结束），坐完了、坏掉的就清掉
 export function loadMed(store, now) {
   try {
     const m = JSON.parse(store.getItem(MK) || 'null');
-    if (m && Number.isFinite(m.end) && m.end > now && Number.isFinite(m.mins) && m.mins > 0 && m.end - now <= m.mins * 60_000 + 1000) return { end: m.end, mins: m.mins };
+    if (m && Number.isFinite(m.end) && m.end > now && Number.isFinite(m.mins) && m.mins > 0 && m.end - now <= m.mins * 60_000 + 1000) return typeof m.id === 'string' && m.id ? { end: m.end, mins: m.mins, id: m.id } : { end: m.end, mins: m.mins };
     store.removeItem(MK);
   } catch { /* 用不了存储 */ }
   return null;

@@ -134,6 +134,22 @@ test('#212 入寺的快照：本地的静坐和服务器记的不一样，照本
   assert.equal(sitResync(true, undefined), true);
 });
 
+test('amzzoo/temple#330 接续失败、成了新人物（Fable 7414650555）：本地静坐跟着结束，不替新人物坐下', async () => {
+  const { medOnSnapshot } = await import('../public/conn.js');
+  // 线上 B 分页的情形：isspbiuz 在竹林坐着，断线超过宽限期，回来成了 nvg2q7wv（在入口、没在坐），本地 Med.on 还是 true
+  assert.deepEqual(medOnSnapshot(true, 'isspbiuz', 'nvg2q7wv', false), { end: true, send: null }, '换了人物：结束本地静坐，不送 sitting:true');
+  assert.deepEqual(medOnSnapshot(true, 'isspbiuz', 'nvg2q7wv', true), { end: true, send: false }, '新人物（不该发生）却在坐：结束，也请服务器起身');
+  assert.deepEqual(medOnSnapshot(true, 'isspbiuz', null, undefined), { end: true, send: null }, '回来只能观礼（满了）：没有自己的小人，静坐结束');
+  // 接上了（宽限期内回来，同一个人物）：照旧 #212，本地说了算
+  assert.deepEqual(medOnSnapshot(true, 'isspbiuz', 'isspbiuz', false), { end: false, send: true });
+  assert.deepEqual(medOnSnapshot(true, 'isspbiuz', 'isspbiuz', true), { end: false, send: null });
+  assert.deepEqual(medOnSnapshot(false, null, 'isspbiuz', true), { end: false, send: false });
+  assert.deepEqual(medOnSnapshot(false, 'isspbiuz', 'nvg2q7wv', false), { end: false, send: null }, '本地没在坐：换了人物也没事');
+  // 旧版页面存的静坐没有 id（升级重载前开始坐的）：不知道是谁坐的，照 #212 当成接上了
+  assert.deepEqual(medOnSnapshot(true, null, 'nvg2q7wv', false), { end: false, send: true });
+  assert.deepEqual(medOnSnapshot(true, null, null, undefined), { end: false, send: null }, '观礼：不送');
+});
+
 test('amzzoo/temple#332：握手慢、12 秒才打开，不会被 15 秒的快照计时关掉；打开后照样 15 秒没快照才重来', () => {
   const h = harness();
   h.conn.connect();

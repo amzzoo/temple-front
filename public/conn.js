@@ -17,6 +17,15 @@ import { decode } from './shared/wire.js';
 // 只看入寺的快照（观礼没有自己的小人）；之后的 ev:state 不用来结束本地静坐（可能是更早请求的回音，#54）
 export const sitResync = (localOn, serverSitting) => (!!localOn === !!serverSitting ? null : !!localOn);
 
+// 接续失败（断线超过宽限期、服务器给了新人物，或回来只能观礼；amzzoo/temple#330 Fable 7414650555）：本地这一座是旧人物坐的，跟着结束，
+// 不替新人物坐下（新人物在入口、不在原来的蒲团上；诚实原则 3：只画服务器确认过的）。接上了（同一个人物）照旧 sitResync。
+// medId：开始静坐时自己的 id（升级重载后从 sessionStorage 拿；旧版存的没有 id，不知道是谁坐的，当成接上了）；you：快照里自己的 id，观礼是 null
+// 回传 { end：本地要不要结束, send：要送的 sitting，不送是 null }
+export function medOnSnapshot(localOn, medId, you, serverSitting) {
+  if (localOn && medId && medId !== you) return { end: true, send: you && serverSitting ? false : null };
+  return { end: false, send: you ? sitResync(localOn, serverSitting) : null };
+}
+
 export function createConn({
   open,              // () => WebSocket（可能丢出例外）
   onOpen,            // (sock) => void：连上了，送 hello

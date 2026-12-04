@@ -9,7 +9,7 @@ import { createScene3D, createInert, webglOK } from './scene3d/index.js';
 import { createWalker, afterReject } from './walk.js';
 import { circuitPoints, lapRoute } from './scene3d/circuit.js';
 import { STEER_KEYS, steerDir, farthest } from './steer.js';
-import { createConn, sitResync } from './conn.js';
+import { createConn, medOnSnapshot } from './conn.js';
 import { setCool as markCool, coolLeft, recool } from './cooldown.js';
 import { reloadedFor, markReload, clearReload } from './reload-mark.js';
 import { planReload, saveMed, loadMed, ownPrefix, createVersionWatch } from './reload-mark.js'; // #330：协议升级时自己重载（放在已有的档里，私有侧的路由表不用改）
@@ -91,7 +91,7 @@ function shichen(h) {
 
 const Sel = { p: null };
 const SS = (() => { try { return sessionStorage; } catch { return null; } })(); // #330
-const Med = { on: false, end: 0, mins: 0, timer: 0, lock: null, bows: 0, standMove: null, pending: 0, cushion: null }; // standMove：静坐中送出、还没被服务器接受的那一步（#58）
+const Med = { on: false, id: null, end: 0, mins: 0, timer: 0, lock: null, bows: 0, standMove: null, pending: 0, cushion: null }; // standMove：静坐中送出、还没被服务器接受的那一步（#58）
 // pending：选了时长、已经送出 state、还在等服务器确认的分钟数（#344：服务器 ok 了才开始计时，蒲团被抢了 no:taken 如实说）；cushion：正要去坐的蒲团
 // 3D 画面（#30）。浏览器不支持 WebGL 就不画，入寺画面如实请访客换浏览器（不进寺、不连线）
 // 建画面失败（例如显卡驱动拒绝建立 WebGL 2）也一样：如实提示，不让整个页面停住
@@ -366,13 +366,13 @@ document.querySelectorAll('#ovSit .chips button').forEach((b) => b.addEventListe
   if (!send({ t: 'state', sitting: true })) { Med.pending = 0; toast(t('offline_act')); }
 }));
 function startMed(mins) {
-  Med.mins = mins; Med.on = true; Med.bows = 0; Med.standMove = null; Med.end = Date.now() + Med.mins * 60000; saveMed(SS, Med);
+  Med.mins = mins; Med.on = true; Med.id = S.me; Med.bows = 0; Med.standMove = null; Med.end = Date.now() + Med.mins * 60000; saveMed(SS, Med); // id：哪个人物坐的（#330 接续失败、成了新人物就结束）
   document.body.classList.add('med'); $('#sitRun').style.display = 'block';
   Sound.bell(0.75); scene.ring();
   wake(); updMed(); Med.timer = setInterval(updMed, 250);
 }
 // 协议升级自己重载以后（#330）：还没坐完的接着坐，画面照原来的结束时间倒数；不送 state，第一份快照的 sitResync 照本地对齐服务器
-{ const m = loadMed(SS, Date.now()); if (m) { Med.on = true; Med.mins = m.mins; Med.end = m.end; Med.bows = 0; Med.standMove = null; document.body.classList.add('med'); $('#sitRun').style.display = 'block'; wake(); updMed(); Med.timer = setInterval(updMed, 250); } }
+{ const m = loadMed(SS, Date.now()); if (m) { Med.on = true; Med.id = m.id || null; Med.mins = m.mins; Med.end = m.end; Med.bows = 0; Med.standMove = null; document.body.classList.add('med'); $('#sitRun').style.display = 'block'; wake(); updMed(); Med.timer = setInterval(updMed, 250); } }
 function wake() { try { navigator.wakeLock?.request('screen').then((l) => { Med.lock = l; }).catch(() => {}); } catch { /* 不支持 */ } }
 function updMed() {
   const left = Math.max(0, Med.end - Date.now());
@@ -743,7 +743,7 @@ function handle(m) {
       if (!m.http || !HW.got) lecture.refresh(); // 普通观礼每几秒一份快照：节目单只在第一次拿
       if (m.http) HW.got = true;
       scene.FX.meLabelUntil = performance.now() + 15000;
-      if (!m.watch) { const s = sitResync(Med.on, m.people.find((p) => p.id === m.you)?.sitting); if (s !== null) send({ t: 'state', sitting: s }); } // 本地和服务器的静坐不一样就照本地改（#212）
+      { const you = m.watch ? null : m.you, r = medOnSnapshot(Med.on, Med.id, you, you && m.people.find((p) => p.id === you)?.sitting); if (r.end) endMed(false, true); if (r.send !== null) send({ t: 'state', sitting: r.send }); } // 同一个人物：本地和服务器的静坐不一样就照本地改（#212）；接续失败成了新人物、或只能观礼：本地静坐跟着结束（#330）
       if (!m.watch && document.hidden) send({ t: 'state', away: true });
       break;
     }
