@@ -7,6 +7,7 @@ import {tilingUniforms,configureTiling,patchTiling} from './ground-tiling.js';
 import {patchPbrDistance} from './pbr-distance.js';
 import {weatheringUniforms,configureWeathering,patchWeathering} from './weathering.js';
 import {groundMixUniforms,configureGroundMix,patchGroundMix} from './ground-mix.js';
+import {brickToneUniforms,configureBrickTone,patchBrickTone,contrasted,linearMean,PHOTO_BRICK_MEAN,BRICK_NORMAL_RATIO} from './brick-tone.js';
 // UV repeat counts account for the scene's UV units and the physical tile sizes.
 const photoRepeat={brick:[.56/2.5,.4/2.5],ground:[2.5,2.5],stone:[1/1.53,1/1.53],paving:[1/1.8,1/1.8],wood:[1,1]};
 // 世界坐标的米制 UV，整面墙合并后砖缝仍连续。
@@ -26,7 +27,7 @@ export function createSurfaces(maxAnisotropy=1, loadImage=null, reportPhotos, st
   brick.needsUpdate=true;
   const normal=normalMap(height,n),grain=normalMap(Float32Array.from({length:n*n},()=>.5+r()*.1),n),terrain=terrainTexture(),mats=new Map();
   const textures=[brick,normal,grain,terrain],tiling=tilingUniforms();
-  const pbrRange={value:24},weather=weatheringUniforms(),groundMix=groundMixUniforms();
+  const pbrRange={value:24},weather=weatheringUniforms(),groundMix=groundMixUniforms(),brickTone=brickToneUniforms(),brickMean=linearMean(pixels);
   let options;
   function anisotropy(){
     return options.anisotropy.on?Math.min(maxAnisotropy,Math.round(options.anisotropy.samples)):1;
@@ -42,7 +43,7 @@ export function createSurfaces(maxAnisotropy=1, loadImage=null, reportPhotos, st
   function material(kind='stone'){
     if(!mats.has(kind)){
       const m=new THREE.MeshStandardMaterial({vertexColors:kind!=='ground',roughness:.94,metalness:0,color:kind==='ground'?0xb8ad93:0xffffff});
-      const ground=kind==='ground';
+      const ground=kind==='ground',brickish=kind==='brick'||kind==='brickDetail';
       m.onBeforeCompile=shader=>{
         shader.uniforms.jsPbrRange=pbrRange;
         if(ground){
@@ -52,8 +53,9 @@ export function createSurfaces(maxAnisotropy=1, loadImage=null, reportPhotos, st
         }
         patchPbrDistance(shader,THREE.ShaderChunk,ground);
         if(!ground){Object.assign(shader.uniforms,weather);patchWeathering(shader);} // 墙脚风化、青苔（#74）：开关、强度只改 uniform，不重新编译
+        if(brickish){Object.assign(shader.uniforms,brickTone);patchBrickTone(shader,THREE.ShaderChunk);} // 砖墙色图对比、大范围色差（#74 墙面 B）
       };
-      m.customProgramCacheKey=()=>ground?'temple-ground-pbr-mix':'temple-pbr-weather';
+      m.customProgramCacheKey=()=>ground?'temple-ground-pbr-mix':brickish?'temple-pbr-weather-brick':'temple-pbr-weather';
       mats.set(kind,m);
       if(options)apply();
     }
@@ -69,14 +71,20 @@ export function createSurfaces(maxAnisotropy=1, loadImage=null, reportPhotos, st
     for(const texture of textures)filterTexture(texture);
     configureTiling(tiling,options);
     pbrRange.value=options.pbr.on?options.pbr.distance:0;
-    configureWeathering(weather,options);configureGroundMix(groundMix,options);
-    for(const [kind,m] of mats){
-      const photo=photos?.get(kind);
+    configureWeathering(weather,options);configureGroundMix(groundMix,options);configureBrickTone(brickTone,options);
+    const colorMap=kind=>{
       const showColor=kind==='ground' ? options.terrain.on : kind!=='brick'||options.bricks.on;
       const procedural=kind==='brick'?brick:kind==='ground'?terrain:null;
-      const map=showColor ? photo?.color??procedural : null;
+      return showColor ? photos?.get(kind)?.color??procedural : null;
+    };
+    // 近处立体砖没有颜色贴图：底色乘上远处整面墙那张贴图（对比调过以后）的平均亮度，近远色调一致
+    const brickMap=colorMap('brick'),detailTone=brickMap?contrasted(brickMap===brick?brickMean:PHOTO_BRICK_MEAN):1;
+    for(const [kind,m] of mats){
+      const photo=photos?.get(kind);
+      const map=colorMap(kind);
       const allMaps=options.allMaps.on;
-      const normalMap=allMaps&&options.normals.on ? photo?.normal??(kind==='brick'?normal:grain) : null;
+      // 近处立体砖照实验 C：只有几何、每块砖的颜色和大范围色差，不加法线贴图
+      const normalMap=allMaps&&options.normals.on&&kind!=='brickDetail' ? photo?.normal??(kind==='brick'?normal:grain) : null;
       const aoMap=allMaps?photo?.ao??null:null;
       const roughnessMap=allMaps?photo?.rough??null:null;
       for(const texture of [map,normalMap,aoMap,roughnessMap])filterTexture(texture);
@@ -85,7 +93,8 @@ export function createSurfaces(maxAnisotropy=1, loadImage=null, reportPhotos, st
         Object.assign(m,{map,normalMap,aoMap,roughnessMap,flatShading});
         m.needsUpdate=true;
       }
-      m.normalScale.setScalar(options.normals.strength);
+      m.normalScale.setScalar(options.normals.strength*(kind==='brick'?BRICK_NORMAL_RATIO:1));
+      if(kind==='brickDetail')m.color.setScalar(detailTone);
       m.aoMapIntensity=.65;
       if(kind==='ground')m.color.setScalar(options.terrain.on?1-options.terrain.strength*.3:.67);
     }
