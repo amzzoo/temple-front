@@ -50,6 +50,8 @@ export const SETTINGS = [
   // ---------- 寺院 ----------
   row('courts', 'int', COURTS, 0, '院落数（每座一间讲堂）', { group: '寺院', unit: '座', browser: true,
     note: '院落越多寺越长；访客的页面会自动重新载入新的地图' }),
+  row('avatars', 'int', 1, 1, '人物外观用几款（1 = 只用第一款；2 = 第一、二款按访客 id 各一半）', { group: '寺院', unit: '款', max: 2, live: true, browser: true,
+    note: '维护者 2026-12-04（#168 7413666919）：默认只用第一款；改成 2 才下载第二款，马上生效' }),
   // ---------- 兴趣范围（每人只收到最近几个人的动静） ----------
   row('near.k', 'int', NEAR.k, 1, '排进前几名就看得到', { group: '兴趣范围', live: true, unit: '人' }),
   row('near.exit', 'int', NEAR.exit, 1, '掉出前几名才看不到（要 ≥ 上一项）', { group: '兴趣范围', live: true, unit: '人' }),

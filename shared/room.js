@@ -179,6 +179,11 @@ export function posAt(p, t) {
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{16,64}$/;
 export const validToken = (s) => typeof s === 'string' && TOKEN_RE.test(s);
+// 人数分类（#579）：人物上的 tg。0 普通访客（不写）、1 测试、2 维护、3 NPC（预留，现在没有）。票只换得到 1、2（server/badges.js）
+export const KINDS = Object.freeze(['visitors', 'test', 'maint', 'npc']);
+const TAGS = new Set([1, 2, 3]);
+export const TAG_TTL_MS = 24 * 3600_000; // 带标识的 token 表：最后一次上线或断线后留 24 小时
+export const TAG_MAX = 200;              // 最多记几个 token（最旧的先丢）：线上开发、测试的人，不会多
 
 function randomId(rand) {
   const c = 'abcdefghijkmnpqrstuvwxyz23456789';
@@ -247,6 +252,32 @@ export class Room {
     for (const [id, w] of Object.entries(maps || { [DEFAULT_MAP]: world })) this.maps[id] = new MapState(id, w, actions);
     this.defaultMap = Object.keys(this.maps)[0];
     this._mc = Object.create(null); for (const id of Object.keys(this.maps)) this._mc[id] = 0; this.mcVersion = 0; // 每张图在场的人数（#414 第 4 步）：跟着 present 一起加减
+    // 人数分类（#579 7414595932 b）：在线的人照 p.tg 分成 KINDS 几种，跟着 present 在同几处加减（_tally），不扫全寺。
+    // 公开的数字（访客看到的在线人数、各图人数、门口人数）只数普通访客；容量、候补、限流、兴趣范围照旧用实际的 present
+    this.kinds = KINDS.map(() => 0);
+    this._mcPub = Object.create(null); for (const id of Object.keys(this.maps)) this._mcPub[id] = 0; // 每张图在场的普通访客
+    // 带标识的 token（#579 a）：兑换票时记下，宽限期过了、同一个 token 再回来，新建人物时照它给回标识。TAG_TTL_MS 到期，最多 TAG_MAX 个（最旧的先丢），也进存档
+    this.tagged = new Map(); // token -> { tg, exp }
+  }
+
+  // 在线的人数跟着改（#72、#414、#579）：p 上线 d = 1、下线 d = -1。p.tg 只在这个人不在线时改（新建、读存档），所以加减永远对得上
+  _tally(p, d) {
+    const k = this.mcKey(p);
+    this.present += d; this._mc[k] += d; this.kinds[p.tg || 0] += d;
+    if (!p.tg) this._mcPub[k] += d;
+    this.mcVersion++;
+  }
+  // 记下（或续期）这个 token 的标识：兑换时、带标识的人上线和断线时（宽限期从断线算，续期后一定比宽限期长）
+  _remember(token, tg) {
+    if (!tg) return;
+    this.tagged.delete(token); this.tagged.set(token, { tg, exp: this.now() + TAG_TTL_MS }); // 删了再放：Map 的顺序就是最近一次记下的顺序
+    while (this.tagged.size > TAG_MAX) this.tagged.delete(this.tagged.keys().next().value);
+  }
+  tagOf(token) {
+    const e = this.tagged.get(token);
+    if (!e) return 0;
+    if (e.exp <= this.now()) { this.tagged.delete(token); return 0; }
+    return e.tg;
   }
 
   // 这个人所在的地图（不认得的地图就是默认地图）。"在不在这张图"一律照它（服务器的 mapOfP 是同一个规则，#414 审计第 3 点）
@@ -290,7 +321,11 @@ export class Room {
     if (this.now() - k.t0 >= this.actions[k.a].dur) { p.act = null; return null; }
     return k;
   }
-  presentCount() { return this.present; }
+  presentCount() { return this.present; } // 实际在线（含带标识的人）：容量、候补、负载用它
+  publicCount() { return this.kinds[0]; }   // 公开的在线人数（#579）：只数普通访客，访客看到的都用它
+  // 后台、/health、opstats 并列显示（#579 d）：加起来就是 presentCount()
+  kindCounts() { const k = this.kinds; return { visitors: k[0], test: k[1], maint: k[2], npc: k[3] }; }
+  publicMapCounts() { return { ...this._mcPub }; } // 每张图在场的普通访客（访客看到的各图人数）
   // 每张图在场的真实人数（#414 第 4 步，山门显示各区人数）：照人数，不照兴趣范围的区域计数（没有人在看的图不会重建索引，那个数会停住，#429 审计第 4 点）。
   // 加起来就是 presentCount()；最多每 count.ms 算一次（和全寺人数一起发）
   // 跟着 join / disconnect / remove / go 加减（和 present 一样，#432 审计第 2 点：不要每次扫全寺的人），回一份复本
@@ -300,6 +335,12 @@ export class Room {
     const o = {}; for (const id of Object.keys(this.maps)) o[id] = 0;
     for (const p of this.people.values()) if (p.online) o[this.mcKey(p)]++;
     return o;
+  }
+  // 同上，分类和公开的各图人数也照扫一遍（只给测试对照）
+  countsScan() {
+    const kinds = KINDS.map(() => 0), mcPub = {}; for (const id of Object.keys(this.maps)) mcPub[id] = 0;
+    for (const p of this.people.values()) if (p.online) { kinds[p.tg || 0]++; if (!p.tg) mcPub[this.mcKey(p)]++; }
+    return { kinds, mcPub };
   }
   mcKey(p) { return p.map != null && Object.prototype.hasOwnProperty.call(this.maps, p.map) ? p.map : this.defaultMap; }
   where(id, t = this.now()) { const p = this.people.get(id); return p ? posAt(p, t) : null; }
@@ -334,7 +375,7 @@ export class Room {
     const me = you != null && this.people.get(you), M = me ? this.mapOf(me) : this.map0;
     const list = [...this.people.values()].filter((p) => p.id === you || (this.mapOf(p) === M && (!visible || visible.has(p.id))));
     return {
-      t: 'snapshot', you, map: M.id, now: this.now(), count: this.presentCount(), mc: this.mapCounts(), // map：这份快照是哪一张图（#414：画面照它换地图）；mc：每张图在场的人数（第 4 步）
+      t: 'snapshot', you, map: M.id, now: this.now(), count: this.publicCount(), mc: this.publicMapCounts(), // map：这份快照是哪一张图（#414：画面照它换地图）；mc：每张图在场的人数（第 4 步）；都只数普通访客（#579）
       people: list.map((p) => this.pub(p)),
       ...M.pub(this.now()), // 供奉，和这张图有的菜园、落叶、砖
     };
@@ -353,14 +394,16 @@ export class Room {
 
   // ---------- 在场 ----------
   // 同一个 token 在宽限期内回来，接管原来的座位和静坐状态。
-  // tag（#579）：服务器兑换了 hello 带的票才给（1 测试、2 维护）；只有这次新建人物才用，回来的人照原来的。不写进存档（toJSON 不带），重启后变回普通访客
+  // tag（#579）：服务器兑换了 hello 带的票才给（1 测试、2 维护）；只有这次新建人物才用，回来的人照原来的。
+  // 没有票、但这个 token 记在 tagged 里（宽限期过了又回来，#579 a）：新建人物照表给。p.tg 写进存档，重启后照旧
   join(token, tag = 0) {
     if (!validToken(token)) return { error: 'hello' };
     const known = this.byToken.get(token);
     if (known) {
       const p = this.people.get(known);
-      if (!p.online) { this.present++; this._mc[this.mcKey(p)]++; this.mcVersion++; } // 已经在线的同一个 token 再 hello：人数不变
+      if (!p.online) this._tally(p, 1); // 已经在线的同一个 token 再 hello：人数不变
       p.online = true; p.away = false; p.leftAt = 0;
+      this._remember(token, p.tg);
       return { person: p, resumed: true, events: [this.stateEv(p)] };
     }
     const seat = this.freeSeat();
@@ -374,8 +417,9 @@ export class Room {
       sitting: false, away: false, online: true, leftAt: 0,
       last: {},
     };
-    if (tag === 1 || tag === 2) p.tg = tag;
-    this.people.set(id, p); this.present++; this._mc[this.mcKey(p)]++; this.mcVersion++;
+    const tg = tag === 1 || tag === 2 ? tag : this.tagOf(token);
+    if (tg) { p.tg = tg; this._remember(token, tg); }
+    this.people.set(id, p); this._tally(p, 1);
     this.byToken.set(token, id);
     return { person: p, resumed: false, events: [{ t: 'ev', a: 'join', p: this.pub(p) }] };
   }
@@ -384,7 +428,8 @@ export class Room {
   disconnect(id) {
     const p = this.people.get(id);
     if (!p || !p.online) return { events: [] };
-    p.online = false; p.leftAt = this.now(); this.present--; this._mc[this.mcKey(p)]--; this.mcVersion++;
+    this._tally(p, -1); p.online = false; p.leftAt = this.now();
+    this._remember(p.token, p.tg); // 宽限期从这一刻算：表里的期限一定比它长
     p.carry = 0; // 挑着的水（#369）：断线就倒回井里，不会凭空进缸
     p.brick = 0; // 抱着的砖（#367）：断线就放回砖堆，工地不会凭空多
     return { events: [this.stateEv(p)] };
@@ -408,7 +453,7 @@ export class Room {
   remove(id) {
     const p = this.people.get(id);
     if (!p) return { events: [] };
-    if (p.online) { this.present--; this._mc[this.mcKey(p)]--; this.mcVersion++; }
+    if (p.online) this._tally(p, -1);
     this.unsit(p);
     this.people.delete(id); this.byToken.delete(p.token);
     return { events: [onMap({ t: 'ev', a: 'leave', id }, this.mapOf(p).id)] };
@@ -665,8 +710,9 @@ export class Room {
     p.carry = 0; p.brick = 0;         // 水回到井里、砖回到砖堆（和断线一样）
     p.act = null; p.moves = []; p.last[a] = t;
     const at = this.spawnPoint(this.maps[to]);
-    if (p.online) { this._mc[this.mcKey(p)]--; this._mc[this.mcKey({ map: to })]++; this.mcVersion++; } // 各图人数跟着换
+    if (p.online) this._tally(p, -1); // 各图人数跟着换（分类、公开的各图人数也一起）：旧图减、新图加
     p.map = to; p.x = p.dx = at.x; p.z = p.dz = at.z; p.mt = t;
+    if (p.online) this._tally(p, 1);
     return { reply: [], from: M.id };
   }
 
@@ -705,8 +751,10 @@ export class Room {
         const o = { id: p.id, token: p.token, seat: p.seat, color: p.color, n: p.n, sitting: p.sitting, x: r2(c.x), z: r2(c.z) };
         if (!p.online) o.leftAt = p.leftAt; // 已经断线的人：照原来离开的时间算宽限期，重启不让他多留（#327）
         if (this.mapOf(p) !== M0) o.map = p.map;
+        if (p.tg) o.tg = p.tg; // 标识（#579 a）：重启后照旧，不被算进公开人数
         return o;
       }),
+      ...(this.tagged.size ? { tags: [...this.tagged].map(([token, e]) => [token, e.tg, e.exp]) } : {}), // 没有就不写：旧的存档样子不变
       ...M0.toJSON(),
       ...(others.length ? { maps: Object.fromEntries(others.map((M) => [M.id, M.toJSON()])) } : {}),
     };
@@ -731,8 +779,15 @@ export class Room {
         id: q.id, token: q.token, seat: q.seat, color: (q.color | 0) % 8, n: nameOk ? q.n : this.freeName(), map: M.id, sitting: known && !!q.sitting,
         x: at.x, z: at.z, dx: at.x, dz: at.z, mt: t, moves: [],
         away: false, online: false, leftAt: Number.isFinite(q.leftAt) && q.leftAt > 0 && q.leftAt <= t ? q.leftAt : t, last: {},
+        ...(TAGS.has(q.tg) ? { tg: q.tg } : {}), // 读回的人都不在线，计数不用动；不认得的值照普通访客
       });
       this.byToken.set(q.token, q.id);
+    }
+    // 带标识的 token 表（#579 a）：照存档的顺序放回（最旧的在前），过期的、不认得的不要
+    if (Array.isArray(d.tags)) for (const e of d.tags) {
+      if (!Array.isArray(e) || !validToken(e[0]) || !TAGS.has(e[1]) || !Number.isFinite(e[2]) || e[2] <= t) continue;
+      this.tagged.delete(e[0]); this.tagged.set(e[0], { tg: e[1], exp: Math.min(e[2], t + TAG_TTL_MS) });
+      while (this.tagged.size > TAG_MAX) this.tagged.delete(this.tagged.keys().next().value);
     }
     // 蒲团照"谁坐在哪个蒲团上"重建（#344），每张图各自一份；旧存档里两个人坐在同一个蒲团上（锁之前的资料）：留先读到的，后面的改成站着
     for (const M of Object.values(this.maps)) M.cushions.clear();
