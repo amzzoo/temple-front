@@ -33,8 +33,9 @@ export function createLecturePlayer({ root, media, listenButton = null, t, now, 
   function update() {
     if(disposed)return;
     const options=config(), clock=now(), here=positionless()?null:place();
-    if(here&&here.id!==hall?.id){ // 换了一处：放掉原来的音源，回到"开始听"之前
-      if(hall){release();blocked=false;failed=false;pending=false;generation++;} // 新的一处只试一次；"停止听"照旧记着
+    if(here&&here.id!==hall?.id){ // 换了一处：节目不同就放掉原来的音源（新的一处只试一次；"停止听"照旧记着）
+      const same=!!source&&!!program&&playingAt(clock,progAt(here),options).episode?.src===source; // 同一个节目（露天说法场和主堂）：接着放，不重新载入
+      if(hall&&!same){release();blocked=false;failed=false;pending=false;generation++;}
       hall=here;renderLinks(progAt(hall)?.links);
     }
     frame=program?playingAt(clock,progAt(hall),options):{state:'empty'};
