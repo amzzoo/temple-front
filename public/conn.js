@@ -114,3 +114,48 @@ export function createConn({
     get reconnects() { return reconnects; },
   };
 }
+
+// 入寺各阶段的时间（amzzoo/temple#588 Fable 7416763664）：「正在入寺」很久时，截 Console 那一行就看得出卡在哪一段。
+// 只在这个浏览器、只印在 Console，不送服务器。时间是 performance.now()（页面开始载入 = 0），毫秒。
+// mark(name)：第一次到这一段（app 模组开始跑、cfg 拿到设定、stage1–3 载入画面、enter 入寺、snap 拿到快照）；
+// sock(ws)：每条 WebSocket 记 c 建立 / o 打开 / x 关闭和关闭代码（没有就是 -）。enter 之后 limitMs 还没拿到快照就印一行 slow，
+// 之后接上了再印一行 live 说总共多久。只看这一次入寺：拿到快照以后的断线重连不再记。
+export const ENTRY_STAGES = ['app', 'cfg', 'stage1', 'stage2', 'stage3', 'enter', 'snap'];
+export function createEntryTiming({
+  now = () => performance.now(),
+  print = (s) => console.warn(s),
+  timers = { set: (f, ms) => setTimeout(f, ms), clear: (id) => clearTimeout(id) },
+  env = () => ({}),  // 印的时候顺便记的（网络在不在、分页在不在前景、页面版本、状态…）
+  limitMs = 15000,
+  maxSocks = 20,
+} = {}) {
+  const at = {}, socks = [];
+  let timer = 0, printed = false, over = false;
+  const r = (x) => (x == null ? '-' : Math.round(x));
+  function line(kind) {
+    const st = ENTRY_STAGES.map((k) => `${k}=${r(at[k])}`).join(' ');
+    const ws = socks.length ? socks.map((s, i) => `ws${i + 1}=c${r(s.c)}/o${r(s.o)}/x${r(s.x)}${s.code != null ? `/${s.code}` : ''}`).join(' ') : 'ws=none';
+    let extra = '';
+    try { extra = Object.entries(env()).map(([k, v]) => `${k}=${v}`).join(' '); } catch { /* 记不到就不记 */ }
+    return `[jingshan entry ${kind}] now=${r(now())} ${st} ${ws}${extra ? ' ' + extra : ''}`;
+  }
+  return {
+    mark(name) {
+      if (over || at[name] != null) return;
+      at[name] = now();
+      if (name === 'enter') timer = timers.set(() => { timer = 0; if (!over) { printed = true; print(line('slow')); } }, limitMs);
+      if (name === 'snap') { over = true; timers.clear(timer); if (printed) print(line('live')); }
+    },
+    sock(ws) {
+      if (over || socks.length >= maxSocks) return ws;
+      const s = { c: now() };
+      socks.push(s);
+      try {
+        ws.addEventListener('open', () => { s.o = now(); });
+        ws.addEventListener('close', (e) => { s.x = now(); s.code = e?.code; });
+      } catch { /* 模拟的 WebSocket */ }
+      return ws;
+    },
+    line,
+  };
+}
