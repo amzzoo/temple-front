@@ -24,9 +24,9 @@ export function createLecturePlayer({ root, media, listenButton = null, t, now, 
   let program=null, loadFailed=false, failed=false, pending=false, generation=0, source=null, cycle=null, frame={state:'empty'}, disposed=false;
   const closeButton=listenButton?root.querySelector('[data-lecture="close"]'):null, about=root.querySelector('[data-lecture="about"]'), sourceEl=root.querySelector('[data-lecture="source"]');
   let expanded=false, shown=false, hinted=false, hall=null;
-  const progAt=(p)=>program?programFor(program,p||MAIN):null;
+  const progAt=(p)=>program?programFor(program,p||MAIN,config()):null; // 带上后台设定：说法场放哪种佛号、咒语（lecture.dais），换了马上生效（#76 #581）
   // 只有外部链接、没有站内节目的：门牌和面板写"站外收听"，不像寺里正在播（#76 窗口1 Fable 7350787074）
-  const signOf=(p)=>{const s=hallSign(program,p);return {...s,offsite:s.ready&&progAt(p).episodes.length===0};};
+  const signOf=(p)=>{const s=hallSign(program,p,config());return {...s,offsite:s.ready&&progAt(p).episodes.length===0};};
   let manual=false, optOut=!!optedOut, blocked=false, zeroSince=null, level=0; // manual：观礼的人按了"开始听"；optOut：按了"停止听"（再按"开始听"才清掉）
   const text=(el,value)=>{if(el.textContent!==value)el.textContent=value;};
   const release=()=>{if(!source)return;media.pause();media.removeAttribute('src');media.load();source=null;cycle=null;}; // 不再下载
