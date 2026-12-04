@@ -305,20 +305,29 @@ export function createScene3D(cv, opts) {
     cushionHits.n++; if (c) cushionHits.raw++; if (c && !blocked) cushionHits.ok++; cushionHits.ms = performance.now() - t0; cushionHits.max = Math.max(cushionHits.max, cushionHits.ms);
     return c && !blocked ? c : null;
   }
+  // 这一点能点的是什么：滑鼠指到（hit，变手指）和点一下（tapAt）都只用这一份（amzzoo/temple#368 #360 维护者 2026-12-04：两份清单漏过绕塔）。
+  // 照这个顺序，第一个碰到的算：人 → 物件（香炉、钟、灯台、菜畦、水缸、水井、砖堆、工地、地图入口）→ 绕塔 → 落叶 / 扫把 / 木桩 / 石圈 → 蒲团 → 拜垫；
+  // 都没有是 null（地上走路、佛像、装饰、被墙挡住的不算能点，普通指针）。只在滑鼠事件、点一下时算，不是每帧。
+  function targetAt(x, y) {
+    if (S.status !== 'live' && S.status !== 'demo') return null;
+    const p = personAt(x, y); if (p) return { kind: 'person', p };
+    const a = objectAt(x, y); if (a) return { kind: 'object', key: a };
+    if (circuitMark) { aim(x, y); const d = circuitMark.hit(ray); if (d !== null && !occludedBefore(d)) return { kind: 'object', key: 'circuit' }; } // 绕塔的柱子、石板、幡（#360）
+    const l = leafAt(x, y); if (l !== null) return { kind: 'object', key: 'leaf' + l }; // 落叶堆和扫把、木桩、石头（#368）：交给 app.js 照物件的名字处理
+    const c = tapCushion && cushionHit(x, y); if (c) return { kind: 'cushion', c };
+    const m = tapMat && matHit(x, y); if (m) return { kind: 'mat', m };
+    return null;
+  }
+  let tapProbe = null; // 只给测试用（debug.tapProbe）：设了就把点到的东西交给它、不真的去做，冒烟测试拿来对"手指"和"点一下"是不是同一个
   // 点一下：点到人就交给 app.js（打开名牌）；点到物件就去做那个动作；不然算出地面上的点，交给 walk.js 走过去（走不到由 app.js 提示）
   function tapAt(x, y) {
     if (S.status !== 'live' && S.status !== 'demo') return;
-    const who = personAt(x, y);
-    if (who) { tapPerson?.(who); return; }
-    const act = objectAt(x, y);
-    if (act) { tapObject?.(act); return; }
-    if (circuitMark && (S.status === 'live' || S.status === 'demo')) { aim(x, y); const d = circuitMark.hit(ray); if (d !== null && !occludedBefore(d)) { tapObject?.('circuit'); return; } }
-    const leaf = leafAt(x, y); // 落叶堆（#368）：交给 app.js 照物件的名字处理
-    if (leaf !== null) { tapObject?.('leaf' + leaf); return; }
-    const cushion = cushionHit(x, y);
-    if (cushion && tapCushion) { tapCushion(cushion); return; }
-    const mat = matHit(x, y);
-    if (mat && tapMat) { tapMat(mat); return; }
+    const t = targetAt(x, y);
+    if (tapProbe) { tapProbe(t); return; }
+    if (t?.kind === 'person') { tapPerson?.(t.p); return; }
+    if (t?.kind === 'object') { tapObject?.(t.key); return; }
+    if (t?.kind === 'cushion') { tapCushion(t.c); return; }
+    if (t?.kind === 'mat') { tapMat(t.m); return; }
     aim(x, y);
     const h = groundHit(ray.ray.origin, ray.ray.direction, effects.relief.on ? gy : null, effects.relief.max, effects.relief.box); if (!h) return;
     const g = { x: Math.round(h.x * 100) / 100, z: Math.round(h.z * 100) / 100 }; // 和协议一样到公分
@@ -501,8 +510,8 @@ export function createScene3D(cv, opts) {
     setLecture: (frame) => lectureStage.setFrame(frame),
     lectureVolume: (position) => lectureStage.volumeAt(position),
     lecturePlace: (position) => lectureStage.placeAt(position), lecturePlaces: lectureStage.places, // 分堂（#76 P2）
-    // 滑鼠移到人、物件、落叶堆 / 扫把 / 木桩 / 石头（#368）、蒲团、拜垫上时变成手指（选人是在"点一下"时，见 tapAt；按下去时还不知道是不是拖动镜头）
-    hit: (x, y) => { const p = personAt(x, y); if (p) return { kind: 'person', p }; const a = objectAt(x, y); if (a) return { kind: a }; const l = leafAt(x, y); if (l !== null) return { kind: 'leaf' + l }; const c = cushionHit(x, y); if (c) return { kind: 'cushion', c }; const m = matHit(x, y); return m ? { kind: 'mat', m } : null; },
+    // 滑鼠指到的地方能不能点（变不变手指）：和点一下（tapAt）是同一个 targetAt，两边不会再各漏各的（#368 #360）
+    hit: targetAt,
     palette: () => null,
     seat,
     invalidate() {}, ring() {}, flare() {}, arc,
@@ -534,6 +543,6 @@ export function createScene3D(cv, opts) {
       renderer.renderLists.dispose(); if (ownRenderer) renderer.dispose(); // 借来的 renderer 留给下一个画面
       else resetShadowDepth(renderer); // 它的影子深度材质还指着刚放掉的贴图：标成要重选程式，下一个画面不会把旧贴图传回 GPU（#74）
     },
-    debug: { cushionHits: () => ({ ...cushionHits }), sweep: () => sweepPiles.debug(), backgroundBuddha: () => backgroundBuddha.debug(), circuit: () => ({ post: circuitMark?.post ?? null, start: circuitMark?.start ?? null, arm, dist: cam.dist, yaw: cam.yaw, circling: !!opts.circling?.(), cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z } }), stats: () => ({rain:rain.visible,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,dpr:renderer.getPixelRatio(),initMs,timings:[...timings],clouds:clouds.count(),sunShadow:sunShadows.active(),shadowResolution:sunShadows.resolution(),lampShadow:templeLights.shadowActive()}), lecture: () => lectureStage.debug(), cam, me: () => ({ x: me.position.x, z: me.position.z, ry: me.rotation.y, visible: me.visible }), tapAt, objectAt, target: () => selRing.visible, sky: () => ({ h: lastSkyH, weather: lastWeather, ...palette, monkLight, rainVisible: rain.mesh.visible, rainCount: rain.count }), people: () => people.count(), crowd: () => crowd.count, monkLod: () => people.monkCounts(), seatOf: (id) => { const p = S.people.get(id); return p ? seat(p) : null; }, screenOf: (key) => { const o = typeof key === 'string' ? WORLD.objects[key] : key; if (!o) return null; v3.set(o.x, o.y ?? 1.0, o.z).project(camera); return { x: ((v3.x + 1) / 2) * W, y: ((1 - v3.y) / 2) * H }; } },
+    debug: { cushionHits: () => ({ ...cushionHits }), sweep: () => sweepPiles.debug(), backgroundBuddha: () => backgroundBuddha.debug(), circuit: () => ({ post: circuitMark?.post ?? null, start: circuitMark?.start ?? null, arm, dist: cam.dist, yaw: cam.yaw, circling: !!opts.circling?.(), cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z } }), stats: () => ({rain:rain.visible,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,dpr:renderer.getPixelRatio(),initMs,timings:[...timings],clouds:clouds.count(),sunShadow:sunShadows.active(),shadowResolution:sunShadows.resolution(),lampShadow:templeLights.shadowActive()}), lecture: () => lectureStage.debug(), cam, me: () => ({ x: me.position.x, z: me.position.z, ry: me.rotation.y, visible: me.visible }), tapAt, objectAt, targetAt, tapProbe: (fn) => { tapProbe = typeof fn === 'function' ? fn : null; }, target: () => selRing.visible, sky: () => ({ h: lastSkyH, weather: lastWeather, ...palette, monkLight, rainVisible: rain.mesh.visible, rainCount: rain.count }), people: () => people.count(), crowd: () => crowd.count, monkLod: () => people.monkCounts(), seatOf: (id) => { const p = S.people.get(id); return p ? seat(p) : null; }, screenOf: (key) => { const o = typeof key === 'string' ? WORLD.objects[key] : key; if (!o) return null; v3.set(o.x, o.y ?? 1.0, o.z).project(camera); return { x: ((v3.x + 1) / 2) * W, y: ((1 - v3.y) / 2) * H }; } },
   };
 }

@@ -70,10 +70,32 @@ test('点扫把、木桩、石头对得到第几处；黄土那块不算（点�
   }
 });
 
+test('点得到的框比看到的粗（#368 2026-12-04：竹柄、木桩只有两三个像素）：从旁边斜看，偏一点也点得到；离远了、黄土上不算', () => {
+  const w = buildWorld(), s = createSweep(new THREE.Scene(), w), ray = new THREE.Raycaster(), PICK_OUT = 0.6;
+  assert.ok(s.pick && !s.pick.parent, '点得到的框不加进场景、不画');
+  for (const b of s.debug().brooms) {
+    const dx = b.x - b.stake.x, dz = b.z - b.stake.z, L = Math.hypot(dx, dz), ux = -dz / L, uz = dx / L; // 和桩→扫把垂直的方向
+    for (const [x, z, y] of [[b.stake.x, b.stake.z, 1.2], [b.x, b.z, 0.2], [(b.x + b.stake.x) / 2, (b.z + b.stake.z) / 2, 0.9]]) {
+      for (const off of [0, 0.12, -0.12]) { // 像镜头那样从外面 8 米、高 4 米往下看，瞄准点往左右（桩→扫把的方向）偏 12 公分
+        const tx = x + (dx / L) * off, tz = z + (dz / L) * off, from = new THREE.Vector3(tx - ux * 8, y + 4, tz - uz * 8);
+        ray.set(from, new THREE.Vector3(tx, y, tz).sub(from).normalize());
+        assert.equal(s.siteAt(ray), b.n, 'leaf' + b.n + ' 瞄 (' + x.toFixed(1) + ',' + y + ',' + z.toFixed(1) + ') 偏 ' + off + ' 点不到');
+      }
+    }
+    for (const off of [PICK_OUT, -PICK_OUT]) { // 从正上方往下看：框往里（黄土）、往外（石圈外面）0.6 米都不算，照样点地走过去
+      const mx = (b.x + b.stake.x) / 2 + ux * off, mz = (b.z + b.stake.z) / 2 + uz * off;
+      ray.set(new THREE.Vector3(mx, 5, mz), new THREE.Vector3(0, -1, 0));
+      assert.equal(s.siteAt(ray), null, 'leaf' + b.n + ' 框旁边 ' + off + ' 米还算点到（框太大会挡住点地走路）');
+    }
+  }
+});
+
 test('index.js：点到扫把交给 app.js；把自己的位置交给落叶的画面', () => {
   const src = fs.readFileSync(new URL('../public/scene3d/index.js', import.meta.url), 'utf8');
   assert.match(src, /const site = pile === null \? sweepPiles\.siteHit\(ray\) : null;/);
   assert.match(src, /return occludedBefore\(pile !== null \? h\.distance : site\.d\) \? null : pile \?\? site\.n;/, '隔墙不算（#368 23:11）');
-  assert.match(src, /const l = leafAt\(x, y\); if \(l !== null\) return \{ kind: 'leaf' \+ l \};/, '滑鼠指到扫把、木桩、石头、落叶变手指，和点一下用同一个 leafAt');
+  assert.match(src, /const l = leafAt\(x, y\); if \(l !== null\) return \{ kind: 'object', key: 'leaf' \+ l \};/, '扫把、木桩、石头、落叶在 targetAt 里');
+  assert.match(src, /hit: targetAt,/, '滑鼠指到（手指）和点一下（tapAt）是同一个 targetAt（#368 2026-12-04）');
+  assert.match(src, /function tapAt\(x, y\) \{\n.*\n    const t = targetAt\(x, y\);/);
   assert.match(src, /sweepPiles\.update\(live \? S\.leaves : null, Date\.now\(\) \+ \(S\.offset \|\| 0\), tms, p \? posAt\(p, Date\.now\(\)\) : null\)/);
 });

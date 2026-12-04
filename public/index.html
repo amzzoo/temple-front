@@ -36,6 +36,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#0b0f13;color:var(--ink);font-family:"Noto Serif SC","Source Han Serif SC","Source Han Serif CN","Songti SC","STSong","SimSun","Noto Serif CJK SC","Noto Serif TC","Noto Serif JP","Noto Serif KR","Noto Serif Thai","Noto Serif Myanmar","Noto Sans Myanmar","Myanmar Text","Myanmar MN","Myanmar Sangam MN","Noto Serif Khmer","Noto Sans Khmer","Khmer UI","Leelawadee UI","Khmer MN","Khmer Sangam MN","Noto Serif Sinhala","Noto Sans Sinhala","Nirmala UI","Iskoola Pota","Sinhala MN","Sinhala Sangam MN","Noto Serif Devanagari","Noto Sans Devanagari","Kohinoor Devanagari","Devanagari Sangam MN","Mangal","Noto Serif",serif;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+select,input[type=checkbox],input[type=radio],input[type=range],label:has(>input[type=checkbox]),summary{cursor:pointer}button:disabled,select:disabled,input:disabled{cursor:default} /* 能点的控件都是手指，按不了的不是（#368 维护者 2026-12-04） */
 canvas#scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #top{position:fixed;left:0;right:0;top:0;padding:calc(12px + var(--safe-t)) 16px 10px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;pointer-events:none;transition:opacity 1.6s}
 #top>*{pointer-events:auto}
@@ -50,7 +51,7 @@ canvas#scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-a
 .ic:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 @media (max-width:480px){.ic.pill{width:34px;padding:0;border-radius:50%}.ic.pill span{display:none}} /* 手机：字放不下，只留图标（读屏名字照旧），不挤掉语言、时辰、声音 */
 #banner{position:fixed;left:0;right:0;top:calc(74px + var(--safe-t));display:none;justify-content:center;pointer-events:none;z-index:2}#banner.on{display:flex}#banner>span{pointer-events:auto;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 24px);padding:8px 16px;border-radius:12px;background:rgba(12,16,20,.78);border:1px solid var(--line);font-size:13.5px;color:var(--ink);letter-spacing:.04em;text-align:center;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}#banner.demo>span{border-color:rgba(232,184,106,.55);color:var(--gold)}#banner button{color:var(--gold);border:1px solid rgba(232,184,106,.45);border-radius:10px;padding:3px 12px;font-size:13px}
-body.off #bar button{opacity:.45}
+body.off #bar button{opacity:.45;cursor:default}
 #bar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + var(--safe-b));display:flex;gap:4px;padding:6px;border-radius:22px;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);transition:opacity 1.6s,transform 1.6s;max-width:calc(100vw - 16px)}
 #bar button{position:relative;min-width:62px;padding:0 8px;white-space:nowrap;height:58px;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--ink2);font-size:13px;letter-spacing:.1em;overflow:hidden}
 #bar button:hover{color:var(--ink);background:rgba(255,255,255,.04)}
