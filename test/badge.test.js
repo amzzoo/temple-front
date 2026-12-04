@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { adoptHashBadge, peekBadge, dropBadge, helloWithBadge, badgeKey, helloOf, enterOf, watchState, BADGE_KEY } from '../public/watch.js';
+import { adoptHashBadge, peekBadge, dropBadge, helloWithBadge, helloToSend, badgeKey, helloOf, enterOf, watchState, BADGE_KEY } from '../public/watch.js';
 import { I18N } from '../public/i18n.js';
 import { record, decode } from '../shared/wire.js';
 import { PROTOCOL } from '../shared/rules.js';
@@ -75,10 +75,25 @@ test('线上格式：带 tg 的 join 拆出来还是 tg（名牌照它画）；�
   assert.equal('tg' in decode(record({ t: 'ev', a: 'join', p }))[0].p, false);
 });
 
-test('app.js：hello 在 send 里带票、送出去才删；名牌和读屏都用 fillName / tagOf', () => {
+test('app.js：两个送 hello 的地方（连上时 onOpen、观礼中轮到入寺的 send）都带票、送出去才删；名牌都经过 fillName', () => {
   const src = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-  assert.match(src, /const ticket = !demo && m\.t === 'hello' && !m\.watch \? peekBadge\(SS\) : null;/);
-  assert.match(src, /if \(ticket && ok\) dropBadge\(SS\);/);
-  assert.match(src, /adoptHashBadge\(location, history, SS\)/);
-  assert.doesNotMatch(src, /\$\('#popName'\)\.textContent = /, '名牌都经过 fillName（有 tg 才加小字）');
+  // 第一版只改了 send()，可是大多数 hello 是 onOpen 直接 sock.send 的：单元测试、冒烟都过了，本机端到端才发现票没送出去
+  const onOpen = src.slice(src.indexOf('onOpen: (sock) =>'), src.indexOf('onMessage:'));
+  assert.ok(onOpen.includes('const [hm, ticket] = helloToSend(h, SS);'), 'onOpen 的 hello 带票');
+  assert.ok(onOpen.includes('sock.send(JSON.stringify(hm));') && !onOpen.includes('sock.send(JSON.stringify(h));'), 'onOpen 送的是带了票的那个');
+  assert.ok(onOpen.includes('if (ticket) dropBadge(SS);'), 'onOpen 送出去就删');
+  assert.ok(src.includes('if (!demo) [m, ticket] = helloToSend(m, SS);') && src.includes('if (ticket && ok) dropBadge(SS);'), 'send() 也带票、送出去才删');
+  assert.equal(src.split('sock.send(').length - 1, 1, '只有 onOpen 一个地方直接 sock.send');
+  assert.ok(src.includes('adoptHashBadge(location, history, SS)'));
+  assert.ok(!src.includes("$('#popName').textContent = "), '名牌都经过 fillName（有 tg 才加小字）');
+});
+
+test('helloToSend：入寺的 hello 带票并回报带了哪张；观礼、别的消息、没有票都原样', () => {
+  const st = mem(); st.setItem(BADGE_KEY, TICKET);
+  assert.deepEqual(helloToSend(enterOf(PROTOCOL, 't'), st), [{ t: 'hello', v: PROTOCOL, token: 't', badge: TICKET }, TICKET]);
+  const w = watchState(); w.want = true;
+  assert.deepEqual(helloToSend(helloOf(w, PROTOCOL, 't'), st), [{ t: 'hello', v: PROTOCOL, token: 't', watch: true }, null]);
+  assert.deepEqual(helloToSend({ t: 'ping' }, st), [{ t: 'ping' }, null]);
+  dropBadge(st);
+  assert.deepEqual(helloToSend(enterOf(PROTOCOL, 't'), st), [{ t: 'hello', v: PROTOCOL, token: 't' }, null]);
 });
