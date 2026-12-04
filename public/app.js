@@ -9,7 +9,7 @@ import { createScene3D, createInert, webglOK } from './scene3d/index.js';
 import { createWalker, afterReject } from './walk.js';
 import { circuitPoints, lapRoute } from './scene3d/circuit.js';
 import { STEER_KEYS, steerDir, farthest } from './steer.js';
-import { createConn, medOnSnapshot } from './conn.js';
+import { createConn, medOnSnapshot, createEntryTiming } from './conn.js';
 import { setCool as markCool, coolLeft, recool } from './cooldown.js';
 import { reloadedFor, markReload, clearReload } from './reload-mark.js';
 import { planReload, saveMed, loadMed, ownPrefix, createVersionWatch } from './reload-mark.js'; // #330：协议升级时自己重载（放在已有的档里，私有侧的路由表不用改）
@@ -21,6 +21,11 @@ import { createEnvironment, formatHour } from './scene3d/environment.js';
 import { parseCommand, keyMap, setKey, singlePress, actionForKey, aliases, COMMANDS } from './commands.js';
 import { posAt, approachPerson, regionAt, doorNear } from './shared/room.js';
 
+// 入寺各阶段的时间（amzzoo/temple#588）：入寺 15 秒还没拿到快照，就在 Console 印一行 [jingshan entry slow]（只印、不送服务器）。
+// 印的时候才看 env，那时下面的 S、conn 早就有了
+const entryTiming = createEntryTiming({ env: () => ({ status: S.status, banner: bannerKey || '-', online: navigator.onLine, hidden: document.hidden,
+  net: navigator.connection?.effectiveType || '-', tries: conn.reconnects, P: ownPrefix(import.meta.url) || '-' }) });
+entryTiming.mark('app');
 const $ = (s) => document.querySelector(s);
 const qp = new URLSearchParams(location.search);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -103,6 +108,7 @@ const sceneOpts = {
   onFirstFrame(){
     firstFrameMs=performance.mark('temple-first-frame').startTime;
     loadStage=3;
+    entryTiming.mark('stage3');
     renderLoading();
     if(qp.has('enter'))enterTemple(true);
   },
@@ -151,6 +157,7 @@ const sceneOpts = {
 // 拿不到（例如没有服务器的演示页、3 秒没回音）就用默认的地图；之后快照的 cfg 不一样，会重新载入一次（见 handle 的 snapshot）
 const BOOT_CFG = await fetch('/cfg.json', { cache: 'no-store', signal: AbortSignal.timeout?.(3000) }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
 if (Number.isInteger(BOOT_CFG.courts) && BOOT_CFG.courts !== WORLD.courts) setWorld({ courts: BOOT_CFG.courts });
+entryTiming.mark('cfg');
 let renderTestCounts=[];
 if(RENDER_TEST){
   try{
@@ -161,6 +168,7 @@ if(RENDER_TEST){
   }catch(error){console.error('[render test]',error);}
 }
 loadStage=1;
+entryTiming.mark('stage1');
 renderLoading();
 // Let the loading status paint before the synchronous base scene is built.
 if(!document.hidden)await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
@@ -168,6 +176,7 @@ let scene3d = null;
 try { if (webglOK()) scene3d = createScene3D($('#scene'), sceneOpts); } catch (e) { console.error('[3d]', e); }
 const NO3D = !scene3d;
 loadStage=NO3D?-1:2;
+entryTiming.mark('stage2');
 renderLoading();
 let scene = scene3d || createInert(); // let：换地图（#414）时 rebuildScene 换成新的画面
 const demoBanner=RENDER_TEST?(scene.renderTest?'test_banner':'test_unavailable'):'demo_banner';
@@ -741,6 +750,7 @@ function handle(m) {
       if (m.watch) { S.free = m.free | 0; if (!m.http) setTurn(m); setStatus('watch'); watchBanner(); } // 普通观礼的候补位置看租约（renewLease）
       else { watchOn(W, 'snapshot', m); setStatus(DEMO ? 'demo' : 'live'); banner(DEMO ? demoBanner : null); if (!DEMO) { versionWatch.check(); showNewVersion(); } } // 重连成功也查一次有没有只改前端的新版本（#330）
       if (!DEMO && !m.http) conn.live();
+      if (!m.http) entryTiming.mark('snap'); // 入寺的计时到这里结束（#588）
       if (!m.http || !HW.got) lecture.refresh(); // 普通观礼每几秒一份快照：节目单只在第一次拿
       if (m.http) HW.got = true;
       scene.FX.meLabelUntil = performance.now() + 15000;
@@ -888,7 +898,7 @@ function showNewVersion() {
   banner('new_version', { label: 'refresh', fn: () => location.reload() }, null, { label: 'later', fn: () => { versionWatch.dismiss(newVersion); newVersion = null; banner(null); } });
 }
 const conn = createConn({
-  open: () => new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'),
+  open: () => entryTiming.sock(new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws')),
   onOpen: (sock) => { // 选了观礼（#116）：还没真的入寺，断线重连也照样观礼（public/watch.js）
     const h = HW.entering ? enterOf(PROTOCOL, token) : helloOf(W, PROTOCOL, token);
     if (HW.lease) h.lease = HW.lease; // 看共享画面的人入寺、改看实时：照原来的候补位置（#200）
@@ -1069,6 +1079,7 @@ function enterTemple(automatic=false) {
   scene.FX.entered=true;sceneEntered=true;
   if(scene.renderTest)$('#renderTestPanel').hidden=false;
   renderLoading();
+  entryTiming.mark('enter');
   connect();
   if(!automatic){
     setTimeout(() => { Sound.bell(0.55); scene.ring(); }, 1800);
