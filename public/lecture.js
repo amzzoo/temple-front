@@ -74,7 +74,8 @@ export function createLecturePlayer({ root, media, listenButton = null, t, now, 
         if(Number.isFinite(media.duration)&&Math.abs(media.duration-episode.duration)>Math.max(2,episode.duration*0.05)){
           failed=true;media.pause();
         } else {
-          try { if(cycle!==nextCycle||Math.abs(media.currentTime-frame.position)>1)media.currentTime=frame.position;cycle=nextCycle; }
+          // 还在 seek（长节目跳到中间要几秒取资料）就不再改 currentTime：每秒重设会把正在进行的 seek 打断，手机、慢网可能一直"正在接入"（#76 线上实测）
+          try { if(cycle!==nextCycle||(!media.seeking&&Math.abs(media.currentTime-frame.position)>1))media.currentTime=frame.position;cycle=nextCycle; }
           catch { /* 资源尚未可寻址，loadedmetadata 后再对齐 */ }
         }
       }
