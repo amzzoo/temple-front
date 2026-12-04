@@ -13,7 +13,7 @@ import { createConn, sitResync } from './conn.js';
 import { setCool as markCool, coolLeft, recool } from './cooldown.js';
 import { reloadedFor, markReload, clearReload } from './reload-mark.js';
 import { planReload, saveMed, loadMed, ownPrefix, createVersionWatch } from './reload-mark.js'; // #330：协议升级时自己重载（放在已有的档里，私有侧的路由表不用改）
-import { watchState, watchOn, helloOf, enterOf, wqKind, waitMsg, unwaitMsg, adoptHashBadge, peekBadge, dropBadge, helloWithBadge, badgeKey } from './watch.js';
+import { watchState, watchOn, helloOf, enterOf, wqKind, waitMsg, unwaitMsg, adoptHashBadge, dropBadge, helloToSend, badgeKey } from './watch.js';
 import { nextDelay, isStale, toSnapshot, fetchTimeout, snapshotAge, leaseDelay, leaseKind, leaseCancel } from './httpwatch.js';
 import { applyCrowd } from './shared/crowd.js';
 import { mountEffectsPanel } from './scene3d/effects-panel.js';
@@ -873,7 +873,7 @@ function ev(m) {
 // ---------- 连线 ----------
 let demo = null;
 const token = RENDER_TEST?'temple-render-test-self':sessionToken();
-// 测试 / 维护标识的票（#579）：#badge=<票> 移进 sessionStorage、从网址去掉；入寺的 hello 带上，送出去就删掉（send 里）
+// 测试 / 维护标识的票（#579）：#badge=<票> 移进 sessionStorage、从网址去掉；入寺的 hello 带上，送出去就删掉（onOpen、send 里）
 if (!DEMO && !RENDER_TEST) adoptHashBadge(location, history, SS);
 // 连线的生命周期在 conn.js（每条连线有自己的计时器；bye 之后的关闭不另外重连，#46、#47）
 // 只改前端的新版本（#330 维护者 2026-12-04 10:56）：首页里对外的 /r/<P>/ 和这一页的不一样，横幅请访客点一下刷新。
@@ -891,7 +891,9 @@ const conn = createConn({
   onOpen: (sock) => { // 选了观礼（#116）：还没真的入寺，断线重连也照样观礼（public/watch.js）
     const h = HW.entering ? enterOf(PROTOCOL, token) : helloOf(W, PROTOCOL, token);
     if (HW.lease) h.lease = HW.lease; // 看共享画面的人入寺、改看实时：照原来的候补位置（#200）
-    sock.send(JSON.stringify(h));
+    const [hm, ticket] = helloToSend(h, SS); // 测试 / 维护标识（#579）：入寺的 hello 带上票，送出去就删掉
+    sock.send(JSON.stringify(hm));
+    if (ticket) dropBadge(SS);
   },
   onMessage: (m) => { try { handle(m); } catch (err) { console.error(err); } },
   onBye: (reason) => onBye(reason),
@@ -904,8 +906,8 @@ const conn = createConn({
 });
 function send(m) {
   let ok;
-  const ticket = !demo && m.t === 'hello' && !m.watch ? peekBadge(SS) : null;
-  if (ticket) m = helloWithBadge(m, ticket);
+  let ticket = null;
+  if (!demo) [m, ticket] = helloToSend(m, SS); // 观礼中轮到入寺的 hello（#579）
   if (demo) { demo.send(m); ok = true; } else ok = conn.send(JSON.stringify(m));
   if (ticket && ok) dropBadge(SS);
   // 静坐中送出移动 = 要起身（服务器的规则，见 docs/PROTOCOL.md）。先记下这一步，等服务器接受了（自己的 ev:move，目的地对得上）
