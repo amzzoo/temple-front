@@ -179,7 +179,7 @@ function rebuildScene() {
   const t0 = performance.now(), fx = { ...scene.FX }, renderer = scene3d.renderer;
   scene3d.dispose();
   scene3d = createScene3D($('#scene'), { ...sceneOpts, renderer });
-  scene = scene3d; Object.assign(scene.FX, fx);
+  scene = scene3d; Object.assign(scene.FX, fx); $('#scene').style.cursor = 'default'; // 换了地图：滑鼠下一次动时再照新画面算手指
   effectsPanel?.dispose(); effectsPanel = scene.effects ? mountEffectsPanel($('#effectsPanel'), scene.effects, (key) => t(key)) : null;
   return Math.round(performance.now() - t0);
 }
@@ -234,7 +234,7 @@ function updOnline() {
   $('#online').textContent = RENDER_TEST?'':S.status === 'demo' ? t('demo_count') : S.status === 'live' || S.status === 'watch' ? t('online', { n }) : ''; // 观礼（#116）：人数照样是全寺真的人数（不含观礼的人）
   document.body.classList.toggle('off', !canAct() && S.status !== 'idle');
 }
-function setStatus(s) { S.status = s; updOnline(); if (s !== 'live' && s !== 'demo') { hidePop(); Med.pending = 0; Med.cushion = null; endWorshipSound(); } lecture.update(); } // 断线：等确认的坐下作废（重连后照常再选）；余下的磬声不敲（重连后照快照的进度再排）
+function setStatus(s) { S.status = s; updOnline(); if (s !== 'live' && s !== 'demo') { $('#scene').style.cursor = 'default'; hidePop(); Med.pending = 0; Med.cushion = null; endWorshipSound(); } lecture.update(); } // 断线：等确认的坐下作废（重连后照常再选）；余下的磬声不敲（重连后照快照的进度再排）
 
 // ---------- 冷却显示（以服务器为准，本地只是提示） ----------
 const CD = {};
@@ -451,7 +451,17 @@ function chaseLost(id, key) { if (walker.drop('bow:' + id)) toast(t(key)); }
 // 按下时还不知道是点一下还是拖动镜头，所以这里只开声音，什么都不做（#45）。
 // 真的"点一下"时，3D 画面会叫 sceneOpts 的 walkTo（地面）、tapPerson（人）、tapObject（香炉、钟、灯台）。
 $('#scene').addEventListener('pointerdown', () => { if (scene.FX.entered) { Sound.init(); lecture.prime(); } }); // 自动入寺（没点"入寺"）的：之后点画面也拿一次讲堂播放许可
-$('#scene').addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && scene.FX.entered) $('#scene').style.cursor = scene.hit(e.clientX, e.clientY) ? 'pointer' : 'default'; });
+// 滑鼠指到能点的东西变手指（#368 #360）：和点一下是同一个判定（scene.hit = 3D 的 targetAt）。只在滑鼠事件时算（移动、放开、滚轮缩放后），
+// 拖动镜头（按着键）时不算；离开画面、换地图、看不到大家时回普通指针。触控没有滑鼠指着，不算
+let hoverAt = null, hoverWheel = 0;
+function updCursor(e) {
+  if (e) { if (e.pointerType === 'touch') return; hoverAt = { x: e.clientX, y: e.clientY }; if (e.buttons) return; }
+  $('#scene').style.cursor = hoverAt && scene.FX.entered && scene.hit(hoverAt.x, hoverAt.y) ? 'pointer' : 'default';
+}
+$('#scene').addEventListener('pointermove', updCursor);
+$('#scene').addEventListener('pointerup', updCursor);
+$('#scene').addEventListener('pointerleave', () => { hoverAt = null; $('#scene').style.cursor = 'default'; });
+$('#scene').addEventListener('wheel', (e) => { hoverAt = { x: e.clientX, y: e.clientY }; clearTimeout(hoverWheel); hoverWheel = setTimeout(() => updCursor(), 150); }, { passive: true }); // 镜头拉近拉远是下一帧才动，等一下再算
 $('#popBow').addEventListener('click', () => { const p = Sel.p; hidePop(); if (p) bowTo(p.id); });
 addEventListener('keydown', (e) => {
   // 只有焦点在页面本身或画布上时才用 Tab 选人；焦点在按钮、输入框、菜单里时 Tab 照常移动焦点

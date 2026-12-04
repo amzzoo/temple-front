@@ -82,6 +82,44 @@ const result = await ev(`(async () => {
   if (preset.value !== 'saver' || grass.checked) return { ok: false, why: '选了省电，选单是 ' + preset.value + '、草' + (grass.checked ? '还开着' : '关了') };
   await pick('balanced');
   if (preset.value !== 'balanced') return { ok: false, why: '选回均衡，选单是 ' + preset.value };
+  // 手指和点一下要是同一个（amzzoo/temple#368 #360：两份清单漏过绕塔）：用真的滑鼠事件走 app.js / index.js 的处理，pointermove 看游标、
+  // pointerdown + pointerup 看点到什么（tapProbe：只回报、不真的去做），两边要一样。画面一格一格试，再对准每样东西（物件、扫把、木桩、绕塔、别人）试；
+  // 近看一次、拉远俯看一次。地上走路、佛像、装饰是普通指针，点了是 null
+  const handTap = await (async () => {
+    const cv = document.getElementById('scene'), rc = cv.getBoundingClientRect(), dbg = js.scene.debug, seen = {}, bad = [];
+    const src = [...document.scripts].find((x) => /app\\.js/.test(x.src)).src, { WORLD } = await import(src.replace(/app\\.js.*$/, 'shared/rules.js'));
+    let tapped; dbg.tapProbe((t) => { tapped = t; });
+    const kindOf = (t) => !t ? null : t.kind === 'object' ? (t.key === 'circuit' ? 'circuit' : /^leaf\\d+$/.test(t.key) ? 'leaf' : WORLD.objects[t.key]?.to ? 'portal' : t.key.replace(/\\d+$/, '')) : t.kind;
+    const probe = (x, y, label) => {
+      if (!(x > 2 && y > 2 && x < rc.width - 2 && y < rc.height - 2)) return;
+      const o = { clientX: x, clientY: y, pointerId: 41, pointerType: 'mouse', isPrimary: true, bubbles: true };
+      cv.dispatchEvent(new PointerEvent('pointermove', { ...o, buttons: 0 }));
+      const hand = cv.style.cursor === 'pointer', h = kindOf(js.scene.hit(x, y));
+      tapped = undefined;
+      cv.dispatchEvent(new PointerEvent('pointerdown', { ...o, button: 0, buttons: 1 }));
+      cv.dispatchEvent(new PointerEvent('pointerup', { ...o, button: 0, buttons: 0 }));
+      const k = tapped === undefined ? 'no-tap' : kindOf(tapped);
+      if (hand !== !!(k && k !== 'no-tap') || h !== k) bad.push(label + '@' + Math.round(x) + ',' + Math.round(y) + ' 手指 ' + hand + ' / 指到 ' + h + ' / 点到 ' + k);
+      if (k && k !== 'no-tap') seen[k] = (seen[k] || 0) + 1;
+    };
+    const round = (pose) => {
+      for (let i = 1; i < 16; i++) for (let j = 1; j < 10; j++) probe((rc.width * i) / 16, (rc.height * j) / 10, pose + ' 格');
+      for (const k of Object.keys(WORLD.objects)) { const p = dbg.screenOf(k); if (p) probe(p.x, p.y, pose + ' ' + k); }
+      for (const b of dbg.sweep().brooms) for (const [x, y, z] of [[b.x, 0.3, b.z], [b.stake.x, 1.0, b.stake.z]]) { const p = dbg.screenOf({ x, y, z }); probe(p.x, p.y, pose + ' 扫把' + b.n); }
+      const c = dbg.circuit(); for (const q of [c.post, c.start].filter(Boolean)) { const p = dbg.screenOf({ x: q.x, y: q.y ?? 0.3, z: q.z }); probe(p.x, p.y, pose + ' 绕塔'); }
+      for (const id of [...js.S.people.keys()].filter((id) => id !== js.S.me).slice(0, 12)) { const q = dbg.seatOf(id); if (q) probe(q.x, q.y - q.r * 0.5, pose + ' 人'); }
+    };
+    const cam = dbg.cam, keep = { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist };
+    round('近看');
+    cam.pitch = 1.1; cam.dist = 28; await s(1500);
+    round('俯看');
+    Object.assign(cam, keep); dbg.tapProbe(null); await s(800);
+    cv.dispatchEvent(new PointerEvent('pointerleave', { pointerId: 41, pointerType: 'mouse' }));
+    if (cv.style.cursor === 'pointer') bad.push('滑鼠离开画面以后还是手指');
+    return { bad, seen };
+  })();
+  if (handTap.bad.length) return { ok: false, why: '手指和点一下对不上 ' + handTap.bad.length + ' 处：' + handTap.bad.slice(0, 6).join('；') };
+  if (Object.keys(handTap.seen).length < 3) return { ok: false, why: '试的地方几乎都点不到东西（' + JSON.stringify(handTap.seen) + '）：检查没有试到' };
   // 同一条连线上重建一次画面（#414 换地图的做法：拆掉旧的、在同一个 renderer 上建新的）：还在入寺状态、照样画得出来
   let rebuilt = null;
   if (js.rebuild) {
@@ -99,10 +137,10 @@ const result = await ev(`(async () => {
     if (st.geometries !== 0 || st.textures > 1) return { ok: false, why: '拆掉画面以后还有 ' + st.geometries + ' 个几何、' + st.textures + ' 张贴图没放掉（原来 ' + geo0 + ' / ' + tex0 + '）' };
     freed = geo0 + ' 个几何、' + (tex0 - st.textures) + ' 张贴图';
   }
-  return { ok: true, status: js.S.status, people: js.S.people.size, calls: stats && stats.calls, triangles: stats && stats.triangles, detail: notice.hidden ? 'done' : notice.textContent, freed, rebuilt };
+  return { ok: true, status: js.S.status, people: js.S.people.size, calls: stats && stats.calls, triangles: stats && stats.triangles, detail: notice.hidden ? 'done' : notice.textContent, freed, rebuilt, handTap: handTap.seen };
 })()`);
 if (!result?.ok) fail((result?.why || '页面里的检查没有跑完') + (errors.length ? '\n  ' + [...new Set(errors)].slice(0, 10).join('\n  ') : ''));
 if (errors.length) fail('有未处理的例外：\n  ' + [...new Set(errors)].slice(0, 10).join('\n  '));
 if (!(result.calls > 0)) fail('入寺了但没有画任何东西（draw calls = ' + result.calls + '）');
-console.log(`✔ 冒烟通过：${result.status}、${result.people} 个人、${result.calls} 次 draw、${result.triangles} 个三角面，细节 ${result.detail}，${result.rebuilt ? '重建一次 ' + result.rebuilt + '，' : ''}${result.freed ? '拆掉时放掉 ' + result.freed + '，' : ''}没有例外`);
+console.log(`✔ 冒烟通过：${result.status}、${result.people} 个人、${result.calls} 次 draw、${result.triangles} 个三角面，细节 ${result.detail}，${result.rebuilt ? '重建一次 ' + result.rebuilt + '，' : ''}${result.freed ? '拆掉时放掉 ' + result.freed + '，' : ''}没有例外，手指和点一下一致（试到 ${Object.entries(result.handTap || {}).map(([k, v]) => k + ' ' + v).join('、')}）`);
 cleanup(); process.exit(0);

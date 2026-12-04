@@ -62,6 +62,9 @@ export function broomSite(x, z, world) {
 }
 
 const LEAN = 0.28;
+// 点得到的范围（不画、只给光线算）比看到的粗一点（amzzoo/temple#368 维护者 2026-12-04 实景反馈：扫把、木桩看得到却没有手指）：
+// 竹柄只有 6 公分粗、木桩 11 公分，离几米远就只剩两三个像素，滑鼠几乎指不到；石头扁扁的 5 公分高。所以扫把 + 木桩一个 0.5 米宽、1.65 米高的框，每颗石头一个 0.34 米的小框
+export const PICK = { wide: 0.5, high: 1.65, stone: 0.34, stoneH: 0.3 };
 function facility(s, a, heightAt) {
   const { x, z } = s.o, ps = [];
   // 压实的黄土：顶点贴着地势
@@ -69,11 +72,13 @@ function facility(s, a, heightAt) {
   const p = patch.attributes.position;
   for (let i = 0; i < p.count; i++) { const px = p.getX(i) + x, pz = p.getZ(i) + z; p.setXYZ(i, px, heightAt(px, pz) + 0.015, pz); }
   ps.push(patch);
-  const solid = [];
+  const solid = [], pick = [];
   // 一圈石头（墙里、树里的不放）
   for (let i = 0; i < 14; i++) {
     const b = (i / 14) * Math.PI * 2 + s.n, sx = x + Math.cos(b) * (PATCH + 0.08), sz = z + Math.sin(b) * (PATCH + 0.08);
-    if (walkable(sx, sz, s.world)) solid.push(part(new THREE.DodecahedronGeometry(0.12), i % 3 ? 0xa39d8f : 0x8f897b, { x: sx, z: sz, y: heightAt(sx, sz) + 0.03, sy: 0.45, ry: b }));
+    if (!walkable(sx, sz, s.world)) continue;
+    solid.push(part(new THREE.DodecahedronGeometry(0.12), i % 3 ? 0xa39d8f : 0x8f897b, { x: sx, z: sz, y: heightAt(sx, sz) + 0.03, sy: 0.45, ry: b }));
+    pick.push(part(new THREE.BoxGeometry(PICK.stone, PICK.stoneH, PICK.stone), 0, { x: sx, z: sz, y: heightAt(sx, sz) + PICK.stoneH / 2 - 0.04, ry: b }));
   }
   // 木桩 + 靠在上面的扫把
   const kx = x + Math.cos(a) * 1.55, kz = z + Math.sin(a) * 1.55, ky = heightAt(kx, kz);
@@ -82,17 +87,18 @@ function facility(s, a, heightAt) {
   // 扫把底在桩旁边 0.42 米、往桩那边斜靠（先斜、再转到这个方向、再放过去）
   broom.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(bx, heightAt(bx, bz), bz), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -a - Math.PI / 2, 0)).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), LEAN)), new THREE.Vector3(1, 1, 1)));
   solid.push(broom);
-  return { patch: ps, solid, stake: { x: kx, z: kz }, broom: { x: bx, z: bz, y: heightAt(bx, bz), yaw: -a - Math.PI / 2 } };
+  // 扫把和木桩一个框：桩到扫把那个方向长、往外一样宽，高过扫把柄顶（扫把斜靠，柄顶在桩旁边）
+  pick.push(part(new THREE.BoxGeometry(PICK.wide, PICK.high, 0.42 + PICK.wide), 0, { x: (kx + bx) / 2, z: (kz + bz) / 2, y: Math.min(ky, heightAt(bx, bz)) + PICK.high / 2 - 0.05, ry: -a }));
+  return { patch: ps, solid, pick, stake: { x: kx, z: kz }, broom: { x: bx, z: bz, y: heightAt(bx, bz), yaw: -a - Math.PI / 2 } };
 }
 
 export function createSweep(scene, world, heightAt = () => 0) {
   const spots = Object.keys(world.objects).filter((k) => /^leaf\d+$/.test(k)).map((k) => ({ n: Number(k.slice(4)), o: world.objects[k], world }));
   const mesh = new THREE.InstancedMesh(pileGeometry(), flatMaterial(), Math.max(1, spots.length * OFF.length));
   mesh.count = 0; mesh.frustumCulled = false; mesh.userData.spots = []; scene.add(mesh);
-  // 所有地方的黄土、石头、木桩、扫把：一个几何、一次绘制；前 patchFaces 个三角形是黄土（点不到）
+  // 所有地方的黄土、石头、木桩、扫把：一个几何、一次绘制；黄土点不到（点得到的是 pickMesh 的框）
   const parts = spots.map((s) => ({ s, ...facility(s, broomSite(s.o.x, s.o.z, world), heightAt) }));
-  const patchGeo = merge(parts.flatMap((f) => f.patch));
-  const patchFaces = patchGeo.attributes.position.count / 3; patchGeo.dispose();
+  const pickMesh = new THREE.Mesh(merge(parts.flatMap((f) => f.pick)), new THREE.MeshBasicMaterial()); pickMesh.name = 'sweep-pick'; // 不加进场景、不画，只给 siteHit 的光线算
   const siteMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   const sites = new THREE.Mesh(merge([...parts.flatMap((f) => f.patch), ...parts.flatMap((f) => f.solid)]), siteMaterial);
   sites.name = 'sweep-sites'; sites.castShadow = true; sites.receiveShadow = true; sites.visible = spots.length > 0; scene.add(sites);
@@ -137,13 +143,14 @@ export function createSweep(scene, world, heightAt = () => 0) {
     key = k; last = tms; layout(L, now);
   }
   // 点到的是哪一处：扫把、木桩、石头（黄土不算）；ray 是 index.js 已经对准的 Raycaster。siteHit 连光线碰到的距离一起回（index.js 看有没有隔墙）
+  // 用点得到的框（pickMesh，比看到的粗一点），不是画出来的细竹柄（#368 2026-12-04）
   function siteHit(ray) {
-    const h = ray.intersectObject(sites, false).find((x) => x.faceIndex >= patchFaces);
+    const h = ray.intersectObject(pickMesh, false)[0];
     if (!h) return null;
     let best = null, d = 2.6;
     for (const s of spots) { const e = Math.hypot(h.point.x - s.o.x, h.point.z - s.o.z); if (e < d) { d = e; best = s.n; } }
     return best === null ? null : { n: best, d: h.distance };
   }
   const siteAt = (ray) => siteHit(ray)?.n ?? null;
-  return { update, mesh, sites, siteAt, siteHit, count: () => mesh.count, debug: () => ({ spots: spots.length, piles: mesh.count, flashes, glowing: glow.visible, level: +glowMaterial.opacity.toFixed(2), brooms: parts.map((f) => ({ n: f.s.n, x: +f.broom.x.toFixed(2), z: +f.broom.z.toFixed(2), stake: { x: +f.stake.x.toFixed(2), z: +f.stake.z.toFixed(2) } })) }) };
+  return { update, mesh, sites, pick: pickMesh, siteAt, siteHit, count: () => mesh.count, debug: () => ({ spots: spots.length, piles: mesh.count, flashes, glowing: glow.visible, level: +glowMaterial.opacity.toFixed(2), brooms: parts.map((f) => ({ n: f.s.n, x: +f.broom.x.toFixed(2), z: +f.broom.z.toFixed(2), stake: { x: +f.stake.x.toFixed(2), z: +f.stake.z.toFixed(2) } })) }) };
 }

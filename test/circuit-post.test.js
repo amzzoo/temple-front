@@ -95,7 +95,7 @@ test('index.js / app.js：绕塔时镜头跟着转、访客自己转过就先不
   const src = fs.readFileSync(new URL('../public/scene3d/index.js', import.meta.url), 'utf8');
   assert.match(src, /if \(opts\.circling\?\.\(\) && !ptrs\.size && performance\.now\(\) - lastDrag > 3000\)/);
   assert.match(src, /lastDrag = performance\.now\(\);\n/);
-  assert.match(src, /const d = circuitMark\.hit\(ray\); if \(d !== null && !occludedBefore\(d\)\) \{ tapObject\?\.\('circuit'\); return; \}/);
+  assert.match(src, /const d = circuitMark\.hit\(ray\); if \(d !== null && !occludedBefore\(d\)\) return \{ kind: 'object', key: 'circuit' \};/, '绕塔在 targetAt 里：点一下和滑鼠指到（手指）都有（#360 #368 2026-12-04）');
   assert.match(src, /me\.visible && S\.people\.get\(S\.me\)\?\.sitting \? \[meBody\] : \[\]/);
   assert.match(src, /armLength\(focus, cam\.yaw, pitch, cam\.dist, camBoxes\)/); assert.match(src, /const c = orbit\(focus, cam\.yaw, pitch, dist\);/);
   const app = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
