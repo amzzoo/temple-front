@@ -5,7 +5,8 @@
 //   - 二进制：好几笔记录接在一起（服务器每 100 ms 合并一次，server/outbox.js），按顺序拆开。每笔开头一个类型码：
 //       0 JSON   u32 长度 + UTF-8 的 JSON 对象（和以前一样的消息）
 //       1 move   id + i32 x + i32 z                              → {t:'ev', a:'move', id, x, z}
-//       2 join   id + u16 seat + u8 color + u16 n + u8 旗标（1 静坐、2 暂离、4 / 8 = 层 1 / 2）+ i32 x, z, dx, dz → {t:'ev', a:'join', p:{…}[, l]}
+//       2 join   id + u16 seat + u8 color + u16 n + u8 旗标（1 静坐、2 暂离、4 / 8 = 层 1 / 2、16 / 32 = 标识测试 / 维护）+ i32 x, z, dx, dz → {t:'ev', a:'join', p:{…}[, l]}
+//                标识（#579，PROTOCOL 40）：p.tg 1 测试、2 维护；普通访客不写，字节和以前一样
 //                l：名单外的哪一层（#137，PROTOCOL 15：1 远处、2 更远；近处不写）
 //       3 leave  id                                                → {t:'ev', a:'leave', id}
 //       4 动作   动作名（u8 长度 + ASCII）+ by（id）+ f64 t0 + u8 旗标（1 有 to、2 back）+ [to（id）]
@@ -72,7 +73,7 @@ function crowdRecord(o) {
 }
 
 const MOVE_KEYS = ['t', 'a', 'id', 'x', 'z'], ACT_KEYS = ['t', 'a', 'by', 't0'], ACT_TO_KEYS = ['t', 'a', 'by', 't0', 'to', 'back'], LEAVE_KEYS = ['t', 'a', 'id'], TIER_KEYS = ['t', 'a', 'id', 'l'];
-const JOIN_KEYS = ['t', 'a', 'p'], JOIN_L_KEYS = ['t', 'a', 'p', 'l'], PUB_KEYS = ['id', 'seat', 'color', 'n', 'sitting', 'away', 'x', 'z', 'dx', 'dz'];
+const JOIN_KEYS = ['t', 'a', 'p'], JOIN_L_KEYS = ['t', 'a', 'p', 'l'], PUB_KEYS = ['id', 'seat', 'color', 'n', 'sitting', 'away', 'x', 'z', 'dx', 'dz'], PUB_TG_KEYS = [...PUB_KEYS, 'tg'];
 const CROWD_KEYS = ['t', 's', 'c'], CROWD_FULL_KEYS = ['t', 's', 'c', 'full'];
 
 export function record(o, text) {
@@ -99,12 +100,12 @@ export function record(o, text) {
     } else if (o.a === 'tier' && keysAre(o, TIER_KEYS) && (o.l === 0 || o.l === 1 || o.l === 2)) {
       const n = idLen(o.id);
       if (n >= 0) { const r = new Uint8Array(3 + n); r[0] = REC.TIER; r[1] = n; putId(r, 2, o.id); r[2 + n] = o.l; return r; }
-    } else if (o.a === 'join' && (keysAre(o, JOIN_KEYS) || (keysAre(o, JOIN_L_KEYS) && (o.l === 1 || o.l === 2))) && o.p && keysAre(o.p, PUB_KEYS)) {
+    } else if (o.a === 'join' && (keysAre(o, JOIN_KEYS) || (keysAre(o, JOIN_L_KEYS) && (o.l === 1 || o.l === 2))) && o.p && (keysAre(o.p, PUB_KEYS) || (keysAre(o.p, PUB_TG_KEYS) && (o.p.tg === 1 || o.p.tg === 2)))) {
       const p = o.p, n = idLen(p.id), x = cm(p.x), z = cm(p.z), dx = cm(p.dx), dz = cm(p.dz);
       if (n >= 0 && x !== null && z !== null && dx !== null && dz !== null && u(p.seat, 65535) && u(p.color, 255) && u(p.n, 65535) && typeof p.sitting === 'boolean' && typeof p.away === 'boolean') {
         const at = 2 + n, r = new Uint8Array(at + 6 + 16);
         r[0] = REC.JOIN; r[1] = n; putId(r, 2, p.id);
-        put16(r, at, p.seat); r[at + 2] = p.color; put16(r, at + 3, p.n); r[at + 5] = (p.sitting ? 1 : 0) | (p.away ? 2 : 0) | ((o.l || 0) << 2);
+        put16(r, at, p.seat); r[at + 2] = p.color; put16(r, at + 3, p.n); r[at + 5] = (p.sitting ? 1 : 0) | (p.away ? 2 : 0) | ((o.l || 0) << 2) | ((p.tg || 0) << 4);
         put32(r, at + 6, x); put32(r, at + 10, z); put32(r, at + 14, dx); put32(r, at + 18, dz);
         return r;
       }
@@ -160,6 +161,7 @@ export function decode(data, binary = typeof data !== 'string') {
         const i = id(); if (at + 22 > b.length) break;
         const f = b[at + 5], c = (k) => v.getInt32(at + 6 + 4 * k) / 100;
         const ev = { t: 'ev', a: 'join', p: { id: i, seat: v.getUint16(at), color: b[at + 2], n: v.getUint16(at + 3), sitting: !!(f & 1), away: !!(f & 2), x: c(0), z: c(1), dx: c(2), dz: c(3) } };
+        if ((f >> 4) & 3) ev.p.tg = (f >> 4) & 3;
         if ((f >> 2) & 3) ev.l = (f >> 2) & 3;
         out.push(ev); at += 22;
       } else if (t === REC.CROWD) {

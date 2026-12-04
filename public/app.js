@@ -13,7 +13,7 @@ import { createConn, sitResync } from './conn.js';
 import { setCool as markCool, coolLeft, recool } from './cooldown.js';
 import { reloadedFor, markReload, clearReload } from './reload-mark.js';
 import { planReload, saveMed, loadMed, ownPrefix, createVersionWatch } from './reload-mark.js'; // #330：协议升级时自己重载（放在已有的档里，私有侧的路由表不用改）
-import { watchState, watchOn, helloOf, enterOf, wqKind, waitMsg, unwaitMsg } from './watch.js';
+import { watchState, watchOn, helloOf, enterOf, wqKind, waitMsg, unwaitMsg, adoptHashBadge, peekBadge, dropBadge, helloWithBadge, badgeKey } from './watch.js';
 import { nextDelay, isStale, toSnapshot, fetchTimeout, snapshotAge, leaseDelay, leaseKind, leaseCancel } from './httpwatch.js';
 import { applyCrowd } from './shared/crowd.js';
 import { mountEffectsPanel } from './scene3d/effects-panel.js';
@@ -404,6 +404,13 @@ addEventListener('keydown', (e) => {
 const here = (p) => posAt(p, Date.now());
 const distTo = (p) => { const me = S.people.get(S.me); if (!me) return Infinity; const a = here(me), b = here(p); return Math.hypot(a.x - b.x, a.z - b.z); };
 const nameOf = (p) => personName(LANG, p.n);
+// 名牌（#579）：服务器给了 tg 才在名字旁加灰色小字「测试」「维护」；普通访客完全照旧
+const tagOf = (p) => { const k = badgeKey(p); return k ? t(k) : ''; };
+function fillName(el, p) {
+  el.textContent = nameOf(p);
+  const tg = tagOf(p);
+  if (tg) { const s = document.createElement('span'); s.className = 'tg'; s.textContent = tg; el.append(s); }
+}
 function hidePop() { Sel.p = null; $('#pop').style.display = 'none'; }
 function placePop() {
   const p = Sel.p; if (!p) return;
@@ -412,9 +419,9 @@ function placePop() {
 }
 function select(p, announce) {
   Sel.p = p;
-  $('#popName').textContent = nameOf(p);
+  fillName($('#popName'), p);
   placePop();
-  if (announce) $('#sr').textContent = t('sel_who', { name: nameOf(p), m: Math.max(1, Math.round(distTo(p))) });
+  if (announce) $('#sr').textContent = t('sel_who', { name: nameOf(p) + (tagOf(p) ? ' · ' + tagOf(p) : ''), m: Math.max(1, Math.round(distTo(p))) });
 }
 // 附近的人，由近到远（不含自己、正在离开的人、暂离的人：暂离可能已经断线，服务器会拒绝向他鞠躬）
 const nearby = () => [...S.people.values()].filter((p) => p.id !== S.me && !p.leaving && !p.away).sort((a, b) => distTo(a) - distTo(b));
@@ -637,7 +644,7 @@ function applyLang() {
   $('#langMenu').innerHTML = LANGS.map((l) => `<button data-l="${l}" lang="${I18N[l]._html}" class="${l === LANG ? 'cur' : ''}">${I18N[l]._n}</button>`).join('');
   updEnvironment(); lecture.update(); effectsPanel?.update();
   if (bannerKey) banner(bannerKey, bannerBtn, bannerVars, bannerBtn2);
-  if (Sel.p) $('#popName').textContent = nameOf(Sel.p);
+  if (Sel.p) fillName($('#popName'), Sel.p);
   updSoundBtn(); updOnline(); scene.invalidate();
 }
 
@@ -866,6 +873,8 @@ function ev(m) {
 // ---------- 连线 ----------
 let demo = null;
 const token = RENDER_TEST?'temple-render-test-self':sessionToken();
+// 测试 / 维护标识的票（#579）：#badge=<票> 移进 sessionStorage、从网址去掉；入寺的 hello 带上，送出去就删掉（send 里）
+if (!DEMO && !RENDER_TEST) adoptHashBadge(location, history, SS);
 // 连线的生命周期在 conn.js（每条连线有自己的计时器；bye 之后的关闭不另外重连，#46、#47）
 // 只改前端的新版本（#330 维护者 2026-12-04 10:56）：首页里对外的 /r/<P>/ 和这一页的不一样，横幅请访客点一下刷新。
 // 不自动刷新、不打断静坐礼拜听经绕塔；关掉以后同一版不再提示；协议升级已经排了自动刷新（bye:version）就不提示。
@@ -895,7 +904,10 @@ const conn = createConn({
 });
 function send(m) {
   let ok;
+  const ticket = !demo && m.t === 'hello' && !m.watch ? peekBadge(SS) : null;
+  if (ticket) m = helloWithBadge(m, ticket);
   if (demo) { demo.send(m); ok = true; } else ok = conn.send(JSON.stringify(m));
+  if (ticket && ok) dropBadge(SS);
   // 静坐中送出移动 = 要起身（服务器的规则，见 docs/PROTOCOL.md）。先记下这一步，等服务器接受了（自己的 ev:move，目的地对得上）
   // 才结束本地静坐（#44）；被拒绝（no:move：太快、走不过去）或根本没送出去，就照样在静坐（#58）。
   // 不看 ev:state 的 sitting：那可能是更早请求的回音，会误结束新的静坐（#54 评审）
