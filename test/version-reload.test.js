@@ -33,3 +33,12 @@ test('#330 静坐的结束时间存起来，重载后接着坐；坐完了、坏
   s.setItem('jingshan.med', JSON.stringify({ end: now + 99 * 60_000, mins: 15 })); assert.equal(loadMed(s, now), null, '剩下的比时长还长：不对，不接');
   saveMed(s, { end: now + 60_000, mins: 5 }); saveMed(s, null); assert.equal(loadMed(s, now), null, '自己结束了就清掉');
 });
+
+test('amzzoo/temple#330 静坐记着是哪个人物坐的：重载后接续失败、成了新人物，第一份快照才能结束它', () => {
+  const s = mem(), now = 5_000_000;
+  saveMed(s, { end: now + 10 * 60_000, mins: 15, id: 'isspbiuz', on: true });
+  assert.deepEqual(JSON.parse(s.getItem('jingshan.med')), { end: now + 10 * 60_000, mins: 15, id: 'isspbiuz' });
+  assert.deepEqual(loadMed(s, now), { end: now + 10 * 60_000, mins: 15, id: 'isspbiuz' });
+  s.setItem('jingshan.med', JSON.stringify({ end: now + 60_000, mins: 5, id: 7 })); assert.deepEqual(loadMed(s, now), { end: now + 60_000, mins: 5 }, 'id 不是字串：不用，照旧接着坐');
+  saveMed(s, { end: now + 60_000, mins: 5, id: null }); assert.deepEqual(JSON.parse(s.getItem('jingshan.med')), { end: now + 60_000, mins: 5 }, '还不知道自己是谁（不该发生）：不存 id');
+});
