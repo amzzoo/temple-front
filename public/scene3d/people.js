@@ -97,7 +97,7 @@ export function createPeople(scene, S, appearance={on:false,detail:1}, vatOption
   const onDraw=renderTest?count=>record('vat',count,VAT.tris,2):undefined;
   const vat=createMonkVat(scene,{...vatOptions,onDraw});
   const impostors=createMonkImpostors(scene,vatOptions?.loadAtlas,renderTest?count=>record('atlas',count,2,1):undefined);
-  // Existing tests/benchmarks can opt into both models explicitly. Live visitors always use both.
+  // Existing tests/benchmarks can opt into both models explicitly. Live visitors create both, but use the second only when the admin setting says 2 (#168).
   const variants=vatOptions?.variants??(!vatOptions&&!renderTest);
   const vat2=variants?createMonkVat(scene,{...vatOptions,variant:MONK2,onDraw:renderTest?count=>record("vat",count,MONK2.vat.tris,2):undefined}):null;
   const atlas2=variants?createMonkImpostors(scene,vatOptions?.loadAtlas,renderTest?count=>record("atlas",count,2,1):undefined,MONK2):null;
@@ -105,7 +105,9 @@ export function createPeople(scene, S, appearance={on:false,detail:1}, vatOption
   // 没下载好之前照旧画成第一种；画面上只有一种僧人时，另一种不下载。
   let monkOn=false,want2=false;
   const need2=()=>{if(vat2&&monkOn&&!want2){want2=true;vat2.configure(true);}};
-  const choose=id=>!!vat2?.ready&&monkVariantOf(id)===1;
+  // #168 维护者 2026-12-04：后台的 avatars 选 2 才用第二款（按 id，所有客户端一样）；选 1、或没有这个设定（旧服务器）都只用第一款，第二款也不下载
+  const two=()=>S.avatars===2;
+  const choose=id=>two()&&!!vat2?.ready&&monkVariantOf(id)===1;
   const lod=createMonkLOD(),sphere=new THREE.Sphere(new THREE.Vector3(),1.15),viewCenter=new THREE.Vector3();
   const testMatrix=new THREE.Matrix4();
   let lodOptions={on:true,nearLimit:60};
@@ -211,7 +213,7 @@ export function createPeople(scene, S, appearance={on:false,detail:1}, vatOption
       }):[];
       testVisible=actors;
     }else actors=update(now,pnow,useLod?view:null);
-    if(vat2&&monkOn&&!want2&&(monkVariantOf(S.me)===1&&self?.p||actors.some(a=>monkVariantOf(a.id)===1)))need2();
+    if(vat2&&monkOn&&!want2&&two()&&(monkVariantOf(S.me)===1&&self?.p||actors.some(a=>monkVariantOf(a.id)===1)))need2();
     for(const actor of actors){actor.variant=choose(actor.id);if(actor.variant)actor.clip=variantClip(actor.clip,MONK_FRAMES.vat.clips);}
     if(useLod){
       const tiers=lod.update(actors,pnow,{nearLimit:Math.round(lodOptions.nearLimit)});

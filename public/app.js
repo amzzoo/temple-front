@@ -197,6 +197,7 @@ let bannerKey = null, bannerBtn = null, bannerVars = null, bannerBtn2 = null;
 // 后台设定（#20）：服务器在快照里给的 cfg（座位数、冷却、鞠躬距离）。没有就用规则表的默认值（例如演示模式）
 const WATCH_VOLUME = 0.6; // 观礼时讲堂录播的音量（没有自己的位置，不照距离算）
 let CFG = BOOT_CFG && typeof BOOT_CFG === 'object' ? BOOT_CFG : {}; // 先用 /cfg.json 的（收到快照前的横幅，例如"寺中已满（N 人）"，也照后台的座位数），快照的 cfg 再覆盖
+S.avatars = CFG.avatars; // 人物外观用几款（#168）：画面照 S.avatars 选，后台改了经 cfg 跟着换（setCfg）
 const lecture = createLecturePlayer({
   root: $('#lecturePanel'), media: $('#lectureMedia'), listenButton: $('#btnListen'), /* 顶部的耳机图标（#76） */ t: (key, values) => t(key, values),
   now: () => Date.now() + S.offset, config: () => CFG, connected: () => canAct() || S.status === 'watch', entered: () => scene.FX.entered,
@@ -211,7 +212,7 @@ const lecture = createLecturePlayer({
 const cfgOf = (k, d) => (typeof CFG[k] === "number" ? CFG[k] : d);
 // 换上新的设定：快照是整份替换，cfg 是合并；两条路都照新的冷却重算本地倒计时（断线期间后台改了冷却，重连的快照也要算，#155 ChatGPT）
 function setCfg(next) {
-  const old = CFG; CFG = next; recool(CD, old, CFG, Date.now(), (a) => ACTIONS[a]?.cooldown || 0);
+  const old = CFG; CFG = next; S.avatars = next.avatars; recool(CD, old, CFG, Date.now(), (a) => ACTIONS[a]?.cooldown || 0);
   // 移动方式（amzzoo/temple#450）：服务器忙的时候暂时只能点地面走；变了如实说一声（还没进到画面里就不说，按方向键时再说）
   if (old && old !== next && (old['move.click'] === 1) !== (next['move.click'] === 1) && typeof onMoveMode === 'function') onMoveMode(next['move.click'] === 1);
 }
