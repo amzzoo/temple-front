@@ -281,6 +281,7 @@ export class Room {
     if (act) o.act = act;
     if (p.carry) o.w = p.carry; // 挑着水（#369）：没挑的人不写，紧凑的 join 记录照旧
     if (p.brick) o.b = 1;       // 抱着一块砖（#367）：没抱的人不写
+    if (p.tg) o.tg = p.tg;      // 线上开发、测试的标识（#579）：1 测试、2 维护；普通访客不写（b 已经是砖）
     return o;
   }
   // 进行中的动作：{a, t0, to?}（t0 是服务器时间）；动画已经结束、或之后走动了，就没有
@@ -352,7 +353,8 @@ export class Room {
 
   // ---------- 在场 ----------
   // 同一个 token 在宽限期内回来，接管原来的座位和静坐状态。
-  join(token) {
+  // tag（#579）：服务器兑换了 hello 带的票才给（1 测试、2 维护）；只有这次新建人物才用，回来的人照原来的。不写进存档（toJSON 不带），重启后变回普通访客
+  join(token, tag = 0) {
     if (!validToken(token)) return { error: 'hello' };
     const known = this.byToken.get(token);
     if (known) {
@@ -372,6 +374,7 @@ export class Room {
       sitting: false, away: false, online: true, leftAt: 0,
       last: {},
     };
+    if (tag === 1 || tag === 2) p.tg = tag;
     this.people.set(id, p); this.present++; this._mc[this.mcKey(p)]++; this.mcVersion++;
     this.byToken.set(token, id);
     return { person: p, resumed: false, events: [{ t: 'ev', a: 'join', p: this.pub(p) }] };
