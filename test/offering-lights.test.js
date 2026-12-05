@@ -117,6 +117,16 @@ test('夜间光影（近灯投影）默认开、手机均衡档也开、省电�
   assert.equal(normalizeEffects(migrateEffects(old)).lampLight.on,true,'新的一项照默认');
   const saver={...defaults(),...presetPatch('saver')};
   assert.equal(normalizeEffects(migrateEffects(saver)).lampShadows.on,false,'自己选了省电档：照旧');
+  // 旧版（rev 1）存的省电档：根本没有 lampLight 这一项（front#141 Codex）
+  for(const mobile of [false,true]){
+    const legacy={...defaults(mobile),...presetPatch('saver',mobile)};delete legacy.lampLight;
+    const m=normalizeEffects(migrateEffects(legacy,mobile),mobile);
+    assert.equal(m.lampShadows.on,false,'旧版省电档：近灯投影照旧关');
+    assert.equal(m.lampLight.on,false,'旧版省电档：新的远处灯火照明也跟着关');
+    assert.equal(matchPreset(m,mobile),'saver','迁移以后还是省电档');
+  }
+  const tuned={...old,bricks:{on:false}};
+  assert.equal(normalizeEffects(migrateEffects(tuned)).lampLight.on,true,'不是省电档：新的一项照默认开');
   const now={...old,rev:EFFECTS_REV};
   assert.equal(normalizeEffects(migrateEffects(now)).lampShadows.on,false,'新版存的（访客自己关的）照旧');
   assert.equal(migrateEffects(null),null);

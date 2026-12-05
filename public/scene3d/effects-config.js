@@ -52,12 +52,15 @@ export const defaults = (mobile=false) => Object.fromEntries(EFFECTS.map(([id,,p
 }));
 // 存在访客浏览器里的设定（effects.js）带着版本 rev。默认值改过的项目，旧版存下来的照新默认：
 // rev 2（#74，2026-12-05）：夜间光影（lampShadows）默认改开。旧版存的"关"多半只是当时的默认，换成新默认；
-// 但存的设定正好是「省电」档的，照旧关着（那是访客自己选的）。
+// 但存的设定正好是「省电」档的，照旧关着（那是访客自己选的），新的「远处灯火照明」也跟着省电档关。
 export const EFFECTS_REV=2;
 export function migrateEffects(saved,mobile=false){
   if(!saved||typeof saved!=='object'||saved.rev>=EFFECTS_REV)return saved;
   const out={...saved};
-  if(matchPreset(normalizeEffects(saved,mobile),mobile)!=='saver')delete out.lampShadows;
+  // rev 1 还没有「远处灯火照明」（lampLight）这一项：比对省电档时当它和省电档一样（关），不然旧的省电档永远对不上（front#141 Codex）
+  const legacy=saved.lampLight?saved:{...saved,lampLight:{on:false}};
+  if(matchPreset(normalizeEffects(legacy,mobile),mobile)==='saver'){if(!saved.lampLight)out.lampLight={on:false};}
+  else delete out.lampShadows;
   return out;
 }
 export function normalizeEffects(raw,mobile=false){
