@@ -1,5 +1,6 @@
-import {TextureLoader} from '../vendor/three.module.min.js';
-import {normalizeEffects} from './effects-config.js';
+import * as THREE from '../vendor/three.module.min.js';
+import {createLampLight} from './lamp-light.js';
+import {normalizeEffects,migrateEffects,EFFECTS_REV} from './effects-config.js';
 import {buildTemple} from './temple.js';
 import {createSurfaces,worldUV} from './materials.js';
 import {createWalls} from './walls.js';
@@ -27,8 +28,8 @@ export function createEffects(scene,world,mobile,ground,maxAnisotropy=1,outsideC
  let saved=null;
  if(persist)try{saved=JSON.parse(localStorage.getItem(STORAGE));}catch{}
  const limits=Object.freeze({anisotropy:Math.max(1,maxAnisotropy)});
- const loader=new TextureLoader();
- let options=normalizeEffects(saved,mobile);
+ const loader=new THREE.TextureLoader();
+ let options=normalizeEffects(migrateEffects(saved,mobile),mobile);
  let atlases=null,foliageReady=false,foliageFailed=false,photosStarted=false,paused=false,stream=null;
  let photoProgress={done:0,failed:0},lastWork=-Infinity,waiting='';
  const uploads=[];
@@ -67,8 +68,9 @@ export function createEffects(scene,world,mobile,ground,maxAnisotropy=1,outsideC
    },error=>{clearTimeout(timer);reject(error);});
   });
  }
+ const lampLight=createLampLight(THREE,world); // 远处灯火照到地面、墙壁的暖光（#74）：开场烘焙一次，每帧只改 uniform
  const surfaces=createSurfaces(limits.anisotropy,loadTexture,progress=>{photoProgress=progress;report();},
-  texture=>new Promise((resolve,reject)=>{uploads.push({texture,resolve,reject});}));
+  texture=>new Promise((resolve,reject)=>{uploads.push({texture,resolve,reject});}),lampLight.uniforms);
  ground.material.dispose();ground.material=surfaces.material('ground');worldUV(ground.geometry,10);
  // 地势起伏（#73）：地面、石板路、草 / 碎石 / 落叶、接触阴影、人物都用同一个 heightAt；改了设定就重建这些
  let relief=createRelief(world,options.relief);const heightAt=(x,z)=>relief.at(x,z),flatGround=ground.geometry;
@@ -101,7 +103,7 @@ export function createEffects(scene,world,mobile,ground,maxAnisotropy=1,outsideC
  }
  const api={
   get temple(){return temple;},get options(){return structuredClone(options);}, limits, mobile,
-  get lampOptions(){return options.lamps;},get lampGlow(){return options.lampGlow;},get lampShadows(){return options.lampShadows.on;},
+  get lampOptions(){return options.lamps;},get lampGlow(){return options.lampGlow;},get lampShadows(){return options.lampShadows.on;},get lampLight(){return options.lampLight;},lampLightMap:lampLight,
   get sunShadows(){return options.sunShadows.on;},get staticShadows(){return options.staticShadows.on;},get shadowResolution(){return options.sunShadows.resolution;},get clouds(){return options.clouds.on;},
   get pixelRatio(){return options.dpr.on?options.dpr.pixelRatio:null;},
   get loadingPending(){return !paused&&(!photosStarted||stream.busy||uploads.length>0);},
@@ -135,12 +137,12 @@ export function createEffects(scene,world,mobile,ground,maxAnisotropy=1,outsideC
    if(reliefChanged){relief=createRelief(world,next.relief);applyGround();}
    if(reliefChanged||JSON.stringify(before.paving)!==JSON.stringify(next.paving))paving.configure(next.paving);
    for(const [k,m]of Object.entries(scatter))if(reliefChanged||JSON.stringify(before[k])!==JSON.stringify(next[k]))m.configure(next[k]);
-   if(persist)try{localStorage.setItem(STORAGE,JSON.stringify(options));}catch{}
+   if(persist)try{localStorage.setItem(STORAGE,JSON.stringify({...options,rev:EFFECTS_REV}));}catch{}
   },
   reset(){api.configure(normalizeEffects(null,mobile));},
   // 回传：在殿里剖开的屋顶有没有改变投不投影（静态投影要重画）
   update(eye,positions,viewer=eye,view=null){const shadowsChanged=temple.update(viewer,eye);walls.update(eye,options.bricks,options.variation.on?options.variation.strength:0,view);for(const m of Object.values(scatter))m.update(eye);contact.update(options.contact,positions);return shadowsChanged;},
   debug:()=>({options:structuredClone(options),geometry:stream.status(),uploads:uploads.length,walls:walls.debug(),scatter:Object.fromEntries(Object.entries(scatter).map(([k,m])=>[k,m.debug()])),contact:contact.debug()}),
-  dispose(){if(ground.geometry!==flatGround)ground.geometry.dispose();ground.geometry=flatGround;stream.dispose();temple.dispose();branches.dispose();walls.dispose();paving.dispose();Object.values(scatter).forEach(m=>m.dispose());contact.dispose();horizon.dispose();atlases?.dispose();surfaces.dispose();cancelUploads();},
+  dispose(){lampLight.dispose();if(ground.geometry!==flatGround)ground.geometry.dispose();ground.geometry=flatGround;stream.dispose();temple.dispose();branches.dispose();walls.dispose();paving.dispose();Object.values(scatter).forEach(m=>m.dispose());contact.dispose();horizon.dispose();atlases?.dispose();surfaces.dispose();cancelUploads();},
  };report();return api;
 }

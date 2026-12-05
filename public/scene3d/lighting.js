@@ -1,9 +1,27 @@
 import {PointLight, Vector3} from '../vendor/three.module.min.js';
-import { lampFlames } from './lamps.js';
+import { lampSources } from './lamp-light.js';
+
+// 离镜头 NEAR_FULL 米内的灯是满亮的真点光源，到 NEAR_END 米平滑淡到 0（以前是 8 m 一刀切）；
+// 淡掉的那一份由远处灯火照明（lamp-light.js 的烘焙图）接上，near() 告诉它要扣掉哪一盏、扣几成，不重复加亮（#74）
+export const NEAR_FULL = 5, NEAR_END = 8;
+export const SHADOW_MS = 200; // 近灯投影（夜间光影）：灯换了马上重画，平常每 200 ms 重画一次（跟上走动的人），不是每帧（#74）
+export function nearFade(d) { const k = Math.min(1, Math.max(0, (d - NEAR_FULL) / (NEAR_END - NEAR_FULL))); return 1 - k * k * (3 - 2 * k); }
+// 这一帧要点哪几盏真的灯（纯函数）：glow 夜里亮度、litCount 供灯数、incense 上香数（看不到大家时都是 0）
+export function pickLamps(sources, viewer, glow, litCount, incense, limit) {
+  const lamps = [];
+  for (const s of sources) {
+    let intensity = 0;
+    if (s.ch === 0) intensity = glow > 0.02 ? 4.5 * glow : 0;                                              // 石柱油灯：天黑才亮
+    else if (s.ch === 1) intensity = litCount > 0 ? Math.min(4, 1 + litCount * 0.35) * (0.3 + 0.7 * glow) : 0; // 灯台：有人供灯就亮（白天弱一点）
+    else intensity = incense > 0 ? Math.min(2.2, 0.8 + incense * 0.12) * (0.25 + 0.75 * glow) : 0;          // 香炉：有人上香，香头的红光
+    if (intensity > 0) lamps.push({ ...s, y: s.ch === 1 ? 1.05 : s.y, intensity, d: Math.hypot(s.x - viewer.x, s.z - viewer.z) });
+  }
+  lamps.sort((a, b) => a.d - b.d);
+  return lamps.slice(0, limit).map((l) => ({ ...l, fade: nearFade(l.d) })).filter((l) => l.fade > 0);
+}
 
 export function createTempleLights(scene, world, limit) {
-  const lanterns = lampFlames(world); // 石柱油灯的火焰（#73 第 3 步）：大道两旁的、墙顶和栏柱上的；照样只点亮离镜头最近的 limit 盏
-  const stand = world.objects.lampstand;
+  const sources = lampSources(world); // 石柱油灯（#73 第 3 步）、灯台、香炉；照样只点亮离镜头最近的 limit 盏
   const pool = Array.from({length:limit}, () => new PointLight(0xffb874,0,7,2));
   const shadowLight=pool[0];
   shadowLight.shadow.mapSize.set(512,512);
@@ -11,29 +29,32 @@ export function createTempleLights(scene, world, limit) {
   shadowLight.shadow.camera.far=7;
   shadowLight.shadow.bias=-.0004;
   shadowLight.shadow.normalBias=.035;
-  let shown = false;
-  function update(viewer, glow, litCount, {on, strength}, shadowOn=false) {
-    const active=on && strength>0 && (glow>0.02 || (stand && litCount>0));
-    if(Boolean(active)!==shown){
+  shadowLight.shadow.autoUpdate=false;
+  let shown = false, near = [], shadowAt = -Infinity, shadowRedraws = 0;
+  const shadowPos = new Vector3(NaN, NaN, NaN);
+  function update(viewer, glow, litCount, {on, strength}, shadowOn=false, incense=0, now=performance.now()) {
+    const lamps = on && strength > 0 ? pickLamps(sources, viewer, glow, litCount, incense, limit) : [];
+    const active = lamps.length > 0;
+    if(active!==shown){
       for(const light of pool){
         if(active)scene.add(light);
         else scene.remove(light);
       }
-      shown=Boolean(active);
+      shown=active;
     }
+    near = lamps.map(({x, z, r, ch, fade}) => ({x, z, r, ch, fade}));
     if(!shown){shadowLight.castShadow=false;return;}
-    const lamps=glow>0.02 ? lanterns.map(p=>({...p,intensity:4.5*glow})) : [];
-    if(stand && litCount>0)lamps.push({...stand,y:1.05,intensity:Math.min(4,1+litCount*.35)*(0.3+0.7*glow)});
-    const dist=p=>(p.x-viewer.x)**2+(p.z-viewer.z)**2;
-    lamps.sort((a,b)=>dist(a)-dist(b));
     for(const [i,light] of pool.entries()){
       const p=lamps[i];
-      light.intensity=p && dist(p)<=8**2 ? p.intensity*strength : 0;
+      light.intensity=p ? p.intensity*strength*p.fade : 0;
       if(p)light.position.set(p.x,p.y,p.z);
     }
     shadowLight.castShadow=shadowOn&&shadowLight.intensity>0;
+    if(shadowLight.castShadow&&(!shadowPos.equals(shadowLight.position)||now-shadowAt>=SHADOW_MS)){
+      shadowLight.shadow.needsUpdate=true;shadowPos.copy(shadowLight.position);shadowAt=now;shadowRedraws++;
+    }
   }
-  return {update,shadowActive:()=>shadowLight.castShadow};
+  return {update,shadowActive:()=>shadowLight.castShadow,near:()=>near,shadowRedraws:()=>shadowRedraws};
 }
 
 // 静态投影（amzzoo/temple#74）：实时太阳阴影关着的时候，用同一盏太阳光投一张盖住整个核心区的阴影图，只在需要时重画

@@ -6,6 +6,7 @@ import {createPhotoTextures} from './photo-textures.js';
 import {tilingUniforms,configureTiling,patchTiling} from './ground-tiling.js';
 import {patchPbrDistance} from './pbr-distance.js';
 import {weatheringUniforms,configureWeathering,patchWeathering} from './weathering.js';
+import {patchLampLight} from './lamp-light.js';
 import {groundMixUniforms,configureGroundMix,patchGroundMix} from './ground-mix.js';
 import {brickToneUniforms,configureBrickTone,patchBrickTone,contrasted,linearMean,PHOTO_BRICK_MEAN,BRICK_NORMAL_RATIO} from './brick-tone.js';
 // UV repeat counts account for the scene's UV units and the physical tile sizes.
@@ -15,7 +16,8 @@ export function worldUV(g,scale=1,scaleV=scale){const p=g.attributes.position,n=
   for(let i=0;i<p.count;i++){const x=Math.abs(n.getX(i)),y=Math.abs(n.getY(i)),z=Math.abs(n.getZ(i));uv[i*2]=(y>=Math.max(x,z)?p.getX(i):x>z?p.getZ(i):p.getX(i))/scale;uv[i*2+1]=(y>=Math.max(x,z)?p.getZ(i):p.getY(i))/scaleV;}
   g.setAttribute('uv',new THREE.BufferAttribute(uv,2));return g;
 }
-export function createSurfaces(maxAnisotropy=1, loadImage=null, reportPhotos, stageTexture=texture=>texture){
+// lampLight：远处灯火照明的 uniform（lamp-light.js，#74）；有就加进每一种材质（同一组 uniform，每帧只改数字）
+export function createSurfaces(maxAnisotropy=1, loadImage=null, reportPhotos, stageTexture=texture=>texture, lampLight=null){
   const n=128,r=seeded(73),height=new Float32Array(n*n),pixels=new Uint8Array(n*n*4);
   for(let y=0;y<n;y++)for(let x=0;x<n;x++){const row=Math.floor(y/32),xx=(x+(row%2)*32)%64,seam=xx<2||y%32<2,h=seam?.18:.75+r()*.12,i=y*n+x;height[i]=h;const v=seam?.65:.94+r()*.06;pixels.set([v*255,v*255,v*255,255],i*4);}
   const brick=new THREE.DataTexture(pixels,n,n);
@@ -54,8 +56,10 @@ export function createSurfaces(maxAnisotropy=1, loadImage=null, reportPhotos, st
         patchPbrDistance(shader,THREE.ShaderChunk,ground);
         if(!ground){Object.assign(shader.uniforms,weather);patchWeathering(shader);} // 墙脚风化、青苔（#74）：开关、强度只改 uniform，不重新编译
         if(brickish){Object.assign(shader.uniforms,brickTone);patchBrickTone(shader,THREE.ShaderChunk);} // 砖墙色图对比、大范围色差（#74 墙面 B）
+        if(lampLight)patchLampLight(shader,lampLight); // 远处灯火照到地面、墙壁的暖光（#74）
       };
-      m.customProgramCacheKey=()=>ground?'temple-ground-pbr-mix':brickish?'temple-pbr-weather-brick':'temple-pbr-weather';
+      const key=(ground?'temple-ground-pbr-mix':brickish?'temple-pbr-weather-brick':'temple-pbr-weather')+(lampLight?'-lamp':'');
+      m.customProgramCacheKey=()=>key;
       mats.set(kind,m);
       if(options)apply();
     }

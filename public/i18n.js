@@ -844,6 +844,21 @@ const lampGlowWords={
   "hi": "दूर के दीपों की कोमल रोशनी"
 };
 for(const [lang,w] of Object.entries(lampGlowWords))I18N[lang].fx_lampGlow=w;
+// 远处灯火照明（amzzoo/temple#74）：油灯、灯台、香炉照到地面和墙壁的暖光
+const lampLightWords={
+  "zh": "远处灯火照明",
+  "zh-Hant": "遠處燈火照明",
+  "en": "Light from distant lamps",
+  "ja": "遠くの灯火の照らし",
+  "ko": "먼 등불의 조명",
+  "vi": "Ánh sáng chiếu từ đèn ở xa",
+  "th": "แสงส่องจากตะเกียงที่อยู่ไกล",
+  "my": "အဝေးရှိ မီးအိမ်များ၏ အလင်းရောင်",
+  "km": "ពន្លឺបំភ្លឺពីចង្កៀងនៅឆ្ងាយ",
+  "si": "දුර ඇති පහන්වල ආලෝකය",
+  "hi": "दूर के दीपों का प्रकाश"
+};
+for(const [lang,w] of Object.entries(lampLightWords))I18N[lang].fx_lampLight=w;
 
 // 静态投影（amzzoo/temple#74）
 const staticShadowWords={
