@@ -5,11 +5,14 @@ const THREE = await import('../public/vendor/three.module.min.js');
 const {WORLD, ACTIONS, setWorld} = await import('../shared/rules.js');
 const {defaults,normalizeEffects,presetPatch,migrateEffects,matchPreset,EFFECTS_REV} = await import('../public/scene3d/effects-config.js');
 const {bakeLampLight,lampSources,lampMix,falloff,patchLampLight,lampLightUniforms,createLampLight,RADIUS,TEXEL} = await import('../public/scene3d/lamp-light.js');
-const {pickLamps,nearFade,createTempleLights,NEAR_FULL,NEAR_END} = await import('../public/scene3d/lighting.js');
+const {pickLamps,nearFade,createTempleLights,busyNear,NEAR_FULL,NEAR_END} = await import('../public/scene3d/lighting.js');
 const {lampSpot,incenseSpot,incenseLength,smokeDensity,createOfferings,INCENSE} = await import('../public/scene3d/offerings.js');
 const {LAMPSTAND,lampstandCup} = await import('../public/scene3d/temple.js');
 const {lampPosts} = await import('../public/scene3d/lamps.js');
 const {I18N} = await import('../public/i18n.js');
+const {posAt} = await import('../shared/room.js');
+const {createPaving} = await import('../public/scene3d/paving.js');
+const {readFileSync} = await import('node:fs');
 
 const bake=bakeLampLight(WORLD);
 const at=(x,z,ch=0)=>{const i=Math.floor((x-bake.x0)/bake.texel),j=Math.floor((z-bake.z0)/bake.texel);return bake.data[(j*bake.width+i)*4+ch]/255;};
@@ -84,6 +87,24 @@ test('远处灯火照明：着色器加在光照算完之后；不认得的 thre
   L.dispose();
 });
 
+test('远处灯火照明：中轴夯土带（Lambert 材质）也接同一组 uniform，暖光不在夯土边上截断（#74 7445207104）', () => {
+  const scene=new THREE.Scene(),u=lampLightUniforms();
+  const paving=createPaving(scene,WORLD,new THREE.MeshStandardMaterial(),{on:true,size:1},()=>0,u);
+  const earth=scene.children.find(m=>m.name==='axis earth');
+  assert.equal(earth.material.type,'MeshLambertMaterial');
+  const shader={uniforms:{},vertexShader:THREE.ShaderLib.lambert.vertexShader,fragmentShader:THREE.ShaderLib.lambert.fragmentShader};
+  earth.material.onBeforeCompile(shader); // three 的 Lambert 着色器有同样的接口（不认得会直接报错）
+  assert.ok(shader.fragmentShader.includes('outgoingLight+=jsLampLight(diffuseColor.rgb);\n#include <opaque_fragment>'));
+  assert.ok(shader.vertexShader.includes('vJsLamp=(modelMatrix*jsLampPos).xyz;'));
+  assert.equal(shader.uniforms.jsLampMix,u.jsLampMix,'和地面、石板是同一个 uniform 对象：每帧改一次全都跟着变');
+  assert.equal(earth.material.customProgramCacheKey(),'axis-earth-lamp');
+  paving.dispose();
+  const plain=new THREE.Scene();createPaving(plain,WORLD,new THREE.MeshStandardMaterial(),{on:true,size:1},()=>0);
+  assert.notEqual(plain.children.find(m=>m.name==='axis earth').material.customProgramCacheKey(),'axis-earth-lamp','没给光照图时照旧');
+  const src=readFileSync(new URL('../public/scene3d/effects.js',import.meta.url),'utf8');
+  assert.match(src,/createPaving\([^;]*lampLight\.uniforms\)/,'effects.js 把同一组 uniform 交给石板路、夯土带');
+});
+
 test('近处真灯光（#74）：5–8 m 平滑淡掉（不再 8 m 一刀切）；香炉有人上香也点；看不到大家时不点供奉的灯', () => {
   assert.equal(nearFade(NEAR_FULL),1);assert.equal(nearFade(NEAR_END),0);
   assert.ok(nearFade(6)>nearFade(7)&&nearFade(6)<1);
@@ -99,13 +120,35 @@ test('近处真灯光（#74）：5–8 m 平滑淡掉（不再 8 m 一刀切）�
   assert.ok(L.near().some(n=>n.ch===2),'香炉');
   assert.equal(L.shadowRedraws(),1,'近灯投影开着：画一次');
   L.update({x:b.x,z:b.z},1,0,{on:true,strength:1},true,3,50);
-  assert.equal(L.shadowRedraws(),1,'同一盏灯 200 ms 内不重画');
-  L.update({x:b.x,z:b.z},1,0,{on:true,strength:1},true,3,260);
-  assert.equal(L.shadowRedraws(),2,'200 ms 后重画一次（跟上走动的人）');
-  L.update({x:b.x,z:b.z},0,4,{on:true,strength:1},true,3,600);
+  L.update({x:b.x,z:b.z},1,0,{on:true,strength:1},true,3,260,()=>false);
+  assert.equal(L.shadowRedraws(),1,'没有人在动：不重画（以前每 200 ms 画一次，走动的人影子一秒只跟 5 次，#168 7445228091）');
+  const asked=[];const busy=(x,z,r)=>{asked.push([x,z,r]);return true;};
+  for(const t of [300,333,366])L.update({x:b.x,z:b.z},1,0,{on:true,strength:1},true,3,t,busy);
+  assert.equal(L.shadowRedraws(),4,'投影范围里有人在走、在做动作：每帧重画，影子跟得上');
+  assert.ok(asked.every(([x,z,r])=>Math.hypot(x-b.x,z-b.z)<1.5&&r===7),'问的是投影那盏灯（香炉）、投影的范围');
+  L.update({x:b.x,z:b.z},1,0,{on:true,strength:1},true,3,400,()=>false);
+  assert.equal(L.shadowRedraws(),5,'人停下后再画一帧收尾（影子停在最后的位置）');
+  L.update({x:b.x,z:b.z},1,0,{on:true,strength:1},true,3,433,()=>false);
+  assert.equal(L.shadowRedraws(),5);
+  L.update({x:b.x,z:b.z},1,0,{on:true,strength:1},true,3,1500,()=>false);
+  assert.equal(L.shadowRedraws(),6,'都没人动：每 SHADOW_MS（1 秒）补画一次（陆续载入的几何）');
+  L.update({x:b.x,z:b.z},0,4,{on:true,strength:1},true,3,1600);
   assert.ok(L.near().length>0,'白天有人供灯、上香：真灯光照旧（弱）');assert.equal(L.shadowActive(),false,'白天不画近灯投影');
   L.update({x:b.x,z:b.z},1,0,{on:false,strength:1},true,3,300);
   assert.deepEqual(L.near(),[]);assert.equal(L.shadowActive(),false);
+});
+
+test('近灯投影：投影范围里有人在走、在做动作、刚起身才算「在动」（#168 7445228091）', () => {
+  const now=1e6,pt=5e4,at=(x,z)=>({x,z,dx:x,dz:z,mt:now-5000});
+  const walker={x:0,z:0,dx:10,dz:0,mt:now-1000}; // 一秒前从 (0,0) 出发往 (10,0) 走
+  assert.equal(busyNear([walker],1,0,7,now,pt,posAt),true,'旁边有人在走');
+  assert.equal(busyNear([walker],30,0,7,now,pt,posAt),false,'离灯太远的人不算');
+  assert.equal(busyNear([at(1,1)],0,0,7,now,pt,posAt),false,'站着不动');
+  assert.equal(busyNear([{...at(1,1),anim:{type:'bow',t0:pt-500,dur:2000}}],0,0,7,now,pt,posAt),true,'鞠躬中');
+  assert.equal(busyNear([{...at(1,1),anim:{type:'bow',t0:pt-3000,dur:2000}}],0,0,7,now,pt,posAt),false,'动作做完了');
+  assert.equal(busyNear([{...at(1,1),riseAt:pt-1000}],0,0,7,now,pt,posAt),true,'刚起身');
+  assert.equal(busyNear([{x:20,z:0,dx:0,dz:0,mt:now}],0,0,7,now,pt,posAt),false,'刚从远处出发、还没走进来');
+  assert.equal(busyNear([],0,0,7,now,pt,posAt),false);
 });
 
 test('夜间光影（近灯投影）默认开、手机均衡档也开、省电档关；旧版存的设定照新默认，省电档的照旧', () => {

@@ -4,7 +4,23 @@ import { lampSources } from './lamp-light.js';
 // 离镜头 NEAR_FULL 米内的灯是满亮的真点光源，到 NEAR_END 米平滑淡到 0（以前是 8 m 一刀切）；
 // 淡掉的那一份由远处灯火照明（lamp-light.js 的烘焙图）接上，near() 告诉它要扣掉哪一盏、扣几成，不重复加亮（#74）
 export const NEAR_FULL = 5, NEAR_END = 8;
-export const SHADOW_MS = 200; // 近灯投影（夜间光影）：灯换了马上重画，平常每 200 ms 重画一次（跟上走动的人），不是每帧（#74）
+// 近灯投影（夜间光影）什么时候重画（#74；#168 7445228091 维护者 2026-12-05 20:55「人走动时会一抖一抖」）：
+// 以前平常每 200 ms 画一次，走动的人的影子一秒只跟 5 次、每次跳 20 几公分，看起来一抖一抖。
+// 现在：灯换了马上画；投影范围里有人在走、在做动作（busy，index.js 照名单算）就每帧画，停下后再画一帧收尾；
+// 都没有就不画（墙、柱子不会动），只每 SHADOW_MS 补画一次（陆续载入的几何、供奉的东西）。
+export const SHADOW_MS = 1000;
+// (x, z) 半径 r（再多 1 m，人有身宽）以内有没有人在走、在做动作（鞠躬、礼拜、上香……多算 300 ms 收尾）、刚起身（纯函数）。
+// now：本地时钟（posAt 用的 Date.now()）；pt：performance.now()（动作的 t0、起身的 riseAt 用这个钟）；posAt：shared/room.js 的
+export function busyNear(people, x, z, r, now, pt, posAt) {
+  const rr = (r + 1) * (r + 1);
+  for (const p of people) {
+    const c = posAt(p, now); if ((c.x - x) ** 2 + (c.z - z) ** 2 > rr) continue;
+    if (Math.abs(p.dx - c.x) > 0.005 || Math.abs(p.dz - c.z) > 0.005) return true;
+    if (p.anim && pt - p.anim.t0 < p.anim.dur + 300) return true;
+    if (p.riseAt !== undefined && pt - p.riseAt < 3000) return true;
+  }
+  return false;
+}
 export const SHADOW_GLOW = 0.15; // 近灯投影只在黄昏以后（夜里亮度过这个数）：白天灯台、香炉的光很弱，投影看不出来，不为它多画一遍
 export function nearFade(d) { const k = Math.min(1, Math.max(0, (d - NEAR_FULL) / (NEAR_END - NEAR_FULL))); return 1 - k * k * (3 - 2 * k); }
 // 这一帧要点哪几盏真的灯（纯函数）：glow 夜里亮度、litCount 供灯数、incense 上香数（看不到大家时都是 0）
@@ -31,9 +47,10 @@ export function createTempleLights(scene, world, limit) {
   shadowLight.shadow.bias=-.0004;
   shadowLight.shadow.normalBias=.035;
   shadowLight.shadow.autoUpdate=false;
-  let shown = false, near = [], shadowAt = -Infinity, shadowRedraws = 0;
+  let shown = false, near = [], shadowAt = -Infinity, shadowRedraws = 0, wasBusy = false;
   const shadowPos = new Vector3(NaN, NaN, NaN);
-  function update(viewer, glow, litCount, {on, strength}, shadowOn=false, incense=0, now=performance.now()) {
+  // busy(x, z, r)：(x, z) 半径 r 以内有没有人在走、在做动作
+  function update(viewer, glow, litCount, {on, strength}, shadowOn=false, incense=0, now=performance.now(), busy=null) {
     const lamps = on && strength > 0 ? pickLamps(sources, viewer, glow, litCount, incense, limit) : [];
     const active = lamps.length > 0;
     if(active!==shown){
@@ -44,16 +61,19 @@ export function createTempleLights(scene, world, limit) {
       shown=active;
     }
     near = lamps.map(({x, z, r, ch, fade}) => ({x, z, r, ch, fade}));
-    if(!shown){shadowLight.castShadow=false;return;}
+    if(!shown){shadowLight.castShadow=false;wasBusy=false;return;}
     for(const [i,light] of pool.entries()){
       const p=lamps[i];
       light.intensity=p ? p.intensity*strength*p.fade : 0;
       if(p)light.position.set(p.x,p.y,p.z);
     }
     shadowLight.castShadow=shadowOn&&glow>SHADOW_GLOW&&shadowLight.intensity>0;
-    if(shadowLight.castShadow&&(!shadowPos.equals(shadowLight.position)||now-shadowAt>=SHADOW_MS)){
-      shadowLight.shadow.needsUpdate=true;shadowPos.copy(shadowLight.position);shadowAt=now;shadowRedraws++;
+    if(!shadowLight.castShadow){wasBusy=false;return;}
+    const pos=shadowLight.position,moving=!!busy?.(pos.x,pos.z,shadowLight.shadow.camera.far);
+    if(!shadowPos.equals(pos)||moving||wasBusy||now-shadowAt>=SHADOW_MS){
+      shadowLight.shadow.needsUpdate=true;shadowPos.copy(pos);shadowAt=now;shadowRedraws++;
     }
+    wasBusy=moving;
   }
   return {update,shadowActive:()=>shadowLight.castShadow,near:()=>near,shadowRedraws:()=>shadowRedraws};
 }

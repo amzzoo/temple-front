@@ -30,8 +30,9 @@ import { createSweep } from './sweep.js';
 import { createCircuitMarker, stupaCenter } from './circuit.js';
 import { createBirds, dayNight, bellSpots, bellNear } from './birds.js';
 import { createLotus } from './lotus.js';
-import { createSunShadows, createTempleLights } from './lighting.js';
+import { createSunShadows, createTempleLights, busyNear } from './lighting.js';
 import { trackShadowDepth, resetShadowDepth } from './shadow-depth.js';
+import { ringFitter } from './support.js';
 trackShadowDepth(THREE.Object3D); // 换地图时共用的影子深度材质别再上传旧贴图（#74，见 shadow-depth.js）
 
 // 浏览器能不能用 WebGL 2（three.js 0.185 只用 WebGL 2；不能就请访客换浏览器）
@@ -82,6 +83,8 @@ export function createScene3D(cv, opts) {
   const mobile = lowPower || matchMedia('(pointer: coarse)').matches;
   const sunShadows = createSunShadows(scene, sun, WORLD);
   const templeLights = createTempleLights(scene, WORLD, mobile ? 1 : 2);
+  // 近灯投影（#168 7445228091）：投影范围里有人在走、在做动作（鞠躬、礼拜、上香……）、刚起身，影子要每帧跟上
+  const shadowBusy = (x, z, r) => (S.status === 'live' || S.status === 'demo') && busyNear(S.people.values(), x, z, r, Date.now(), performance.now(), posAt);
   // 星星：天上一圈点，晚上才看得到（不受雾影响）
   const starPos = new Float32Array(300 * 3);
   for (let i = 0; i < 300; i++) {
@@ -162,16 +165,20 @@ export function createScene3D(cv, opts) {
   meBody.castShadow=true;meBody.userData.dynamicCaster=true; // 静态投影重画时不把自己画进去（#74）
   meBody.userData.id = null; me.add(meBody);
   const meRing = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 32), new THREE.MeshBasicMaterial({ color: COL.meRing, transparent: true, opacity: 0.45, depthWrite: false }));
-  meRing.rotation.x = -Math.PI / 2; meRing.position.y = 0.03; me.add(meRing);
+  meRing.rotation.x = -Math.PI / 2; me.add(meRing);
+  // 三个光圈贴着脚下真的地面（地形、石板、夯土）、再抬一点点，坡上、石板边不埋进去（#74 7445207104；support.js）
+  const fitMeRing = ringFitter(meRing.geometry, 0.015);
   // 目标框：打开名牌（选中）的那个人脚下一圈金色的光
   const selRing = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.7, 32), new THREE.MeshBasicMaterial({ color: COL.target, transparent: true, opacity: 0.85, depthWrite: false }));
   selRing.rotation.x = -Math.PI / 2; selRing.visible = false; scene.add(selRing);
+  const fitSelRing = ringFitter(selRing.geometry, 0.02);
   me.visible = false; scene.add(me);
   let faceYaw = Math.PI; // 一开始面向大殿（z 负方向）
 
   // 点地面时的落点记号
   const marker = new THREE.Mesh(new THREE.RingGeometry(0.25, 0.4, 24), new THREE.MeshBasicMaterial({ color: COL.marker, transparent: true, opacity: 0 }));
-  marker.rotation.x = -Math.PI / 2; marker.position.y = 0.05; scene.add(marker);
+  marker.rotation.x = -Math.PI / 2; scene.add(marker);
+  const fitMarker = ringFitter(marker.geometry, 0.025);
   let markerT = 0;
 
   // ---------- 视角 ----------
@@ -333,7 +340,7 @@ export function createScene3D(cv, opts) {
     aim(x, y);
     const h = groundHit(ray.ray.origin, ray.ray.direction, effects.relief.on ? gy : null, effects.relief.max, effects.relief.box); if (!h) return;
     const g = { x: Math.round(h.x * 100) / 100, z: Math.round(h.z * 100) / 100 }; // 和协议一样到公分
-    marker.position.set(g.x, gy(g.x, g.z) + 0.05, g.z); markerT = performance.now();
+    { const b = gy(g.x, g.z); marker.position.set(g.x, b, g.z); fitMarker(g.x, g.z, b, effects.groundAt, effects.supportVersion); } markerT = performance.now();
     walkTo?.(g);
   }
 
@@ -360,6 +367,7 @@ export function createScene3D(cv, opts) {
       const ground = gy(c.x, c.z); me.visible = true; me.position.set(c.x, ground, c.z);
       const face = applyPose(meBody, p, tms, S, Date.now()); if (face !== null) faceYaw = face; // 动作的姿势；鞠躬时转向对象
       let d = faceYaw - me.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); me.rotation.y += d * 0.25;
+      meRing.rotation.z = -me.rotation.y; fitMeRing(c.x, c.z, ground, effects.groundAt, effects.supportVersion); // 光圈不跟着人转（顶点高度照世界的方向算好了）
       if(!testAnchor){
         // 照时间跟（#360：60 帧时每帧收两成，和原来一样；画面慢的机器镜头也不会落在人后面好几米）
         const dt = Math.min(0.5, Math.max(0, tms - followAt) / 1000), kf = 1 - Math.exp(-dt / 0.075);
@@ -385,12 +393,12 @@ export function createScene3D(cv, opts) {
     // 目标框跟着选中的人（他离开、或看不到大家时就收起来）
     const sp = selected?.(), live = S.status === 'live' || S.status === 'demo';
     const sq = sp && live && !sp.leaving ? S.people.get(sp.id) : null;
-    if (sq) { const c2 = posAt(sq, Date.now()); selRing.position.set(c2.x, gy(c2.x, c2.z) + 0.035, c2.z); selRing.material.opacity = 0.6 + 0.25 * Math.sin(tms / 300); }
+    if (sq) { const c2 = posAt(sq, Date.now()), b2 = gy(c2.x, c2.z); selRing.position.set(c2.x, b2, c2.z); fitSelRing(c2.x, c2.z, b2, effects.groundAt, effects.supportVersion); selRing.material.opacity = 0.6 + 0.25 * Math.sin(tms / 300); }
     selRing.visible = !!sq;
     if (hour) applySky(hour());
     sunShadows.update(focus,effects.sunShadows,Boolean(palette && palette.glow<0.25),effects.shadowResolution,effects.staticShadows,tms);
     { const glow = palette?.glow ?? 0, lit = live ? S.offerings?.lamp?.length ?? 0 : 0, incense = live ? S.offerings?.incense?.length ?? 0 : 0;
-      templeLights.update(focus,glow,lit,effects.lampOptions,effects.lampShadows,incense,tms);
+      templeLights.update(focus,glow,lit,effects.lampOptions,effects.lampShadows,incense,tms,shadowBusy);
       effects.lampLightMap.update(effects.lampLight,glow,lit,incense,templeLights.near()); // 远处灯火照明（#74）：近处有真灯光的那一两盏扣掉烘焙的那一份
       effects.temple.glow.visible = glow > 0.04; } // 石柱油灯白天不点（lamps.js：天黑了才亮），不是白天也挂着一朵火
     rain.update(tms, focus, palette?.rainOpacity || 0);

@@ -3,6 +3,7 @@ import {part,merge} from './build.js';
 import {worldUV} from './materials.js';
 import {bounds,seeded} from './effects-config.js';
 import {reliefNormal} from './relief.js';
+import {patchLampLight} from './lamp-light.js';
 
 // 中轴（amzzoo/temple#73 第 2 步，那烂陀原型）：殿前到山门一条 4.8 m 的石板路，两旁是 17 m 宽的夯土带（只是画面，能不能走照旧看 WORLD）
 export const AXIS={road:4.8,earth:17};
@@ -15,7 +16,7 @@ function wobble(seed){ // 一维平滑噪声，0–1，大约每 3 m 起伏一�
   const r=seeded(seed),knots=Array.from({length:256},()=>r());
   return z=>{const p=z/3+128,i=Math.floor(p),f=p-i,s=f*f*(3-2*f),k=n=>knots[((n%256)+256)%256];return k(i)+(k(i+1)-k(i))*s;};
 }
-function earthBand(start,length,heightAt){
+function earthBand(start,length,heightAt,lampLight){
   const hw=AXIS.earth/2,step=1,nx=Math.ceil(AXIS.earth/step),nz=Math.max(1,Math.ceil(length/step));
   const geo=new THREE.PlaneGeometry(AXIS.earth,length,nx,nz);geo.rotateX(-Math.PI/2);geo.translate(0,0,start+length/2);
   const pos=geo.attributes.position,color=new Float32Array(pos.count*3),random=seeded(733),base=new THREE.Color(0x9a8160),c=new THREE.Color();
@@ -29,7 +30,11 @@ function earthBand(start,length,heightAt){
     color.set([c.r,c.g,c.b],i*3);
   }
   geo.setAttribute('color',new THREE.BufferAttribute(color,3));geo.computeVertexNormals();
-  const mesh=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({vertexColors:true}));mesh.receiveShadow=true;mesh.name='axis earth';
+  const mat=new THREE.MeshLambertMaterial({vertexColors:true});
+  if(lampLight){ // 远处灯火照明（amzzoo/temple#74，维护者 2026-12-05 20:52）：和地面、石板同一张光照图、同一组 uniform，夯土带边上不会把暖光截断
+    mat.onBeforeCompile=shader=>patchLampLight(shader,lampLight);mat.customProgramCacheKey=()=>'axis-earth-lamp';
+  }
+  const mesh=new THREE.Mesh(geo,mat);mesh.receiveShadow=true;mesh.name='axis earth';
   return mesh;
 }
 const UP=new THREE.Vector3(0,1,0);
@@ -52,7 +57,7 @@ function slab(width,length,thickness,cuts){
   return geometry;
 }
 
-export function createPaving(scene,world,material,options,heightAt=()=>0){
+export function createPaving(scene,world,material,options,heightAt=()=>0,lampLight=null){
   const area=bounds(world.walk),north=world.regions?.hall?.door.z??area.z0;
   let mesh=null,earth=null;
   function dispose(){
@@ -108,8 +113,8 @@ export function createPaving(scene,world,material,options,heightAt=()=>0){
     mesh=new THREE.Mesh(geometry,material);
     mesh.receiveShadow=true;mesh.name='axis paving';
     scene.add(mesh);
-    earth=earthBand(start,length,heightAt);scene.add(earth); // 夯土带在石板路之后加（scene.children[0] 照旧是石板路）
+    earth=earthBand(start,length,heightAt,lampLight);scene.add(earth); // 夯土带在石板路之后加（scene.children[0] 照旧是石板路）
   }
   configure(options);
-  return {configure,dispose};
+  return {configure,dispose,meshes:()=>[mesh,earth].filter(Boolean)}; // meshes：脚下光圈贴地用（support.js）
 }
