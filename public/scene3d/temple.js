@@ -31,6 +31,13 @@ let style = null;
 const cyl = (rt, rb, h, n = 10) => new THREE.CylinderGeometry(rt, rb, h, style?.smooth.on ? Math.round(style.smooth.detail) : n);
 const box = (w, h, d) => beveledBox(w,h,d,style?.bevel.on ? style.bevel.amount : 0);
 
+// 灯台上的小陶灯（#74）：默认 60 个供灯位置（shared/rules.js lamp.slots）排成 15 × 4；台面在 top 米高，陶灯高 cup 米
+export const LAMPSTAND = { cols: 15, rows: 4, dx: 0.2, dz: 0.28, top: 0.92, cup: 0.06 };
+// 第 i 个陶灯在灯台上的位置（以灯台中心为原点）
+export function lampstandCup(i) {
+  const n = LAMPSTAND.cols * LAMPSTAND.rows, k = ((i % n) + n) % n, col = k % LAMPSTAND.cols, row = Math.floor(k / LAMPSTAND.cols);
+  return { x: (col - (LAMPSTAND.cols - 1) / 2) * LAMPSTAND.dx, z: (row - (LAMPSTAND.rows - 1) / 2) * LAMPSTAND.dz };
+}
 // ---------- 每个障碍 / 物件的样子（以它的中心为原点，y = 0 在地面） ----------
 export const MODELS = {
   // 香炉：石座 + 铜炉 + 三层小盖
@@ -52,10 +59,10 @@ export const MODELS = {
     ps.push(part(box(2.6, 0.25, 2.6), STONE.sand, { y: 0.12 }));
     return merge(ps);
   },
-  // 灯台：长石台，上面一排排小陶灯
+  // 灯台：长石台，上面 LAMPSTAND.cols × rows 个小陶灯，一格一个供灯的位置（slot）；供上的那一格点上火焰（offerings.js，#74）
   lampstand: () => {
     const ps = [part(box(3.2, 0.8, 1.2), STONE.sand, { y: 0.4 }), part(box(3.4, 0.12, 1.4), STONE.sandDark, { y: 0.86 })];
-    for (let i = 0; i < 8; i++) for (const z of [-0.3, 0.3]) ps.push(part(cyl(0.09, 0.07, 0.08, 6), STONE.brickDark, { x: -1.4 + i * 0.4, z, y: 0.96 }));
+    for (let i = 0; i < LAMPSTAND.cols * LAMPSTAND.rows; i++) { const c = lampstandCup(i); ps.push(part(cyl(0.065, 0.05, LAMPSTAND.cup, 6), STONE.brickDark, { x: c.x, z: c.z, y: LAMPSTAND.top + LAMPSTAND.cup / 2 })); }
     return merge(ps);
   },
   // 佛塔（窣堵坡）：圆基座、覆钵（半球）、平头（方箱）、伞盖

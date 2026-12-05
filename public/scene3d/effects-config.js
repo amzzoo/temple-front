@@ -32,7 +32,7 @@ export const EFFECTS = [
   ['clouds','fx_clouds'],
   ['dpr','fx_dpr','pixelRatio',[0.75,1,1.5,2,2.5,0],null,null,1],
   ['mipmap','fx_mipmap','bias',[0,-1,-2,-3,-4,99],null,null,0],
-  ['lampShadows','fx_lampShadows'],
+  ['lampShadows','fx_lampShadows'], // 夜间光影：离镜头最近那盏灯的投影（#74，维护者 2026-12-05：默认开，手机的「均衡」也开；省电档关）
   ['monkModel','fx_monkModel'], // 人物低模（#168）：Tripo 1000 Mesh + GPU 顶点动画；关掉就画原来的程序模型
   ['monkLod','fx_monkLod','nearLimit',0,200,1,60],
   ['monkAtlas','fx_monkAtlas','scale',[1,0.5],null,null,1], // 远景人物、远处人群的图集（amzzoo/temple#481）：1 完整（96 像素一格）、0.5 一半（48 像素一格，两张约少下载 2.2 MB）；手机默认一半；关掉就是完整的
@@ -40,15 +40,29 @@ export const EFFECTS = [
   ['lotus','fx_lotus','density',0.2,2,0.1,1], // 莲池的莲叶、莲花（amzzoo/temple#382）：画在地图上的池子里（竹林精舍），只是画面
   ['groundMix','fx_groundMix','strength',0,1,0.05,0.6], // 地面多材质（amzzoo/temple#74）：黄土、林地落叶、碎石、苔藓成片分布，乘在原来的颜色上
   ['weathering','fx_weathering','strength',0,1,0.05,0.5], // 墙脚风化、青苔（amzzoo/temple#74）：砖石立面靠近地面的一段变暗、带苔斑；只改 uniform，马上生效
+  ['lampLight','fx_lampLight','strength',0,2,0.05,1], // 远处灯火照明（amzzoo/temple#74）：每盏油灯、有人供灯的灯台、有人上香的香炉照到地面、墙壁的暖光（开场烘焙一张图，不加光源、不加阴影 pass）
   ['lampGlow','fx_lampGlow','strength',0,1.5,0.05,0.8], // 远处灯火柔光（amzzoo/temple#74）：夜里每盏石柱油灯一团光晕，一次 draw；近处有真的灯光，淡掉
   ['branches','fx_branches'], // 分叉树干（amzzoo/temple#74）：菩提树干上段分出伸进树冠的主枝、小枝，一次 draw
   ['birds','fx_birds','count',0,16,1,8], // 鸟（amzzoo/temple#382）：停在菩提树、佛塔顶上，偶尔飞过；靠近才听得见鸟叫。只是画面，不算人数
 ];
 export const defaults = (mobile=false) => Object.fromEntries(EFFECTS.map(([id,,param,,,,value]) => {
-  const on = !['sunShadows','lampShadows'].includes(id) && !(mobile && ['grass','leaves','normals','staticShadows'].includes(id));
+  const on = id!=='sunShadows' && !(mobile && ['grass','leaves','normals','staticShadows'].includes(id));
   const initial=mobile&&id==='monkSmooth'?1:mobile&&id==='contact'?.20:mobile&&id==='monkAtlas'?0.5:value;
   return [id, param ? {on, [param]:initial} : {on}];
 }));
+// 存在访客浏览器里的设定（effects.js）带着版本 rev。默认值改过的项目，旧版存下来的照新默认：
+// rev 2（#74，2026-12-05）：夜间光影（lampShadows）默认改开。旧版存的"关"多半只是当时的默认，换成新默认；
+// 但存的设定正好是「省电」档的，照旧关着（那是访客自己选的），新的「远处灯火照明」也跟着省电档关。
+export const EFFECTS_REV=2;
+export function migrateEffects(saved,mobile=false){
+  if(!saved||typeof saved!=='object'||saved.rev>=EFFECTS_REV)return saved;
+  const out={...saved};
+  // rev 1 还没有「远处灯火照明」（lampLight）这一项：比对省电档时当它和省电档一样（关），不然旧的省电档永远对不上（front#141 Codex）
+  const legacy=saved.lampLight?saved:{...saved,lampLight:{on:false}};
+  if(matchPreset(normalizeEffects(legacy,mobile),mobile)==='saver'){if(!saved.lampLight)out.lampLight={on:false};}
+  else delete out.lampShadows;
+  return out;
+}
 export function normalizeEffects(raw,mobile=false){
   const out=defaults(mobile);
   for(const [id,,param,min,max] of EFFECTS){const v=raw?.[id];if(!v||typeof v!=='object')continue;
@@ -63,7 +77,7 @@ export function normalizeEffects(raw,mobile=false){
 // 不是自动画质（不量 FPS、不替访客改）。只动马上生效、吃设备的几项；要重建的（smooth、bevel、monkSmooth）、地势、地面图案不动。
 // "均衡"就是这台设备的默认值（手机照样关草、落叶、法线）。各档的内容是起点，维护者看过再调。
 export const PRESETS=['saver','balanced','fine'];
-const PRESET_SWITCHED=['bricks','grass','gravel','leaves','contact','normals','photo','allMaps','pbr','sunShadows','staticShadows','indoorShade','groundMix','lampShadows','clouds','lotus','birds','weathering','lampGlow','branches'];
+const PRESET_SWITCHED=['bricks','grass','gravel','leaves','contact','normals','photo','allMaps','pbr','sunShadows','staticShadows','indoorShade','groundMix','lampShadows','lampLight','clouds','lotus','birds','weathering','lampGlow','branches'];
 export const PRESET_KEYS=[...PRESET_SWITCHED,'anisotropy','dpr','monkLod','monkAtlas'];
 export function presetPatch(name,mobile=false){
   if(!PRESETS.includes(name))return null;
