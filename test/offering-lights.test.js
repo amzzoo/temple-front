@@ -102,6 +102,8 @@ test('近处真灯光（#74）：5–8 m 平滑淡掉（不再 8 m 一刀切）�
   assert.equal(L.shadowRedraws(),1,'同一盏灯 200 ms 内不重画');
   L.update({x:b.x,z:b.z},1,0,{on:true,strength:1},true,3,260);
   assert.equal(L.shadowRedraws(),2,'200 ms 后重画一次（跟上走动的人）');
+  L.update({x:b.x,z:b.z},0,4,{on:true,strength:1},true,3,600);
+  assert.ok(L.near().length>0,'白天有人供灯、上香：真灯光照旧（弱）');assert.equal(L.shadowActive(),false,'白天不画近灯投影');
   L.update({x:b.x,z:b.z},1,0,{on:false,strength:1},true,3,300);
   assert.deepEqual(L.near(),[]);assert.equal(L.shadowActive(),false);
 });

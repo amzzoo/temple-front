@@ -5,6 +5,7 @@ import { lampSources } from './lamp-light.js';
 // 淡掉的那一份由远处灯火照明（lamp-light.js 的烘焙图）接上，near() 告诉它要扣掉哪一盏、扣几成，不重复加亮（#74）
 export const NEAR_FULL = 5, NEAR_END = 8;
 export const SHADOW_MS = 200; // 近灯投影（夜间光影）：灯换了马上重画，平常每 200 ms 重画一次（跟上走动的人），不是每帧（#74）
+export const SHADOW_GLOW = 0.15; // 近灯投影只在黄昏以后（夜里亮度过这个数）：白天灯台、香炉的光很弱，投影看不出来，不为它多画一遍
 export function nearFade(d) { const k = Math.min(1, Math.max(0, (d - NEAR_FULL) / (NEAR_END - NEAR_FULL))); return 1 - k * k * (3 - 2 * k); }
 // 这一帧要点哪几盏真的灯（纯函数）：glow 夜里亮度、litCount 供灯数、incense 上香数（看不到大家时都是 0）
 export function pickLamps(sources, viewer, glow, litCount, incense, limit) {
@@ -49,7 +50,7 @@ export function createTempleLights(scene, world, limit) {
       light.intensity=p ? p.intensity*strength*p.fade : 0;
       if(p)light.position.set(p.x,p.y,p.z);
     }
-    shadowLight.castShadow=shadowOn&&shadowLight.intensity>0;
+    shadowLight.castShadow=shadowOn&&glow>SHADOW_GLOW&&shadowLight.intensity>0;
     if(shadowLight.castShadow&&(!shadowPos.equals(shadowLight.position)||now-shadowAt>=SHADOW_MS)){
       shadowLight.shadow.needsUpdate=true;shadowPos.copy(shadowLight.position);shadowAt=now;shadowRedraws++;
     }
