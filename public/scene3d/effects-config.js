@@ -47,6 +47,7 @@ export const EFFECTS = [
   ['courtyard','fx_courtyard','distance',[20,33,50],null,null,33], // 新院落（temple-front#143）：讲堂立面、大殿山墙和室内、山门、花草；distance：花草、落叶这些小东西画到几米。关掉回到原来的画法，只留林荫树（它们是障碍）
   ['pollen','fx_pollen','density',0.1,1,0.1,1], // 晴天白天飘的花粉（#143）：一次 draw
   ['ritualMotion','fx_ritualMotion'], // 扫地、上香的新动作（#143）：入寺以后下载约 1.2 MB；关掉不下载，照原来的动作
+  ['templeMonks','fx_templeMonks'], // 寺里的僧人（#146）：经行、打坐的一队，不是访客；入寺以后下载约 1.7 MB，关掉不下载。是内容不是画质，不跟着画质档开关
 ];
 export const defaults = (mobile=false) => Object.fromEntries(EFFECTS.map(([id,,param,,,,value]) => {
   const on = !(mobile && ['grass','leaves','normals','sunShadows','staticShadows'].includes(id));

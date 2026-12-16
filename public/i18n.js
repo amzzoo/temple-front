@@ -937,21 +937,21 @@ const courtyardWords={
   hi:['प्रांगण का विवरण (सभागृह, मुख्य मंदिर, द्वार, पौधे)','साफ़ मौसम में उड़ता पराग','झाड़ू और अगरबत्ती की बारीक गतियाँ'],
 };
 for(const [lang,w] of Object.entries(courtyardWords))[I18N[lang].fx_courtyard,I18N[lang].fx_pollen,I18N[lang].fx_ritualMotion]=w;
-// 寺里的僧人（temple-front#146）：留给他们的坐垫，访客坐不了
+// 寺里的僧人（temple-front#146）：留给他们的坐垫（访客坐不了）、头上的牌子（两行）、画面设定里的开关
 const monkWords={
-  zh:'这是僧人的坐垫，换一个吧',
-  'zh-Hant':'這是僧人的坐墊，換一個吧',
-  en:"This cushion is for the temple's monks — try another",
-  ja:'ここは僧侶の坐蒲です。別の坐蒲へどうぞ',
-  ko:'스님들의 방석이에요. 다른 방석을 골라 주세요',
-  vi:'Bồ đoàn này dành cho chư tăng, hãy chọn chỗ khác',
-  th:'เบาะนี้สำหรับพระสงฆ์ ลองเบาะอื่นนะ',
-  my:'ဤထိုင်ဖျာသည် ရဟန်းများအတွက်ဖြစ်သည် — အခြားတစ်ခု ရွေးပါ',
-  km:'កន្ទេលនេះសម្រាប់ព្រះសង្ឃ — សូមសាកមួយផ្សេង',
-  si:'මෙම ආසනය භික්ෂූන් වහන්සේලා සඳහා ය — වෙනත් එකක් තෝරන්න',
-  hi:'यह आसन भिक्षुओं के लिए है — कोई दूसरा चुनें',
+  zh:['这是僧人的坐垫，换一个吧','寺里的僧人\n不是访客','寺里的僧人（经行、打坐，不是访客）'],
+  'zh-Hant':['這是僧人的坐墊，換一個吧','寺裡的僧人\n不是訪客','寺裡的僧人（經行、打坐，不是訪客）'],
+  en:["This cushion is for the temple's monks — try another",'Temple monk\nnot a visitor','Temple monks (walking and sitting meditation; not visitors)'],
+  ja:['ここは僧侶の坐蒲です。別の坐蒲へどうぞ','お寺の僧侶\n参拝者ではありません','お寺の僧侶（経行・坐禅。参拝者ではありません）'],
+  ko:['스님들의 방석이에요. 다른 방석을 골라 주세요','절의 스님\n방문객이 아닙니다','절의 스님 (경행·좌선, 방문객이 아님)'],
+  vi:['Bồ đoàn này dành cho chư tăng, hãy chọn chỗ khác','Tăng sĩ của chùa\nkhông phải khách','Tăng sĩ của chùa (thiền hành, tọa thiền; không phải khách)'],
+  th:['เบาะนี้สำหรับพระสงฆ์ ลองเบาะอื่นนะ','พระสงฆ์ประจำวัด\nไม่ใช่ผู้มาเยือน','พระสงฆ์ประจำวัด (เดินจงกรม นั่งสมาธิ ไม่ใช่ผู้มาเยือน)'],
+  my:['ဤထိုင်ဖျာသည် ရဟန်းများအတွက်ဖြစ်သည် — အခြားတစ်ခု ရွေးပါ','ကျောင်းနေ ရဟန်း\nဧည့်သည် မဟုတ်ပါ','ကျောင်းနေ ရဟန်းများ (စင်္ကြံလျှောက်၊ တရားထိုင်၊ ဧည့်သည် မဟုတ်ပါ)'],
+  km:['កន្ទេលនេះសម្រាប់ព្រះសង្ឃ — សូមសាកមួយផ្សេង','ព្រះសង្ឃក្នុងវត្ត\nមិនមែនភ្ញៀវទេ','ព្រះសង្ឃក្នុងវត្ត (ដើរចង្ក្រម អង្គុយសមាធិ មិនមែនភ្ញៀវទេ)'],
+  si:['මෙම ආසනය භික්ෂූන් වහන්සේලා සඳහා ය — වෙනත් එකක් තෝරන්න','විහාරයේ භික්ෂුව\nඅමුත්තෙක් නොවේ','විහාරයේ භික්ෂූන් (සක්මන්, භාවනා; අමුත්තන් නොවේ)'],
+  hi:['यह आसन भिक्षुओं के लिए है — कोई दूसरा चुनें','मठ के भिक्षु\nआगंतुक नहीं','मठ के भिक्षु (चंक्रमण, ध्यान; आगंतुक नहीं)'],
 };
-for(const [lang,w] of Object.entries(monkWords))I18N[lang].monk_cushion=w;
+for(const [lang,w] of Object.entries(monkWords))[I18N[lang].monk_cushion,I18N[lang].monk_sign,I18N[lang].fx_templeMonks]=w;
 
 const renderTestKeys=["banner", "title", "count", "entrance", "plaza", "exit", "loading", "model_off", "assets_failed", "unavailable", "population", "wait_population", "scene", "actors"];
 const renderTestWords={
