@@ -46,6 +46,6 @@ export function toSnapshot(j, now) {
   if (!j || typeof j !== 'object' || !Array.isArray(j.people) || typeof j.t !== 'number') return null;
   return {
     t: 'snapshot', watch: true, http: true, you: null, now: typeof now === 'number' && now >= j.t ? now : j.t,
-    count: j.count, free: j.free, people: j.people, rc: j.rc, crowd: j.crowd, offerings: j.offerings, cfg: j.cfg,
+    count: j.count, free: j.free, people: j.people, rc: j.rc, crowd: j.crowd, offerings: j.offerings, cfg: j.cfg, day: j.day,
   };
 }

@@ -1017,3 +1017,34 @@ const preparingWords={zh:'筹备中','zh-Hant':'籌備中',en:'In preparation',t
 for(const [lang,w] of Object.entries(preparingWords))I18N[lang].lecture_preparing=w;
 const offsiteWords={zh:'站外收听','zh-Hant':'站外收聽',en:'Listen on another site',th:'ฟังที่เว็บไซต์อื่น',vi:'Nghe ở trang khác',ja:'外部サイトで聴く',ko:'외부 사이트에서 듣기',my:'အခြားဆိုက်တွင် နားထောင်ရန်',km:'ស្ដាប់នៅគេហទំព័រផ្សេង',si:'වෙනත් වෙබ් අඩවියක සවන් දෙන්න',hi:'दूसरी साइट पर सुनें'};
 for(const [lang,w] of Object.entries(offsiteWords))I18N[lang].lecture_offsite=w;
+// 近 24 小时的来访（temple-front#158、amzzoo/temple#645）：[满 24 小时, 还没记满, 每次停留, 点一下的说明]
+const dayWords={
+  zh:['近 24 小时来过 {n} 位访客','从 {t} 起来过 {n} 位访客','每次停留约 {d}（中位数）','只数访客，不算寺里的僧人和测试。换设备或新开分页会算成另一位；数字不会即时更新。'],
+  'zh-Hant':['近 24 小時來過 {n} 位訪客','從 {t} 起來過 {n} 位訪客','每次停留約 {d}（中位數）','只數訪客，不算寺裡的僧人和測試。換裝置或新開分頁會算成另一位；數字不會即時更新。'],
+  en:['Visitors in the last 24 h: {n}','Visitors since {t}: {n}','median stay {d}',"Counts visitors only, not the temple's monks or tests. Another device or a new tab counts as another visitor. The numbers are not updated live."],
+  th:['ผู้มาเยือนใน 24 ชม. ที่ผ่านมา {n} คน','ผู้มาเยือนตั้งแต่ {t} {n} คน','อยู่ครั้งละราว {d} (ค่ามัธยฐาน)','นับเฉพาะผู้มาเยือน ไม่รวมพระในวัดและการทดสอบ ใช้เครื่องอื่นหรือเปิดแท็บใหม่จะนับเป็นอีกคน ตัวเลขไม่ได้อัปเดตทันที'],
+  vi:['Khách trong 24 giờ qua: {n}','Khách từ {t}: {n}','mỗi lần ở lại khoảng {d} (trung vị)','Chỉ đếm khách, không tính các sư trong chùa và lượt thử nghiệm. Dùng thiết bị khác hoặc mở thẻ mới sẽ tính là một khách khác. Số liệu không cập nhật tức thời.'],
+  ja:['直近24時間の参拝者 {n} 人','{t} からの参拝者 {n} 人','滞在は1回あたり約{d}（中央値）','数えるのは参拝者だけで、寺の僧やテストは含みません。別の端末や新しいタブは別の人として数えます。数字はリアルタイムには更新されません。'],
+  ko:['최근 24시간 방문객 {n}명','{t}부터 방문객 {n}명','한 번에 약 {d} 머묾(중앙값)','방문객만 셉니다. 절의 스님과 테스트는 세지 않습니다. 다른 기기나 새 탭은 다른 사람으로 셉니다. 숫자는 실시간으로 바뀌지 않습니다.'],
+  my:['ပြီးခဲ့သော 24 နာရီအတွင်း ဧည့်သည် {n} ဦး','{t} မှစ၍ ဧည့်သည် {n} ဦး','တစ်ကြိမ်လျှင် {d} ခန့် (အလယ်ကိန်း)','ဧည့်သည်များကိုသာ ရေတွက်သည်။ ကျောင်းရှိ ရဟန်းများနှင့် စမ်းသပ်မှုများ မပါဝင်ပါ။ အခြားစက် သို့မဟုတ် တဘ်အသစ်ကို နောက်တစ်ဦးအဖြစ် ရေတွက်သည်။ ဂဏန်းများသည် ချက်ချင်း မပြောင်းပါ။'],
+  km:['ភ្ញៀវក្នុង 24 ម៉ោងចុងក្រោយ {n} នាក់','ភ្ញៀវចាប់ពី {t} មាន {n} នាក់','ស្នាក់នៅម្តងប្រហែល {d} (មេដ្យាន)','រាប់តែភ្ញៀវ មិនរាប់ព្រះសង្ឃក្នុងវត្ត និងការសាកល្បងទេ។ ឧបករណ៍ផ្សេង ឬផ្ទាំងថ្មី រាប់ជាភ្ញៀវម្នាក់ទៀត។ លេខមិនធ្វើបច្ចុប្បន្នភាពភ្លាមៗទេ។'],
+  si:['පසුගිය පැය 24 තුළ අමුත්තන්: {n}','{t} සිට අමුත්තන්: {n}','වරකට රැඳී සිටීම {d} පමණ (මධ්‍යස්ථය)','ගණන් ගන්නේ අමුත්තන් පමණි; විහාරයේ භික්ෂූන් සහ පරීක්ෂණ ඇතුළත් නැත. වෙනත් උපාංගයක් හෝ නව ටැබයක් තවත් අමුත්තෙකු ලෙස ගණන් ගැනේ. සංඛ්‍යා එසැණින් යාවත්කාලීන නොවේ.'],
+  hi:['पिछले 24 घंटों में आगंतुक: {n}','{t} से आगंतुक: {n}','हर बार ठहराव लगभग {d} (माध्यिका)','केवल आगंतुक गिने जाते हैं; मंदिर के भिक्षु और परीक्षण शामिल नहीं। दूसरा उपकरण या नया टैब अलग आगंतुक गिना जाता है। संख्याएँ तुरंत अपडेट नहीं होतीं।'],
+};
+for(const [lang,w] of Object.entries(dayWords))[I18N[lang].day_full,I18N[lang].day_since,I18N[lang].day_med,I18N[lang].day_note]=w;
+
+// 服务器给的 day {n, med, since} → 一行字；now 是服务器此刻的时间（毫秒）。没有 day、还没有人来过就回空字串，不写 0。
+// since 比 24 小时前晚（留一分钟的误差）就是还没记满，写「从几点起」，不说「近 24 小时」。数字一律用 0–9，和在寺人数一样
+export function dayText(lang, day, now) {
+  if (!day || !(day.n > 0) || !Number.isFinite(day.since)) return '';
+  const tr = translator(lang), loc = I18N[lang]._html + '-u-nu-latn', n = day.n.toLocaleString(loc);
+  const parts = [day.since - (now - 86_400_000) > 60_000
+    ? tr('day_since', { n, t: new Intl.DateTimeFormat(loc, { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(day.since) })
+    : tr('day_full', { n })];
+  if (day.med >= 1000) { // 不到一秒（第一位访客刚进来）还说不上停留多久；null 也到不了这里
+    const s = Math.round(day.med / 1000), [v, unit, dp] = s < 60 ? [s, 'second', 0] : s < 5400 ? [Math.round(s / 60), 'minute', 0] : [s / 3600, 'hour', 1];
+    const d = new Intl.NumberFormat(loc, { style: 'unit', unit, unitDisplay: 'long', maximumFractionDigits: dp }).format(v);
+    parts.push(tr('day_med', { d: lang.startsWith('zh') ? d.replace(/(\d)(?=\p{Script=Han})/u, '$1 ') : d })); // 中文：数字和字之间空一格，和别处一样（各浏览器给的不一致）
+  }
+  return parts.join(' · ');
+}
