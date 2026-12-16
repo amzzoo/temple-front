@@ -8,7 +8,7 @@ const {bakeLampLight,lampSources,lampMix,falloff,patchLampLight,lampLightUniform
 const {pickLamps,nearFade,createTempleLights,busyNear,NEAR_FULL,NEAR_END} = await import('../public/scene3d/lighting.js');
 const {lampSpot,incenseSpot,incenseLength,smokeDensity,createOfferings,INCENSE} = await import('../public/scene3d/offerings.js');
 const {LAMPSTAND,lampstandCup} = await import('../public/scene3d/temple.js');
-const {lampPosts} = await import('../public/scene3d/lamps.js');
+const {lampPosts,wallLamps} = await import('../public/scene3d/lamps.js');
 const {I18N} = await import('../public/i18n.js');
 const {posAt} = await import('../shared/room.js');
 const {createPaving} = await import('../public/scene3d/paving.js');
@@ -62,9 +62,10 @@ test('远处灯火照明：强度只跟夜里亮度、服务器确认过的供�
   assert.ok(o.lampLight.on&&defaults(true).lampLight.on,'默认开（手机也开）');
   assert.equal(presetPatch('saver').lampLight.on,false,'省电档关');
   assert.equal(presetPatch('fine').lampLight.on,true);
-  assert.deepEqual(lampMix(o.lampLight,0,0,0),[0,0,0],'白天、没有供奉');
-  assert.deepEqual(lampMix(normalizeEffects({lampLight:{on:false}}).lampLight,1,5,5),[0,0,0],'关掉');
-  const night=lampMix(o.lampLight,1,0,0);assert.ok(night[0]>0&&night[1]===0&&night[2]===0,'夜里只有油灯');
+  assert.deepEqual(lampMix(o.lampLight,0,0,0,true),[0,0,0,0],'白天、没有供奉');
+  assert.deepEqual(lampMix(normalizeEffects({lampLight:{on:false}}).lampLight,1,5,5,true),[0,0,0,0],'关掉');
+  const night=lampMix(o.lampLight,1,0,0);assert.ok(night[0]>0&&night[1]===0&&night[2]===0&&night[3]===0,'夜里只有油灯；新院落关着没有壁灯');
+  assert.ok(lampMix(o.lampLight,1,0,0,true)[3]>0,'新院落开着：外墙的壁灯');
   const lit=lampMix(o.lampLight,0,3,2);assert.ok(lit[0]===0&&lit[1]>0&&lit[2]>0,'白天有人供灯、上香：灯台、香炉有一点');
   assert.ok(lampMix(o.lampLight,1,60,0)[1]>lampMix(o.lampLight,1,1,0)[1],'供灯多亮一点');
   assert.equal(lampMix(o.lampLight,1,60,0)[1],lampMix(o.lampLight,1,500,0)[1],'有上限');
@@ -232,4 +233,23 @@ test('供奉的画面：照服务器的名单画；null（看不到大家）什�
   const bamboo=createOfferings(new THREE.Scene(),setWorld({map:'bamboo'}));setWorld({});
   bamboo.update({lamp,incense},1,0,0,glow,500);
   assert.deepEqual(bamboo.debug(),{flames:0,sticks:0,smoke:false,halos:0},'没有灯台、香炉的地图');
+});
+
+test('外墙的壁灯（temple-front#146）：照亮墙外的地、照不进殿里；新院落关着就不点；真灯离墙远一点、只给很近的开', () => {
+  const walls=lampSources(WORLD).filter(s=>s.ch===3),lamps=wallLamps(WORLD);
+  assert.ok(lamps.length>=16);assert.equal(walls.length,lamps.length);
+  for(const l of lamps){
+    assert.ok(at(l.x+l.nx*1.2,l.z+l.nz*1.2,3)>.6,'墙外脚下亮');
+    assert.equal(at(l.x-l.nx*2,l.z-l.nz*2,3),0,'墙里面照不到');
+  }
+  const l=lamps.find(p=>p.nx===1&&p.x>20),v={x:l.x+2,z:l.z};
+  assert.equal(pickLamps(walls,v,1,0,0,2).length,0,'新院落关着');
+  assert.equal(pickLamps(walls,v,0,0,0,2,true).length,0,'白天');
+  const on=pickLamps(walls,v,1,0,0,2,true);
+  assert.equal(on.length,1,'隔壁那盏太远，不开真灯：走过去换灯时看不出跳');assert.equal(on[0].fade,1);
+  const scene=new THREE.Scene(),L=createTempleLights(scene,WORLD,2);
+  L.update(v,1,0,{on:true,strength:1},true,0,0,null,true);
+  const lit=scene.children.filter(o=>o.isPointLight&&o.intensity>0);
+  assert.equal(lit.length,1);assert.ok(Math.abs(lit[0].position.x-l.x-1.05)<1e-6);assert.ok(L.shadowActive(),'墙上、地上有影子');
+  assert.equal(L.near()[0].share,.5);
 });

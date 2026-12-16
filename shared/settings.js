@@ -54,6 +54,10 @@ export const SETTINGS = [
     note: '维护者 2026-12-04（#168 7413666919）：默认只用第一款；改成 2 才下载第二款，马上生效' }),
   row('night.minutes', 'num', 5, 0, '夜晚几分钟过完（0 = 照当地时间、不缩短）', { group: '寺院', unit: '分钟', live: true, browser: true,
     note: '维护者 2026-12-16（temple-front#146）：早上到傍晚照访客当地时间，晚上快一点过去；只影响每个人自己的画面，马上生效' }),
+  row('scene.mist', 'num', 1.1, 0, '雾多浓（1 = 原来；越大越浓；0 = 没有雾）', { group: '寺院', unit: '倍', live: true, browser: true,
+    note: '维护者 2026-12-16（temple-front#146）。寺里每个人的画面一起变，马上生效；访客自己在「画面设定」里选的远近照样乘上去。晴天从山门看大殿，1.1 时约一半是雾，1.5 时近七成，2 时九成；下雨、起雾的天气不受影响' }),
+  row('scene.lamps', 'num', 1, 0, '晚上灯光多亮（1 = 原来；2 = 两倍；0 = 灯不照亮四周）', { group: '寺院', unit: '倍', live: true, browser: true,
+    note: '维护者 2026-12-16（temple-front#146）。油灯、壁灯、吊灯、供灯照出来的光一起变，马上生效；只影响画面，不影响供灯的规则' }),
   // ---------- 兴趣范围（每人只收到最近几个人的动静） ----------
   row('near.k', 'int', NEAR.k, 1, '排进前几名就看得到', { group: '兴趣范围', live: true, unit: '人' }),
   row('near.exit', 'int', NEAR.exit, 1, '掉出前几名才看不到（要 ≥ 上一项）', { group: '兴趣范围', live: true, unit: '人' }),

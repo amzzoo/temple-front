@@ -2,7 +2,7 @@
 // 诚实原则：① 生产环境里，画面上的每位访客都对应一个真实连线（寺里的成年僧人是 NPC，不是访客）；演示模式只能显式打开，并一直显示横幅。
 //           ② 连不上时不画别人、不显示人数。③ 所有"成功"提示都等服务器确认后才出现。
 import { PROTOCOL, ACTIONS, SEATS, WORLD, setWorld, WORSHIP_BOW_MS, WORSHIP_BOWS } from './shared/rules.js';
-import { I18N, LANGS, CJK, detectLang, translator, personName } from './i18n.js';
+import { I18N, LANGS, CJK, detectLang, translator, personName, dayText } from './i18n.js';
 import { Sound } from './audio.js';
 import { createLecturePlayer } from './lecture.js';
 import { createScene3D, createInert, webglOK } from './scene3d/index.js';
@@ -18,7 +18,7 @@ import { nextDelay, isStale, toSnapshot, fetchTimeout, snapshotAge, leaseDelay, 
 import { applyCrowd } from './shared/crowd.js';
 import { mountEffectsPanel } from './scene3d/effects-panel.js';
 import { pileOffset } from './scene3d/sweep.js';
-import { createEnvironment, formatHour } from './scene3d/environment.js';
+import { createEnvironment, formatHour, MIST_AMOUNT } from './scene3d/environment.js';
 import { parseCommand, keyMap, setKey, singlePress, actionForKey, aliases, COMMANDS } from './commands.js';
 import { isMonkCushion, monkIndex, monksAt, MONKS } from './shared/monks.js';
 import { posAt, approachPerson, regionAt, doorNear, walkable, findPath } from './shared/room.js';
@@ -83,7 +83,7 @@ renderLoading();
 // status: idle（未入寺） connecting live offline demo stopped
 const NIGHT_MINUTES = 5; // 夜晚几分钟过完（temple-front#146）：后台没有送 night.minutes 时用这个
 const W = watchState(); // 观礼（#116）：还没真的入寺、连上时要观礼
-const S = { crowd: { s: 2, cells: new Map() }, me: null, people: new Map(), offerings: { incense: [], lamp: [] }, garden: null, leaves: null, offset: 0, status: 'idle', map: 'nalanda', nightMinutes: NIGHT_MINUTES }; // map：画面现在是哪一张地图（#414），快照的 map 不一样就换
+const S = { crowd: { s: 2, cells: new Map() }, me: null, people: new Map(), offerings: { incense: [], lamp: [] }, garden: null, leaves: null, offset: 0, status: 'idle', map: 'nalanda', nightMinutes: NIGHT_MINUTES, mistAmount: MIST_AMOUNT, lampAmount: 1 }; // map：画面现在是哪一张地图（#414），快照的 map 不一样就换
 let stopWorshipSound = null; // 自己三拜的磬声：Sound.worship 回传的停止函数（#246；放在前面，setStatus 早早就会用到）
 let framed = false; try { framed = window.top !== window.self; } catch { framed = true; }
 const RENDER_TEST=qp.has('render-test');
@@ -209,9 +209,13 @@ function toast(text, ms = 3200, btn) {
 let bannerKey = null, bannerBtn = null, bannerVars = null, bannerBtn2 = null;
 // 后台设定（#20）：服务器在快照里给的 cfg（座位数、冷却、鞠躬距离）。没有就用规则表的默认值（例如演示模式）
 const WATCH_VOLUME = 0.6; // 观礼时讲堂录播的音量（没有自己的位置，不照距离算）
-const cfgNight = (c) => (Number.isFinite(c['night.minutes']) ? c['night.minutes'] : NIGHT_MINUTES);
+// 后台「寺院」那一组管的画面（temple-front#146）：夜晚几分钟过完、雾多浓、晚上灯多亮；没有送就用默认值
+function cfgScene(c) {
+  const num = (k, d) => (Number.isFinite(c[k]) && c[k] >= 0 ? c[k] : d);
+  S.nightMinutes = num('night.minutes', NIGHT_MINUTES); S.mistAmount = num('scene.mist', MIST_AMOUNT); S.lampAmount = num('scene.lamps', 1);
+}
 let CFG = BOOT_CFG && typeof BOOT_CFG === 'object' ? BOOT_CFG : {}; // 先用 /cfg.json 的（收到快照前的横幅，例如"寺中已满（N 人）"，也照后台的座位数），快照的 cfg 再覆盖
-S.avatars = CFG.avatars; S.nightMinutes = cfgNight(CFG); // 人物外观用几款（#168）：画面照 S.avatars 选，后台改了经 cfg 跟着换（setCfg）
+S.avatars = CFG.avatars; cfgScene(CFG); // 人物外观用几款（#168）：画面照 S.avatars 选，后台改了经 cfg 跟着换（setCfg）
 const lecture = createLecturePlayer({
   root: $('#lecturePanel'), media: $('#lectureMedia'), listenButton: $('#btnListen'), /* 顶部的耳机图标（#76） */ t: (key, values) => t(key, values),
   now: () => Date.now() + S.offset, config: () => CFG, connected: () => canAct() || S.status === 'watch', entered: () => scene.FX.entered,
@@ -226,7 +230,7 @@ const lecture = createLecturePlayer({
 const cfgOf = (k, d) => (typeof CFG[k] === "number" ? CFG[k] : d);
 // 换上新的设定：快照是整份替换，cfg 是合并；两条路都照新的冷却重算本地倒计时（断线期间后台改了冷却，重连的快照也要算，#155 ChatGPT）
 function setCfg(next) {
-  const old = CFG; CFG = next; S.avatars = next.avatars; S.nightMinutes = cfgNight(next); recool(CD, old, CFG, Date.now(), (a) => ACTIONS[a]?.cooldown || 0);
+  const old = CFG; CFG = next; S.avatars = next.avatars; cfgScene(next); recool(CD, old, CFG, Date.now(), (a) => ACTIONS[a]?.cooldown || 0);
   // 移动方式（amzzoo/temple#450）：服务器忙的时候暂时只能点地面走；变了如实说一声（还没进到画面里就不说，按方向键时再说）
   if (old && old !== next && (old['move.click'] === 1) !== (next['move.click'] === 1) && typeof onMoveMode === 'function') onMoveMode(next['move.click'] === 1);
 }
@@ -249,7 +253,13 @@ function updOnline() {
   $('#online').textContent = RENDER_TEST?'':S.status === 'demo' ? t('demo_count') : S.status === 'live' || S.status === 'watch' ? t('online', { n }) : ''; // 观礼（#116）：人数照样是全寺真的人数（不含观礼的人）
   document.body.classList.toggle('off', !canAct() && S.status !== 'idle');
 }
-function setStatus(s) { S.status = s; updOnline(); if (s !== 'live' && s !== 'demo') { $('#scene').style.cursor = 'default'; hidePop(); Med.pending = 0; Med.cushion = null; endWorshipSound(); } lecture.update(); } // 断线：等确认的坐下作废（重连后照常再选）；余下的磬声不敲（重连后照快照的进度再排）
+// 近 24 小时的来访（temple-front#158）：看得到大家的时候才写；演示模式、旧的服务器没有 day，就没有这一行。只在状态、语言变了时重写
+function updDay() {
+  const el = $('#day'), s = !RENDER_TEST && (S.status === 'live' || S.status === 'watch') ? dayText(LANG, S.day, S.dayAt) : [];
+  el.replaceChildren(...s.map((x) => Object.assign(document.createElement('span'), { textContent: x }))); el.title = t('day_note'); el.hidden = !s.length;
+}
+$('#day').addEventListener('click', () => toast(t('day_note'), 8000));
+function setStatus(s) { S.status = s; updOnline(); updDay(); if (s !== 'live' && s !== 'demo') { $('#scene').style.cursor = 'default'; hidePop(); Med.pending = 0; Med.cushion = null; endWorshipSound(); } lecture.update(); } // 断线：等确认的坐下作废（重连后照常再选）；余下的磬声不敲（重连后照快照的进度再排）
 
 // ---------- 冷却显示（以服务器为准，本地只是提示） ----------
 const CD = {};
@@ -673,7 +683,7 @@ function applyLang() {
   updEnvironment(); lecture.update(); effectsPanel?.update();
   if (bannerKey) banner(bannerKey, bannerBtn, bannerVars, bannerBtn2);
   if (Sel.p) fillName($('#popName'), Sel.p);
-  updSoundBtn(); updOnline(); scene.invalidate();
+  updSoundBtn(); updOnline(); updDay(); scene.invalidate();
 }
 
 // ---------- 收到消息 ----------
@@ -765,6 +775,7 @@ function handle(m) {
       S.garden = m.garden || null; // 菜园（#366）：服务器没有（旧版、演示模式）就不画菜
       S.bricks = m.bricks || null; // 搬砖（#367）：工地的真实砖数
       S.count = typeof m.count === 'number' ? m.count : undefined;
+      S.day = m.day; S.dayAt = m.now; // 近 24 小时的来访：快照那一刻的，之后不更新
       if (!m.http) { HW.entering = false; HW.lease = null; S.http = false; } // 连上了（入寺或实时观礼）：租约交给这条连线了
       if (m.watch) { S.free = m.free | 0; if (!m.http) setTurn(m); setStatus('watch'); watchBanner(); } // 普通观礼的候补位置看租约（renewLease）
       else { watchOn(W, 'snapshot', m); setStatus(DEMO ? 'demo' : 'live'); banner(DEMO ? demoBanner : null); if (!DEMO) { versionWatch.check(); showNewVersion(); } } // 重连成功也查一次有没有只改前端的新版本（#330）
