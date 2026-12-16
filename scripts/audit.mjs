@@ -9,11 +9,16 @@ const outside = new Set(['.gitattributes', '.github/workflows/ci.yml', '.github/
 const shared = /^shared\/(?:bamboo|bricks|crowd|cushions|garden|lectures|monks|perf|room|rules|settings|sweep|wire|world)\.js$/;
 const allowed = /^public\/(?:[a-z0-9-]+\.(?:js|json|html|svg|webmanifest)|court\/(?:actions\.json|(?:sweep|incense)\.bin)|models\/(?:README\.md|plaza-buddha\.glb|background-buddha\.glb|monk[23]?-(?:vat\.bin|uv\.bin|index\.bin|color\.jpg|impostor-atlas(?:-half)?\.webp)|monk2-manifest\.json)|scene-data\/(?:manifest\.json|[a-f0-9]{64}\.bin)|scene3d\/[a-z0-9-]+\.js|textures\/(?:README\.md|(?:brick|ground|stone|paving|wood)-(?:color|normal|rough|ao)\.webp)|vendor\/(?:README\.md|three\.(?:module\.min\.js|core\.min\.js|LICENSE))|lecture-media\/(?:README\.md|lotus\/(?:README\.md|cbeta-header\.xml|lotus-text\.json)))$/;
 const files = new Set();
-for (const entry of execFileSync('git', ['ls-files', '--stage', '-z'], { cwd, encoding: 'utf8', maxBuffer: 4*1024*1024 }).split('\0').filter(Boolean)) {
+const list = (...args) => execFileSync('git', ['ls-files', '-z', ...args], { cwd, encoding: 'utf8', maxBuffer: 4*1024*1024 }).split('\0').filter(Boolean);
+const tracked = list('--stage').map((entry) => {
   const m = /^100644 [a-f0-9]+ 0\t([^\r\n\t]+)$/.exec(entry);
   assert.ok(m, 'Non-regular or unresolved tracked file');
-  const p = m[1];
-  assert.ok(allowed.test(p) || shared.test(p) || outside.has(p) || /^test\/[a-z0-9-]+\.test\.js$/.test(p), 'Unexpected tracked path: '+p);
+  return m[1];
+});
+// 还没 git add 的新档案一起查（.gitignore 里的不算）：不然提交前在本机跑会过，推上去 CI 才红（#157）
+const fresh = list('--others', '--exclude-standard');
+for (const [kind, paths] of [['tracked', tracked], ['new', fresh]]) for (const p of paths) {
+  assert.ok(allowed.test(p) || shared.test(p) || outside.has(p) || /^test\/[a-z0-9-]+\.test\.js$/.test(p), 'Unexpected '+kind+' path: '+p);
   assert.ok((await lstat(new URL(p, root))).isFile(), 'Expected file: '+p);
   files.add(p);
 }
@@ -48,4 +53,4 @@ for (const jobs of Object.values(manifest.worlds)) for (const hash of Object.val
   assert.equal(createHash('sha256').update(data).digest('hex'),hash);
 }
 assert.ok(files.has('public/lecture-media/lotus/cbeta-header.xml') === files.has('public/lecture-media/lotus/lotus-text.json'), 'CBETA text must retain original header');
-console.log('Publication audit passed: '+files.size+' tracked regular files.');
+console.log('Publication audit passed: '+files.size+' regular files'+(fresh.length ? ' ('+fresh.length+' not added to git yet)' : '')+'.');
