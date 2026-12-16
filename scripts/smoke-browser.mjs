@@ -119,7 +119,8 @@ const result = await ev(`(async () => {
     return { bad, seen };
   })();
   if (handTap.bad.length) return { ok: false, why: '手指和点一下对不上 ' + handTap.bad.length + ' 处：' + handTap.bad.slice(0, 6).join('；') };
-  if (Object.keys(handTap.seen).length < 3) return { ok: false, why: '试的地方几乎都点不到东西（' + JSON.stringify(handTap.seen) + '）：检查没有试到' };
+  // 有没有人、山门看得到要看演示的随机站位（temple-front#144：只剩落叶 14、钟 2 就红过一次），落叶和钟每次都在：至少两种、共 5 次才算试到
+  if (Object.keys(handTap.seen).length < 2 || Object.values(handTap.seen).reduce((a, b) => a + b, 0) < 5) return { ok: false, why: '试的地方几乎都点不到东西（' + JSON.stringify(handTap.seen) + '）：检查没有试到' };
   // 同一条连线上重建一次画面（#414 换地图的做法：拆掉旧的、在同一个 renderer 上建新的）：还在入寺状态、照样画得出来
   let rebuilt = null;
   if (js.rebuild) {
