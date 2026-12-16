@@ -89,7 +89,7 @@ test('点得到画出来的僧人；有人走近会慢慢转头；有人向他�
 test('访客向僧人鞠躬会转向他；提示每种语言都有，不用真人的「已回礼」；app.js 接上了', () => {
   const mesh = new THREE.Object3D(), S = { people: new Map() }, p = { x: 0, z: 0, dx: 0, dz: 0, mt: 0, anim: { type: 'bow', t0: 0, dur: 1900, to: null, at: { x: 3, z: 0 } } };
   assert.notEqual(applyPose(mesh, p, 900, S, 0), null); p.anim.at = undefined; assert.equal(applyPose(mesh, p, 900, S, 0), null);
-  for (const [lang, d] of Object.entries(I18N)) { assert.ok(d.monk_busy && d.monk_nod, lang); assert.notEqual(d.monk_nod, d.bowed_back, lang); }
+  for (const [lang, d] of Object.entries(I18N)) { assert.ok(d.monk_busy && d.monk_nod && d.monk_name && d.monk_tag, lang); assert.notEqual(d.monk_nod, d.bowed_back, lang); }
   assert.equal(I18N.zh.monk_nod, '僧人向你点头'); assert.doesNotMatch(Object.values(I18N).map((d) => d.monk_nod).join(), /合掌|鞠躬|bow|palm/i);
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   assert.match(app, /if \(q\.monk && !q\.free\) return toast\(t\('monk_busy'\)\)/); assert.match(app, /monk: \(\) => 'monk_busy'/);

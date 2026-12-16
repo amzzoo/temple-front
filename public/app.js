@@ -1,5 +1,5 @@
 // 静山寺 · 入口：连线、界面、动作。
-// 诚实原则：① 生产环境里，画面上的每个人都对应一个真实连线；演示模式只能显式打开，并一直显示横幅。
+// 诚实原则：① 生产环境里，画面上的每位访客都对应一个真实连线（寺里的成年僧人是 NPC，不是访客）；演示模式只能显式打开，并一直显示横幅。
 //           ② 连不上时不画别人、不显示人数。③ 所有"成功"提示都等服务器确认后才出现。
 import { PROTOCOL, ACTIONS, SEATS, WORLD, setWorld, WORSHIP_BOW_MS, WORSHIP_BOWS } from './shared/rules.js';
 import { I18N, LANGS, CJK, detectLang, translator, personName } from './i18n.js';
@@ -429,9 +429,9 @@ addEventListener('keydown', (e) => {
 const monkAt = (id) => { const m = monksAt(WORLD, Date.now() + S.offset)[monkIndex(id)]; return m ? { id, monk: true, free: m.free, x: m.x, z: m.z, dx: m.x, dz: m.z, mt: 0 } : null; };
 const here = (p) => posAt((p.monk && monkAt(p.id)) || p, Date.now());
 const distTo = (p) => { const me = S.people.get(S.me); if (!me) return Infinity; const a = here(me), b = here(p); return Math.hypot(a.x - b.x, a.z - b.z); };
-const nameOf = (p) => (p.monk ? t('monk_sign').split('\n')[0] : personName(LANG, p.n)); // 僧人：名牌和头上的牌子同一句话「寺里的僧人 · 不是访客」
+const nameOf = (p) => (p.monk ? t('monk_name') : personName(LANG, p.n)); // 僧人的名牌：「寺里的僧人 · 不是访客」，选中了才看得到（头上没有牌子）
 // 名牌（#579）：服务器给了 tg 才在名字旁加灰色小字「测试」「维护」；普通访客完全照旧
-const tagOf = (p) => { if (p.monk) return t('monk_sign').split('\n')[1]; const k = badgeKey(p); return k ? t(k) : ''; };
+const tagOf = (p) => { if (p.monk) return t('monk_tag'); const k = badgeKey(p); return k ? t(k) : ''; };
 function fillName(el, p) {
   el.textContent = nameOf(p);
   const tg = tagOf(p);
@@ -974,10 +974,10 @@ function onBye(reason) {
   if (reason === 'origin') return stop('origin');
   setStatus('offline'); banner('offline'); conn.retry();
 }
-// 观礼（#116）：寺里满了，可以先观礼：没有自己的小人、不算人数，看得到山门附近真的人、听得到钟声。有空位时可以直接入寺（同一条连线送 hello）
+// 观礼（#116）：寺里满了，可以先观礼：没有自己的小人、不算人数，看得到山门附近真的访客、听得到钟声。有空位时可以直接入寺（同一条连线送 hello）
 function startWatch() { stopHttpWatch(); watchOn(W, 'choose'); banner('connecting'); conn.connect(); }
 // 普通观礼（#200 第 4 部分第 2 步，public/httpwatch.js）：实时观礼满了，看大家同一份、每几秒更新一次的 /watch.json。
-// 画面上都是真的人（服务器那一刻的位置、目的地、状态），不画动作；太旧就如实说"更新暂停"、不画别人。分页在背景时不拿，回来马上拿。
+// 画面上的访客都是真的人（服务器那一刻的位置、目的地、状态），不画动作；太旧就如实说"更新暂停"、不画别人。分页在背景时不拿，回来马上拿。
 // 实时观礼有空位（live）时给"改看实时"按钮，访客自己按才连 WebSocket，不会大家一起自动改回去（#116 维护者决定 B）
 const HW = { on: false, timer: 0, fails: 0, t: -1, fresh: 0, every: 5000, live: 0, got: false, lease: null, q: '', leaseTimer: 0, entering: false, want: false };
 // 第三段（#326）：不再一进来就拿租约；按了「排队入寺」才拿（HW.want）。从实时观礼掉下来、本来就在排的（HW.lease）照旧续

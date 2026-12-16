@@ -2,8 +2,9 @@
 // - 在哪里、做什么，全部照 shared/monks.js 的固定行程和服务器时间算，大家看到的一样；这里只画，不送消息、不进 S.people、不算人数。
 // - 点得到、可以向他鞠躬（app.js 的 bowTo）：服务器确认了（ev:bow 的 to 是 monkId）才照它的 t0 点头；有人走近会转头看，只是画面。
 //   他不合掌、不弯腰（窗口1 Fable，temple-front#146 的 7772326123：戒律不许比丘向未受戒的人敬礼；点头是我们选的做法，没有查到出处）。
-// - 诚实原则第 1 条：画出来的每一位，身上或紧挨着一定看得到「寺里的僧人 / 不是访客」的牌子，不用点；看不到大家时一起不画。
-// - 一份低模（monk3-*，scripts/monk3-assets.py），8 位一次画完；资料约 2 MB，入寺以后才下载。没载到就不画（也就没有牌子）。
+// - 头上不挂牌子（维护者 temple-front#146 的 7772858238「只要是成年人都是npc」）：寺里的人一律是成年人，访客的形象一律是小和尚，看身形就分得出来
+//   （test/visitor-look.test.js 守着）；看不到大家时一起不画（诚实原则 2）。
+// - 一份低模（monk3-*，scripts/monk3-assets.py），8 位一次画完；资料约 1.7 MB，入寺以后才下载。没载到就不画。
 import * as THREE from '../vendor/three.module.min.js';
 import { monksAt, monkCushions, monkId, monkIndex, MONKS } from '../shared/monks.js';
 import { regionAt, posAt } from '../shared/room.js';
@@ -85,46 +86,15 @@ export function monkFigures(world, t, bows) {
   });
 }
 
-// 牌子：画面上（像素，正中是 0,0，往上是正）的长方形 { i, x, y, w, h, depth, cover }。近的先放；和已经放好的叠在一起就不放——
-// 那一块就在他旁边。只有整块看得到的牌子（cover：和镜头在同一处，或从敞开的殿门看得到）才能这样代替别人的：隔着殿墙的那块可能根本看不到。
-export function pickSigns(list, shown = new Set()) {
-  const rank = (a) => a.depth * (shown.has(a.i) ? 0.92 : 1), out = [];
-  for (const a of [...list].sort((p, q) => rank(p) - rank(q))) {
-    const pad = shown.has(a.i) ? 0.85 : 1; // 真的叠上才省；已经挂着的多叠一点也留着，走动时不会一闪一闪
-    if (!out.some((b) => b.cover && a.cover && Math.abs(a.x - b.x) < (a.w + b.w) / 2 * pad && Math.abs(a.y - b.y) < (a.h + b.h) / 2 * pad)) out.push(a);
-  }
-  return new Set(out.map((a) => a.i));
-}
-
-// 从镜头看 p 点（左右各留 half 米），视线是不是整段从大殿的门洞穿过；门洞的大小和 room-camera.js 用的一样
-export function throughDoor(camera, p, half, door) {
-  const k = (door.z - camera.z) / (p.z - camera.z);
-  return k > 0 && k < 1 && Math.abs(camera.x + (p.x - camera.x) * k - door.x) + half * k < door.w / 2 - 0.36 && camera.y + (p.y - camera.y) * k < 4.15;
-}
-
-const SIGN = { w: 480, h: 168, tall: 0.5, min: 36, max: 64, gap: 0.1 }; // 图的大小；世界里多高（米）；画面上最矮、最高几像素（CSS）；离头顶多远
 const NONE = Object.freeze([]);
 
-// 两行字画在木牌上；字太长就压窄，不超出牌子
-export function paintSign(canvas, text) {
-  const c = canvas.getContext('2d'), lines = text.split('\n'); canvas.width = SIGN.w; canvas.height = SIGN.h;
-  c.fillStyle = '#3a2a1c'; c.fillRect(0, 0, SIGN.w, SIGN.h); c.strokeStyle = '#b8955a'; c.lineWidth = 6; c.strokeRect(5, 5, SIGN.w - 10, SIGN.h - 10);
-  c.fillStyle = '#f2dfae'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  lines.forEach((l, i) => { c.font = `bold ${i ? 56 : 62}px sans-serif`; c.fillText(l, SIGN.w / 2, SIGN.h * (i + 0.5 + (i ? -0.04 : 0.04)) / lines.length, SIGN.w - 36); });
-}
-
-export function createTempleMonks(scene, world, { heightAt = () => 0, groundAt = heightAt, word = () => '', vatOptions } = {}) {
+export function createTempleMonks(scene, world, { heightAt = () => 0, groundAt = heightAt, vatOptions } = {}) {
   if (!monkCushions(world).length) return { update: () => {}, positions: () => NONE, busy: () => false, ids: () => NONE, at: () => null, pick: () => null, bow() {}, debug: () => null, dispose() {} }; // 竹林精舍没有
   const vat = createMonkVat(scene, { ...vatOptions, variant: MONK3 });
-  const door = world.regions.hall.door, canvas = document.createElement('canvas'); canvas.width = SIGN.w; canvas.height = SIGN.h;
-  const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
-  const material = new THREE.SpriteMaterial({ map: texture, toneMapped: false });
-  const signs = monkCushions(world).map(() => { const s = new THREE.Sprite(material); s.center.set(0.5, 0); s.visible = false; s.name = 'temple-monk-sign'; scene.add(s); return s; });
-  const matrix = new THREE.Matrix4(), sphere = new THREE.Sphere(new THREE.Vector3(), 1.1), v = new THREE.Vector3();
-  let text = '', figures = NONE, shown = new Set(), drawn = 0;
-  const bows = new Map(), asked = new Map(), look = signs.map(() => 0), want = signs.map(() => 0), box = new THREE.Box3(), hit = new THREE.Vector3(); let lookT = 0, foundT = 0;
+  const door = world.regions.hall.door, matrix = new THREE.Matrix4(), sphere = new THREE.Sphere(new THREE.Vector3(), 1.1);
+  const bows = new Map(), asked = new Map(), look = monkCushions(world).map(() => 0), want = look.map(() => 0), box = new THREE.Box3(), hit = new THREE.Vector3();
+  let figures = NONE, drawn = 0, lookT = 0, foundT = 0;
 
-  const letter = (next) => { if (next === text) return; text = next; paintSign(canvas, next); texture.needsUpdate = true; };
   // 脚下：殿外照地面、石板的顶面；殿里是石板，中间走道铺着地毯
   const floor = (x, z) => (z < door.z ? Math.max(heightAt(x, z), PAVING_TOP + (Math.abs(x) < 1.5 ? 0.01 : 0)) : groundAt(x, z));
 
@@ -142,61 +112,27 @@ export function createTempleMonks(scene, world, { heightAt = () => 0, groundAt =
     look.forEach((a, i) => { const next = a + (want[i] - a) * k; look[i] = Math.abs(next) < 0.002 ? 0 : next; });
   }
 
-  function hang(view, near) {
-    const { camera, focal, dpr = 1 } = view, halfH = focal * Math.tan(camera.fov * Math.PI / 360), halfW = halfH * camera.aspect;
-    const room = regionAt(camera.position.x, camera.position.z, world), list = [];
-    const seen = (f, top, half) => { // 这块牌子和镜头之间没有隔着墙
-      const at = regionAt(f.x, f.z, world); if (at === room) return true;
-      return (at ?? 'hall') === 'hall' && (room ?? 'hall') === 'hall' && throughDoor(camera.position, { x: f.x, y: top, z: f.z }, half, door);
-    };
-    // 人有没有露在画面里：看这一刻身上真实的点，不看牌子的位置（牌子近，算出来偏外：袍子还露着就会没有牌子）
-    const inView = (f, y) => {
-      matrix.makeRotationY(f.yaw).setPosition(f.x, y, f.z).premultiply(camera.matrixWorldInverse);
-      return vat.some(f.clip, (px, py, pz) => { v.set(px, py, pz).applyMatrix4(matrix); return -v.z > camera.near && Math.abs(v.x) * focal < halfW * -v.z && Math.abs(v.y) * focal < halfH * -v.z; });
-    };
-    for (const { f, y, i } of near) {
-      if (!inView(f, y)) continue;
-      v.set(f.x, y + f.height + SIGN.gap, f.z).applyMatrix4(camera.matrixWorldInverse);
-      const depth = Math.max(0.3, -v.z - 0.35); // 放在人前面一点：移到身上时不会被身体挡住
-      const px = focal / depth, x0 = v.x * px, y0 = v.y * px;
-      // 越靠画面边越小，头出了画面就是最小的：挪进来时贴着那一边，不伸到旁边真访客的头上（temple-front#155）
-      const fit = Math.min(SIGN.max * dpr, SIGN.tall * px, 2 * (halfW - Math.abs(x0)) * SIGN.h / SIGN.w, halfH * 0.8 - y0), h = Math.max(SIGN.min * dpr, fit), w = h * SIGN.w / SIGN.h;
-      const sx = Math.max(w / 2 - halfW, Math.min(halfW - w / 2, x0)), sy = Math.max(-halfH, Math.min(halfH * 0.8 - h, y0));
-      list.push({ i, x: sx, y: sy, w, h, depth, cover: Math.abs(sx - x0) + Math.abs(sy - y0) < 0.5 && seen(f, y + f.height + SIGN.gap + h / px, w / px / 2) });
-    }
-    const next = pickSigns(list, shown);
-    for (const a of list) {
-      const s = signs[a.i]; s.visible = next.has(a.i); if (!s.visible) continue;
-      const m = a.depth / focal;
-      s.position.set(a.x * m, a.y * m, -a.depth).applyMatrix4(camera.matrixWorld); s.scale.set(a.w * m, a.h * m, 1);
-    }
-    return next;
-  }
-
   return {
-    // t：服务器时间；view：{ camera, frustum, focal, dpr, brightness, monkLight }
+    // t：服务器时间；view：{ frustum, brightness, monkLight }
     update(S, on, t, view) {
       const visible = on && (S.status === 'live' || S.status === 'demo' || S.status === 'watch'); // 看不到大家时不画（诚实原则 2）
       if (visible && (S.status === 'watch' || S.people.has(S.me))) vat.configure(true); // 第一次才下载
       for (const [i, list] of bows) if (list.every((t0) => Math.abs(t - t0) > 60_000)) { bows.delete(i); asked.delete(i); }
       figures = visible && vat.ready ? monkFigures(world, t, bows) : NONE;
       turnHeads(S, t);
-      for (const s of signs) s.visible = false;
-      if (figures.length) letter(word('monk_sign'));
-      vat.begin(view.brightness, view.monkLight); material.color.setScalar(Math.max(0.75, Math.min(1, view.brightness ?? 1)));
-      const near = [];
+      vat.begin(view.brightness, view.monkLight);
+      drawn = 0;
       for (const [i, f] of figures.entries()) {
         const y = f.y = floor(f.x, f.z) + f.lift; sphere.center.set(f.x, y + 0.9, f.z);
         if (!view.frustum.intersectsSphere(sphere)) continue;
-        near.push({ f, y, i }); vat.add(matrix.makeRotationY(f.yaw).setPosition(f.x, y, f.z), f.clip, 1, 1, 1, look[i], NOD * f.nod);
+        drawn++; vat.add(matrix.makeRotationY(f.yaw).setPosition(f.x, y, f.z), f.clip, 1, 1, 1, look[i], NOD * f.nod);
       }
-      vat.end(); drawn = near.length;
-      shown = near.length ? hang(view, near) : new Set();
+      vat.end();
     },
     positions: () => figures, // 接触阴影用
     ids: () => figures.map((_, i) => monkId(i)), // 画面上有的那几位（没画出来就是空的：选不到、鞠不了躬）
     at: (id) => figures[monkIndex(id)] ?? null, // { x, z, y 脚下多高, height, … }；没画出来是 null
-    // 光线碰到哪一位（身体；不含牌子，免得挡住后面的地面）→ { id, distance }，离镜头近的优先
+    // 光线碰到哪一位（身体）→ { id, distance }，离镜头近的优先
     pick(ray) {
       let best = null;
       figures.forEach((f, i) => {
@@ -208,11 +144,11 @@ export function createTempleMonks(scene, world, { heightAt = () => 0, groundAt =
     },
     // 服务器确认了 by 向他鞠躬（ev:bow，或入寺时快照里还没做完的那一下）：看向 by、照 t0 点头。同一下来两次也一样
     bow(id, t0, by) {
-      const i = monkIndex(id); if (!signs[i] || !Number.isFinite(t0)) return;
+      const i = monkIndex(id); if (look[i] === undefined || !Number.isFinite(t0)) return;
       bows.set(i, [...(bows.get(i) ?? []).filter((b) => b !== t0), t0].slice(-32)); if (!(t0 < asked.get(i)?.t0)) asked.set(i, { by, t0 });
     },
     busy: (x, z, r) => figures.some((f) => !f.still && (f.x - x) ** 2 + (f.z - z) ** 2 < (r + 1) ** 2), // 灯的影子要每帧重画
-    debug: () => ({ state: vat.state, drawn, signs: [...shown], at: figures.map((f, i) => ({ x: +f.x.toFixed(2), z: +f.z.toFixed(2), st: f.st, nod: +f.nod.toFixed(2), look: +look[i].toFixed(2) })) }),
-    dispose() { vat.dispose(); for (const s of signs) scene.remove(s); material.dispose(); texture.dispose(); },
+    debug: () => ({ state: vat.state, drawn, at: figures.map((f, i) => ({ x: +f.x.toFixed(2), z: +f.z.toFixed(2), st: f.st, nod: +f.nod.toFixed(2), look: +look[i].toFixed(2) })) }),
+    dispose: () => vat.dispose(),
   };
 }
