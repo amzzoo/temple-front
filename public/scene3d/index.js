@@ -17,10 +17,11 @@ import { createCrowd } from './crowd.js';
 import { MODELS, createBricks, stupaBoxes } from './temple.js';
 import { createEffects } from './effects.js';
 import { sunDir, mix } from './sky.js';
-import { DISTANT_MIST, MIST_OFF, environmentAt, mistAt } from './environment.js';
+import { DISTANT_MIST, MIST_OFF, MIST_AMOUNT, environmentAt, mistAt } from './environment.js';
 import { createRain } from './weather.js';
 import { createClouds } from './clouds.js';
 import { createLampGlow } from './lamp-glow.js';
+import { brighter } from './lamps.js';
 import { createOfferings } from './offerings.js';
 import { createLectureStage } from './lecture.js';
 import { createBackgroundBuddha } from './background-buddha.js';
@@ -125,17 +126,17 @@ export function createScene3D(cv, opts) {
   const offerings = createOfferings(scene, WORLD); // 供灯的火焰、香炉里的香和香烟（#74）：照服务器确认过的 S.offerings 画
   // 时辰：照访客当地的钟点换天色、光线、灯笼、星星
   const rain = createRain(scene, lowPower);
-  let lastSkyH = -1, lastWeather = null, lastMist = null, palette, monkLight;
+  let lastSkyH = -1, lastWeather = null, lastMist = null, lastAmount = null, palette, monkLight;
   function applySky(h) {
     const w = weather();
-    const mist = effects.mist;
-    if (Math.abs(h - lastSkyH) < 0.002 && w === lastWeather && mist === lastMist) return;
-    lastSkyH = h; lastWeather = w; lastMist = mist; // 时间约 7 秒变一次，切换天气、雾的档位立即生效
+    const mist = effects.mist, amount = S.mistAmount ?? MIST_AMOUNT; // 后台 scene.mist
+    if (Math.abs(h - lastSkyH) < 0.002 && w === lastWeather && mist === lastMist && amount === lastAmount) return;
+    lastSkyH = h; lastWeather = w; lastMist = mist; lastAmount = amount; // 时间约 7 秒变一次，切换天气、雾的档位立即生效
     const k = palette = environmentAt(h, w), d = sunDir(h);
     k.sunVector=d;
     monkLight=monkSceneLight(k,d,w);
     scene.background.setHex(k.sky); scene.fog.color.setHex(k.fog);
-    [scene.fog.near, scene.fog.far] = mistAt(k, w, mist);
+    [scene.fog.near, scene.fog.far] = mistAt(k, w, mist, amount);
     if (camera.far !== scene.fog.far + 20) { camera.far = scene.fog.far + 20; camera.updateProjectionMatrix(); } // 雾的尽头再远一点才裁掉，看不到切口
     hemi.color.setHex(k.hemiSky); hemi.groundColor.setHex(k.hemiGround); hemi.intensity = k.hemi;
     lectureStage.setBuddhaLight(k.weatherDay); // #102: local gold reflection follows daylight, not an emissive statue
@@ -144,7 +145,7 @@ export function createScene3D(cv, opts) {
       const f=Math.min(1,k.weatherDay*1.23)
       scene.background.lerp(new THREE.Color(0xffefce),.97*f)
       scene.fog.color.lerp(new THREE.Color(0xffefce),.95*f)
-      if(mist?.on)scene.fog.near+=(9-scene.fog.near)*f // 远端照淡雾档位（mistAt），不另外拉近：拉到 158 m 时从山门看大殿七成是雾（amzzoo/temple#638）
+      if(mist?.on&&amount>0)scene.fog.near+=(9-scene.fog.near)*f // 远端照淡雾档位（mistAt），不另外拉近：拉到 158 m 时从山门看大殿七成是雾（amzzoo/temple#638）
       hemi.color.lerp(new THREE.Color(0xfff4dd),.85*f)
       hemi.groundColor.lerp(new THREE.Color(0xffddbd),.85*f)
       hemi.intensity+=(1.68-hemi.intensity)*f
@@ -421,12 +422,14 @@ export function createScene3D(cv, opts) {
     const look=effects.courtyard,styled=!!courtyards?.ready&&look.on;
     if(styled!==restyled){restyled=styled;lectureStage.hangPlaques(styled);lastSkyH=-1;sunShadows.invalidate();}
     if (hour) applySky(hour());
-    if(palette)courtyards?.update(focus,{dir:palette.sunVector,day:palette.weatherDay,clear:lastWeather==='clear',glow:palette.glow,halo:effects.lampGlow,lampLight:effects.lampLight,focal:wallView.screenH/(2*Math.tan(camera.fov*Math.PI/360)),tms},look);
+    // 后台 scene.lamps（temple-front#146）：大家一起的灯光亮度，乘在访客自己的「画面设定」上；供灯、上香的光也一起
+    const lampK=S.lampAmount??1,lampOptions=brighter(effects.lampOptions,lampK),lampLight=brighter(effects.lampLight,lampK),lampHalo=brighter(effects.lampGlow,lampK);
+    if(palette)courtyards?.update(focus,{dir:palette.sunVector,day:palette.weatherDay,clear:lastWeather==='clear',glow:palette.glow,power:lampK,halo:lampHalo,lampLight,focal:wallView.screenH/(2*Math.tan(camera.fov*Math.PI/360)),tms},look);
     focus.keepRoof=restyled; // 新屋顶盖在原来的位置上：原来的大殿、东讲堂屋顶收起来，走进去也不剖开
     sunShadows.update(focus,effects.sunShadows,Boolean(palette && palette.glow<0.25),effects.shadowResolution,effects.staticShadows,tms);
     { const glow = palette?.glow ?? 0, lit = live ? S.offerings?.lamp?.length ?? 0 : 0, incense = live ? S.offerings?.incense?.length ?? 0 : 0;
-      templeLights.update(focus,glow,lit,effects.lampOptions,effects.lampShadows,incense,tms,shadowBusy);
-      effects.lampLightMap.update(effects.lampLight,glow,lit,incense,templeLights.near()); // 远处灯火照明（#74）：近处有真灯光的那一两盏扣掉烘焙的那一份
+      templeLights.update(focus,glow,lit,lampOptions,effects.lampShadows,incense,tms,shadowBusy,restyled);
+      effects.lampLightMap.update(lampLight,glow,lit,incense,templeLights.near(),restyled); // 远处灯火照明（#74）：近处有真灯光的那一两盏扣掉烘焙的那一份
       effects.temple.glow.visible = glow > 0.04; } // 石柱油灯白天不点（lamps.js：天黑了才亮），不是白天也挂着一朵火
     rain.update(tms, focus, palette?.rainOpacity || 0);
     const age = (tms - markerT) / 900; marker.material.opacity = age < 1 ? 0.8 * (1 - age) : 0;
@@ -440,8 +443,8 @@ export function createScene3D(cv, opts) {
     clouds.update(effects.clouds,palette,camera.position,lastWeather);
     camera.updateMatrixWorld();
     wallView.screenH=H*renderer.getPixelRatio();
-    lampGlow.update(palette?.glow??0,effects.lampGlow,wallView.screenH/(2*Math.tan(camera.fov*Math.PI/360)),tms);
-    offerings.update(live ? S.offerings : null,palette?.glow??0,tms,Date.now()+(S.offset||0),effects.lampGlow,wallView.screenH/(2*Math.tan(camera.fov*Math.PI/360)));
+    lampGlow.update(palette?.glow??0,lampHalo,wallView.screenH/(2*Math.tan(camera.fov*Math.PI/360)),tms);
+    offerings.update(live ? S.offerings : null,palette?.glow??0,tms,Date.now()+(S.offset||0),lampHalo,wallView.screenH/(2*Math.tan(camera.fov*Math.PI/360)));
     wallView.sunShadows=sunShadows.active();
     wallView.frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     people.update(Date.now(),tms,{p:S.people.get(S.me),group:me,body:meBody},{

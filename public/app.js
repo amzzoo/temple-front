@@ -18,7 +18,7 @@ import { nextDelay, isStale, toSnapshot, fetchTimeout, snapshotAge, leaseDelay, 
 import { applyCrowd } from './shared/crowd.js';
 import { mountEffectsPanel } from './scene3d/effects-panel.js';
 import { pileOffset } from './scene3d/sweep.js';
-import { createEnvironment, formatHour } from './scene3d/environment.js';
+import { createEnvironment, formatHour, MIST_AMOUNT } from './scene3d/environment.js';
 import { parseCommand, keyMap, setKey, singlePress, actionForKey, aliases, COMMANDS } from './commands.js';
 import { isMonkCushion } from './shared/monks.js';
 import { posAt, approachPerson, regionAt, doorNear, walkable, findPath } from './shared/room.js';
@@ -83,7 +83,7 @@ renderLoading();
 // status: idle（未入寺） connecting live offline demo stopped
 const NIGHT_MINUTES = 5; // 夜晚几分钟过完（temple-front#146）：后台没有送 night.minutes 时用这个
 const W = watchState(); // 观礼（#116）：还没真的入寺、连上时要观礼
-const S = { crowd: { s: 2, cells: new Map() }, me: null, people: new Map(), offerings: { incense: [], lamp: [] }, garden: null, leaves: null, offset: 0, status: 'idle', map: 'nalanda', nightMinutes: NIGHT_MINUTES }; // map：画面现在是哪一张地图（#414），快照的 map 不一样就换
+const S = { crowd: { s: 2, cells: new Map() }, me: null, people: new Map(), offerings: { incense: [], lamp: [] }, garden: null, leaves: null, offset: 0, status: 'idle', map: 'nalanda', nightMinutes: NIGHT_MINUTES, mistAmount: MIST_AMOUNT, lampAmount: 1 }; // map：画面现在是哪一张地图（#414），快照的 map 不一样就换
 let stopWorshipSound = null; // 自己三拜的磬声：Sound.worship 回传的停止函数（#246；放在前面，setStatus 早早就会用到）
 let framed = false; try { framed = window.top !== window.self; } catch { framed = true; }
 const RENDER_TEST=qp.has('render-test');
@@ -209,9 +209,13 @@ function toast(text, ms = 3200, btn) {
 let bannerKey = null, bannerBtn = null, bannerVars = null, bannerBtn2 = null;
 // 后台设定（#20）：服务器在快照里给的 cfg（座位数、冷却、鞠躬距离）。没有就用规则表的默认值（例如演示模式）
 const WATCH_VOLUME = 0.6; // 观礼时讲堂录播的音量（没有自己的位置，不照距离算）
-const cfgNight = (c) => (Number.isFinite(c['night.minutes']) ? c['night.minutes'] : NIGHT_MINUTES);
+// 后台「寺院」那一组管的画面（temple-front#146）：夜晚几分钟过完、雾多浓、晚上灯多亮；没有送就用默认值
+function cfgScene(c) {
+  const num = (k, d) => (Number.isFinite(c[k]) && c[k] >= 0 ? c[k] : d);
+  S.nightMinutes = num('night.minutes', NIGHT_MINUTES); S.mistAmount = num('scene.mist', MIST_AMOUNT); S.lampAmount = num('scene.lamps', 1);
+}
 let CFG = BOOT_CFG && typeof BOOT_CFG === 'object' ? BOOT_CFG : {}; // 先用 /cfg.json 的（收到快照前的横幅，例如"寺中已满（N 人）"，也照后台的座位数），快照的 cfg 再覆盖
-S.avatars = CFG.avatars; S.nightMinutes = cfgNight(CFG); // 人物外观用几款（#168）：画面照 S.avatars 选，后台改了经 cfg 跟着换（setCfg）
+S.avatars = CFG.avatars; cfgScene(CFG); // 人物外观用几款（#168）：画面照 S.avatars 选，后台改了经 cfg 跟着换（setCfg）
 const lecture = createLecturePlayer({
   root: $('#lecturePanel'), media: $('#lectureMedia'), listenButton: $('#btnListen'), /* 顶部的耳机图标（#76） */ t: (key, values) => t(key, values),
   now: () => Date.now() + S.offset, config: () => CFG, connected: () => canAct() || S.status === 'watch', entered: () => scene.FX.entered,
@@ -226,7 +230,7 @@ const lecture = createLecturePlayer({
 const cfgOf = (k, d) => (typeof CFG[k] === "number" ? CFG[k] : d);
 // 换上新的设定：快照是整份替换，cfg 是合并；两条路都照新的冷却重算本地倒计时（断线期间后台改了冷却，重连的快照也要算，#155 ChatGPT）
 function setCfg(next) {
-  const old = CFG; CFG = next; S.avatars = next.avatars; S.nightMinutes = cfgNight(next); recool(CD, old, CFG, Date.now(), (a) => ACTIONS[a]?.cooldown || 0);
+  const old = CFG; CFG = next; S.avatars = next.avatars; cfgScene(next); recool(CD, old, CFG, Date.now(), (a) => ACTIONS[a]?.cooldown || 0);
   // 移动方式（amzzoo/temple#450）：服务器忙的时候暂时只能点地面走；变了如实说一声（还没进到画面里就不说，按方向键时再说）
   if (old && old !== next && (old['move.click'] === 1) !== (next['move.click'] === 1) && typeof onMoveMode === 'function') onMoveMode(next['move.click'] === 1);
 }

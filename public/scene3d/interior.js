@@ -1,4 +1,5 @@
 import {greatRoof} from './gable.js'
+import {SCONCE,wallLamps} from './lamps.js'
 import * as T from '../vendor/three.module.min.js'
 export function canopyMap(){
  const c=document.createElement('canvas');c.width=c.height=256
@@ -111,29 +112,41 @@ export function hall(box,rod,lantern,ring,lamp,z){
 
 }
 
+// 一盏吊灯：灯心在 y，绳子一直到 top
+function hanging({box,rod,ring,lantern},x,y,v,s,top){
+ lantern(0xf2ad49,x,y,v,.5*s,.62*s,.5*s)
+ for(const t of [-1,1]){
+   ring(wood,x,y+t*.34*s,v,.57*s,.09*s)
+   ring(gold,x,y+t*.405*s,v,.31*s,.05*s)
+ }
+ rod(0xa8321f,x,y-.6*s,v,.08*s,.35*s,.08*s)
+ const from=y+.42*s
+ box(wood,x,(from+top)/2,v,.05,top-from,.05)
+}
+// 一盏壁灯：钉在 (x, z) 的墙面上，墙面朝 (nx, nz)，灯盘在 y；hood：上面一片挡雨的小檐（外墙）
+function sconce({box,ring,fire},x,y,z,nx,nz,hood=false){
+ const a=Math.atan2(nx,nz),u=x+nx*SCONCE.out,v=z+nz*SCONCE.out
+ const at=(c,d,h,...size)=>box(c,x+nx*d,y+h,z+nz*d,...size.slice(0,3),0,a,size[3]||0)
+ at(wood,0,.23,.36,1.02,.12)
+ at(gold,.07,.45,.2,.2,.05,Math.PI/4)
+ at(edge,.2,0,.06,.06,.34)
+ if(hood){at(wood,.26,.8,.64,.07,.62);at(edge,.26,.755,.5,.03,.5)}
+ ring(wood,u,y,v,.16,.07);ring(gold,u,y+.06,v,.28,.07)
+ fire(u,y+SCONCE.flame,v,1.5)
+}
 // 大殿多放的灯（temple-front#146，维护者 2026-12-16「都放上」）：红毯两边各 4 盏吊灯、佛像两侧的灯树、
 // 殿门屋檐下两盏大灯笼、左右两面墙的壁灯。只是画面，不挡路：吊灯、壁灯都比人高，灯树立在佛座上（佛座本来就走不进去）。
-// 回每盏灯照亮的一圈 [x, y, z, 宽, 贴在哪：0 = 地面，±1 = 东 / 西墙]，给 lampPools 画。
-export function hallLamps({box,rod,ring,lantern,fire},z){
- const pools=[]
- function hang(x,y,v,s,top){
-   lantern(0xf2ad49,x,y,v,.5*s,.62*s,.5*s)
-   for(const t of [-1,1]){
-     ring(wood,x,y+t*.34*s,v,.57*s,.09*s)
-     ring(gold,x,y+t*.405*s,v,.31*s,.05*s)
-   }
-   rod(0xa8321f,x,y-.6*s,v,.08*s,.35*s,.08*s)
-   const from=y+.42*s
-   box(wood,x,(from+top)/2,v,.05,top-from,.05)
- }
+// 回每盏灯照亮的一圈 [x, y, z, 宽, 贴在哪：null = 地面；墙 = 墙面朝哪边（绕 y 轴的角度，0 朝 +z）]，给 lampPools 画。
+export function hallLamps(tools,z){
+ const {box,rod,ring,fire}=tools,pools=[],hang=(...a)=>hanging(tools,...a)
  for(const t of [-1,1]){
    // 挂在屋顶的 4 根横梁下（greatRoof：每 6 米一根，梁底 8.2 米）
    for(let k=0;k<4;k++){
      hang(t*2.9,4.2,z-2-6*k,1,8.24)
-     pools.push([t*2.9,.046,z-2-6*k,7,0])
+     pools.push([t*2.9,.046,z-2-6*k,7,null])
    }
    hang(t*4.9,3.5,z+1.35,1.5,4.97)
-   pools.push([t*4.9,.06,z+1.35,6.4,0])
+   pools.push([t*4.9,.06,z+1.35,6.4,null])
    // 灯树：佛座（高 1 米）的前角，两层各 4 盏、顶上 1 盏
    const x=t*3.4,v=z-22.5
    ring(wood,x,1.07,v,.64,.14);ring(gold,x,1.17,v,.47,.07)
@@ -147,7 +160,7 @@ export function hallLamps({box,rod,ring,lantern,fire},z){
        fire(u,y+.14,w,1)
      }
    }
-   pools.push([x,.046,z-20.4,5.6,0])
+   pools.push([x,.046,z-20.4,5.6,null])
    // 壁灯：钉在墙边的柱子上（柱子内侧在 20.43 米），每 4 米一盏
    for(let k=0;k<6;k++){
      const w=z-3-4*k
@@ -156,26 +169,75 @@ export function hallLamps({box,rod,ring,lantern,fire},z){
      box(edge,t*20.2,2.27,w,.34,.06,.06)
      ring(wood,t*20.06,2.27,w,.16,.07);ring(gold,t*20.06,2.33,w,.28,.07)
      fire(t*20.06,2.46,w,1.5)
-     pools.push([t*18.8,.046,w,4.6,0],[t*20.37,2.75,w,3.5,t])
+     pools.push([t*18.8,.046,w,4.6,null],[t*20.37,2.46,w,3.5,-t*Math.PI/2])
    }
  }
  return pools
 }
-// 灯照在地面、墙上的暖光：一个 InstancedMesh，夜里才画；跟着「灯火照明」的开关和强度（effects-config.js 的 lampLight）。
+// 一座殿外墙上的壁灯（位置在 lamps.js 的 wallLamps，灯光也照那里算）。local：世界坐标换成这一组的坐标，回 [x, z, nx, nz]
+export function outerLamps(tools,world,region,local=l=>[l.x,l.z,l.nx,l.nz]){
+ const pools=[]
+ for(const l of wallLamps(world)){
+   if(l.of!==region)continue
+   const [x,z,nx,nz]=local(l)
+   sconce(tools,x,l.y,z,nx,nz,true)
+   pools.push([x+nx*l.wash,l.y+SCONCE.flame,z+nz*l.wash,3.9,Math.atan2(nx,nz)])
+ }
+ return pools
+}
+// 左右两座讲堂多放的灯（temple-front#146，维护者 2026-12-16「左右大殿也加多点灯」）：门口屋檐下两盏灯笼，
+// 堂里两排吊灯、两面侧墙和讲座后面屏风上的壁灯。坐标照讲堂自己的：+z 朝院子，门在 0，back 是屏风前面。
+export function lectureLamps(tools,depth,back,grove){
+ const pools=[],top=grove?4.2:3.84
+ for(const t of [-1,1]){
+   hanging(tools,t*2.1,2.74,1.2,.9,3.6)
+   pools.push([t*2.1,.06,1.4,4.4,null])
+   for(let k=0;k<3;k++){
+     const v=-2.2-k*(depth-5)/2
+     hanging(tools,t*4.4,3.02,v,.8,top)
+     pools.push([t*4.4,.046,v,5.6,null])
+   }
+   for(let v=-3;v>-depth;v-=4){ // 侧墙的柱子每 2 米一根（beams），隔一根钉一盏
+     sconce(tools,t*12.5,2.15,v,-t,0)
+     pools.push([t*11.3,.046,v,4,null],[t*12.43,2.34,v,3.2,-t*Math.PI/2])
+   }
+   for(const u of [3.15,7.35]){
+     sconce(tools,t*u,2.1,back,0,1)
+     pools.push([t*u,2.29,back+.07,3,0])
+   }
+ }
+ return pools
+}
+// 墙上的光影：灯后面的墙最亮、往四周暗下去；灯盘挡住往下的光，正下方一道边缘柔和的影子。
+function washMap(){
+ const c=document.createElement('canvas');c.width=c.height=128
+ const g=c.getContext('2d'),r=g.createRadialGradient(64,58,0,64,60,62)
+ r.addColorStop(0,'#fff');r.addColorStop(.22,'#ffffffc4');r.addColorStop(.55,'#ffffff4a');r.addColorStop(1,'#fff0')
+ g.fillStyle=r;g.fillRect(0,0,128,128)
+ g.globalCompositeOperation='destination-out'
+ for(let i=0;i<5;i++){
+   g.fillStyle='#00000040';g.beginPath()
+   g.moveTo(60-i,69);g.lineTo(68+i,69);g.lineTo(76+i*5,128);g.lineTo(52-i*5,128);g.fill()
+ }
+ return new T.CanvasTexture(c)
+}
+// 灯照在地面、墙上的暖光：地面、墙面各一个 InstancedMesh，夜里才画；跟着「灯火照明」的开关和强度（effects-config.js 的 lampLight）。
 export function lampPools(parent,map,pools){
- const material=new T.MeshBasicMaterial({color:0xffa055,map,transparent:true,depthWrite:false,fog:false,blending:T.AdditiveBlending})
- const mesh=new T.InstancedMesh(new T.PlaneGeometry(1,1),material,pools.length)
- const o=new T.Object3D()
- pools.forEach(([x,y,z,w,wall],i)=>{
-   o.position.set(x,y,z);o.rotation.set(wall?0:-Math.PI/2,-wall*Math.PI/2,0);o.scale.set(w,w,1);o.updateMatrix()
-   mesh.setMatrixAt(i,o.matrix)
- })
- mesh.name='lamp-pools';mesh.renderOrder=1;mesh.visible=false
- parent.add(mesh)
+ const o=new T.Object3D(),parts=[]
+ for(const [name,list,tex,power] of [['lamp-pools',pools.filter(p=>p[4]===null),map,.34],['lamp-wash',pools.filter(p=>p[4]!==null),null,.62]]){
+   if(!list.length)continue
+   const material=new T.MeshBasicMaterial({color:0xffa055,map:tex??washMap(),transparent:true,depthWrite:false,fog:false,blending:T.AdditiveBlending})
+   const mesh=new T.InstancedMesh(new T.PlaneGeometry(1,1),material,list.length)
+   list.forEach(([x,y,z,w,yaw],i)=>{
+     o.position.set(x,y,z);o.rotation.set(yaw===null?-Math.PI/2:0,yaw??0,0);o.scale.set(w,w,1);o.updateMatrix()
+     mesh.setMatrixAt(i,o.matrix)
+   })
+   mesh.name=name;mesh.renderOrder=1;mesh.visible=false
+   parent.add(mesh);parts.push({mesh,material,power})
+ }
  return ({glow,lampLight})=>{
    const v=lampLight?.on?glow*Math.min(1.5,lampLight.strength):0
-   mesh.visible=v>.02
-   material.opacity=.34*v
+   for(const {mesh,material,power} of parts){mesh.visible=v>.02;material.opacity=power*v}
  }
 }
 

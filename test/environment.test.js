@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import * as THREE from '../public/vendor/three.module.min.js';
-import { createEnvironment, sceneHour, DAWN, DUSK, environmentAt, formatHour, WEATHER_TYPES, mistAt, MIST_OFF, DISTANT_MIST } from '../public/scene3d/environment.js';
+import { createEnvironment, sceneHour, DAWN, DUSK, environmentAt, formatHour, WEATHER_TYPES, mistAt, MIST_OFF, MIST_AMOUNT, DISTANT_MIST } from '../public/scene3d/environment.js';
 import { normalizeEffects } from '../public/scene3d/effects-config.js';
 import { skyAt, mix } from '../public/scene3d/sky.js';
 import { createRain } from '../public/scene3d/weather.js';
@@ -79,7 +79,7 @@ test('雨使用一个可复用网格；非雨天不更新缓冲；低功耗减�
 test('晴天从山门看得清大殿：新院落只拉近雾的起点，远端照淡雾档位，雾不过半（amzzoo/temple#638）', () => {
   const src = readFileSync(new URL('../public/scene3d/index.js', import.meta.url), 'utf8');
   assert.equal(src.match(/fog\.far\s*[-+*]?=(?!=)/g), null, '雾的远端只由 mistAt 决定');
-  const near = Number(src.match(/fog\.near\+=\((\d+)-/)[1]), far = mistAt(environmentAt(12, 'clear'), 'clear', normalizeEffects(null).mist)[1];
+  const near = Number(src.match(/fog\.near\+=\((\d+)-/)[1]), far = mistAt(environmentAt(12, 'clear'), 'clear', normalizeEffects(null).mist, MIST_AMOUNT)[1];
   const w = buildWorld(), d = w.spawn.z - w.regions.hall.door.z + 9; // 镜头在人后面约 9 米
   assert.ok((d - near) / (far - near) < 0.5, `雾 ${(d - near) / (far - near)}`);
 });
@@ -99,6 +99,12 @@ test('远处淡雾的档位（#74）：默认和原来一样；晴天、阴天�
     assert.deepEqual(mistAt(fog, 'fog', o), [fog.fogNear, fog.fogFar], '雾天照旧');
   }
   assert.ok(MIST_OFF[1] > 2 * DISTANT_MIST[1], '关掉比调到最远还远');
+  // 后台 scene.mist（temple-front#146）：大家一起的浓淡，乘在访客自己的远近上；0 = 没有雾
+  const far = (amount, o = d, w = clear, name = 'clear') => mistAt(w, name, o, amount)[1];
+  assert.ok(MIST_AMOUNT > 1 && far(MIST_AMOUNT) < DISTANT_MIST[1], '默认比原来浓一点点');
+  assert.equal(far(2), 130); assert.equal(far(2, { on: true, range: 2 }), 260);
+  assert.deepEqual(mistAt(clear, 'clear', d, 0), [...MIST_OFF]); assert.ok(far(0.001) <= MIST_OFF[1], '再淡也不超过关掉那样');
+  assert.equal(far(3, d, rain, 'rain'), rain.fogFar, '雨天照旧');
   assert.deepEqual(normalizeEffects({ mist: { on: true, range: 9 } }).mist, { on: true, range: 2 });
 });
 

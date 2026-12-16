@@ -23,15 +23,16 @@ export function busyNear(people, x, z, r, now, pt, posAt) {
 }
 export const SHADOW_GLOW = 0.15; // 近灯投影只在黄昏以后（夜里亮度过这个数）：白天灯台、香炉的光很弱，投影看不出来，不为它多画一遍
 export function nearFade(d) { const k = Math.min(1, Math.max(0, (d - NEAR_FULL) / (NEAR_END - NEAR_FULL))); return 1 - k * k * (3 - 2 * k); }
-// 这一帧要点哪几盏真的灯（纯函数）：glow 夜里亮度、litCount 供灯数、incense 上香数（看不到大家时都是 0）
-export function pickLamps(sources, viewer, glow, litCount, incense, limit) {
+// 这一帧要点哪几盏真的灯（纯函数）：glow 夜里亮度、litCount 供灯数、incense 上香数（看不到大家时都是 0）、walls 新院落开着（有壁灯）
+export function pickLamps(sources, viewer, glow, litCount, incense, limit, walls = false) {
   const lamps = [];
   for (const s of sources) {
     let intensity = 0;
     if (s.ch === 0) intensity = glow > 0.02 ? 6.5 * glow : 0;                                              // 石柱油灯：天黑才亮
     else if (s.ch === 1) intensity = litCount > 0 ? Math.min(4, 1 + litCount * 0.35) * (0.3 + 0.7 * glow) : 0; // 灯台：有人供灯就亮（白天弱一点）
+    else if (s.ch === 3) intensity = walls && glow > 0.02 ? 4.5 * glow : 0;                                 // 外墙的壁灯：天黑才亮
     else intensity = incense > 0 ? Math.min(2.2, 0.8 + incense * 0.12) * (0.25 + 0.75 * glow) : 0;          // 香炉：有人上香，香头的红光
-    if (intensity > 0) lamps.push({ ...s, y: s.ch === 1 ? 1.05 : s.y, intensity, d: Math.hypot(s.x - viewer.x, s.z - viewer.z) });
+    if (intensity > 0) lamps.push({ ...s, y: s.ch === 1 ? 1.05 : s.y, intensity, d: Math.hypot(s.x - viewer.x, s.z - viewer.z) * (s.near ?? 1) });
   }
   lamps.sort((a, b) => a.d - b.d);
   return lamps.slice(0, limit).map((l) => ({ ...l, fade: nearFade(l.d) })).filter((l) => l.fade > 0);
@@ -50,8 +51,8 @@ export function createTempleLights(scene, world, limit) {
   let shown = false, near = [], shadowAt = -Infinity, shadowRedraws = 0, wasBusy = false;
   const shadowPos = new Vector3(NaN, NaN, NaN);
   // busy(x, z, r)：(x, z) 半径 r 以内有没有人在走、在做动作
-  function update(viewer, glow, litCount, {on, strength}, shadowOn=false, incense=0, now=performance.now(), busy=null) {
-    const lamps = on && strength > 0 ? pickLamps(sources, viewer, glow, litCount, incense, limit) : [];
+  function update(viewer, glow, litCount, {on, strength}, shadowOn=false, incense=0, now=performance.now(), busy=null, walls=false) {
+    const lamps = on && strength > 0 ? pickLamps(sources, viewer, glow, litCount, incense, limit, walls) : [];
     const active = lamps.length > 0;
     if(active!==shown){
       for(const light of pool){
@@ -60,12 +61,12 @@ export function createTempleLights(scene, world, limit) {
       }
       shown=active;
     }
-    near = lamps.map(({x, z, r, ch, fade}) => ({x, z, r, ch, fade}));
+    near = lamps.map(({x, z, r, ch, fade, share}) => ({x, z, r, ch, fade, share}));
     if(!shown){shadowLight.castShadow=false;wasBusy=false;return;}
     for(const [i,light] of pool.entries()){
       const p=lamps[i];
       light.intensity=p ? p.intensity*strength*p.fade : 0;
-      if(p)light.position.set(p.x,p.y,p.z);
+      if(p)light.position.set(p.lx??p.x,p.y,p.lz??p.z);
     }
     shadowLight.castShadow=shadowOn&&glow>SHADOW_GLOW&&shadowLight.intensity>0;
     if(!shadowLight.castShadow){wasBusy=false;return;}

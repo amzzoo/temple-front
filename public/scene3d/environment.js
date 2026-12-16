@@ -48,11 +48,15 @@ export function formatHour(hour) {
 // 远处淡雾的档位（#74，前台设定 mist）：晴天、阴天的淡雾距离乘上倍数；关掉就推到很远（几乎没有雾）。
 // 雨、雾是访客自己选的天气预览，照原来的，不受影响。
 export const MIST_OFF = Object.freeze([600, 2400]);
-export function mistAt(k, weather, o) {
+// amount：后台设定 scene.mist（temple-front#146，维护者 2026-12-16「fog 可以大一点点，或者我在后台调」），大家一起的浓淡：
+// 1 = 原来的 65–260 米，2 = 近一半（浓），0 = 没有雾；再乘上访客自己在「画面设定」选的远近。
+export const MIST_AMOUNT = 1.1; // 后台没有送 scene.mist 时用这个；再浓，晴天从山门看大殿就过半是雾了（amzzoo/temple#638）
+export function mistAt(k, weather, o, amount = 1) {
   const w = validWeather(weather);
   if (w === 'rain' || w === 'fog' || !o) return [k.fogNear, k.fogFar];
-  if (!o.on) return [...MIST_OFF];
-  return [k.fogNear * o.range, k.fogFar * o.range];
+  if (!o.on || !(amount > 0)) return [...MIST_OFF];
+  const s = Math.min(o.range / amount, MIST_OFF[1] / k.fogFar); // 最淡就是关掉那样
+  return [k.fogNear * s, k.fogFar * s];
 }
 
 // 天气在既有日夜配色上调整，避免夜间被固定的明亮灰色替代。

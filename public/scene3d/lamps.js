@@ -17,6 +17,8 @@ const bounds = (poly) => {
   const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]);
   return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
 };
+// 一项灯光设定（{on, strength}）乘上后台的倍数；1 就原样交回，不另做一份
+export const brighter = (o, k) => (k === 1 ? o : { ...o, strength: o.strength * k });
 const r2 = (v) => Math.round(v * 100) / 100;
 
 // 一道有门洞的墙（同一个名字的几段：name、name_1…）：门洞两侧的墙端各一盏
@@ -52,6 +54,26 @@ export function lampPosts(world) {
   return Object.entries(world.blocks).filter(([k]) => k.startsWith('lantern')).map(([, p]) => {
     const b = bounds(p); return { x: r2((b.x0 + b.x1) / 2), z: r2((b.z0 + b.z1) / 2), y: 0 };
   });
+}
+
+// 新院落钉在外墙上的壁灯（temple-front#146，维护者 2026-12-16：「大殿外墙面也有灯 有光影，左右大殿也加多点灯」）：
+// 大殿东、西两面外墙每 5.6 米一盏，正面窗与窗之间 6 盏；左右两座讲堂正面的壁柱上各 6 盏。都钉在墙上、比访客高，不挡路。
+// {x, z 钉在墙面哪里, nx, nz 墙面朝哪边, y 灯盘多高, wash 光斑离墙面多远（要在窗框前面）, of 哪座殿（world.regions 的那一项）}
+export const SCONCE = { out: 0.34, flame: 0.19 }; // 灯盘离墙面多远、火焰比灯盘高多少
+export function wallLamps(world) {
+  const hall = world.regions?.hall, w = world.blocks.hallW, e = world.blocks.hallE, s = world.blocks.hallS;
+  if (!hall || !w || !e || !s || !world.objects?.burner || !world.objects?.bell) return []; // 和 courtyard-art.js 的 createCourtyards 一样：只有那烂陀寺有新院落
+  const out = [], west = bounds(w), east = bounds(e), front = bounds(s).z1, step = 5.6;
+  for (let z = west.z0 + step / 2; z < west.z1; z += step) {
+    out.push({ x: west.x0, z: r2(z), nx: -1, nz: 0, y: 2.45, wash: 0.05, of: hall }, { x: east.x1, z: r2(z), nx: 1, nz: 0, y: 2.45, wash: 0.05, of: hall });
+  }
+  for (const x of [9.49, 13.93, 18.37]) for (const t of [-1, 1]) out.push({ x: t * x, z: front, nx: 0, nz: 1, y: 2.35, wash: 0.21, of: hall });
+  for (const key of ['lecture1', 'lecture2']) {
+    const of = world.regions[key]; if (!of) continue;
+    const { x, z, nx } = of.door;
+    for (const u of [5.37, 7.84, 10.31]) for (const t of [-1, 1]) out.push({ x: r2(x + nx * 0.58), z: r2(z + t * u), nx, nz: 0, y: 2.05, wash: 0.08, of });
+  }
+  return out;
 }
 
 // 每一盏的火焰在哪里（灯光、火焰画在这里）

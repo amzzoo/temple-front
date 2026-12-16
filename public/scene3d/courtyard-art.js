@@ -7,11 +7,12 @@ import * as T from '../vendor/three.module.min.js'
 import {pollen} from './morning.js'
 import {onApron} from './paving.js'
 import {createGlowPoints} from './lamp-glow.js'
-import {canopyMap,beams,hall,hallLamps,lampPools,daylight} from './interior.js'
+import {canopyMap,beams,hall,hallLamps,outerLamps,lectureLamps,lampPools,daylight} from './interior.js'
+import {patchLampLight} from './lamp-light.js'
 const TAU = 2 * Math.PI
 export const TREE_HEIGHT = 1.32 // 树高「参天」：比原来画的高三成二（维护者看过预览）
 // 夜里殿里、讲堂里的灯光再加多少（temple-front#146 维护者「晚上灯光亮一些」）；白天不受影响
-const HALL_NIGHT = 14, SUNWASH_NIGHT = 5
+const HALL_NIGHT = 14, SUNWASH_NIGHT = 9
 const EDGE_SOUTH = 69           // 四座院落时寺的南边界；院落更多、更少，寺外的树和远山跟着往南、往北移
 const {sin,cos} = Math
 function randomSequence(seed) {
@@ -109,6 +110,12 @@ function* court(scene,region,grove,effects,world){
     post:new T.CylinderGeometry(.42,.5,1,9),ring:new T.CylinderGeometry(.5,.5,1,16),
     dome:new T.SphereGeometry(.5,16,7,0,TAU,0,Math.PI/2),
     cone:new T.CylinderGeometry(.035,.5,1,10),leaf:blade()
+  }
+  // 院子的铺地也接远处灯火照明那张图（lamp-light.js）：外墙壁灯照到脚下的光，和旁边的地面接得上
+  const lampLight=effects.lampLightMap?.uniforms
+  if(lampLight){
+    mat.tile.onBeforeCompile=shader=>patchLampLight(shader,lampLight)
+    mat.tile.customProgramCacheKey=()=>'court-tile-lamp'
   }
   mat.ember=mat.flame=mat.lantern
   geo.lantern=geo.post;geo.ember=geo.bud;geo.flame=geo.cone
@@ -314,6 +321,7 @@ function* court(scene,region,grove,effects,world){
     flames=[]
   }
 
+  const tools={box,rod,ring,lantern,fire},pools=[]
   if(region){
   // Local +Z faces the open courtyard. Preserve the full 5 m opening.
   const plaster=0xe1ad72, cedar=0x74391f
@@ -403,6 +411,7 @@ function* court(scene,region,grove,effects,world){
   for(let i=0;i<3;i++)clay(i===1?ochre:wood,0,2.69+i*.085,-extra-7.562,14.88,.082,.275)
   for(let s of [-1,1])plant(s*2.14,-extra-7.496,.82)
   beams(box,depth,grove)
+  pools.push(lampPools(env,aoMap,[...lectureLamps(tools,depth,-extra-7.43,grove),...outerLamps(tools,world,region,l=>[(z-l.z)*nx,(l.x-x)*nx,0,1])]))
   emit(env)
   yield
 
@@ -446,12 +455,11 @@ function* court(scene,region,grove,effects,world){
   const accent=new T.Group()
   scene.add(accent)
   baseY=0
-  let pools=null
   if(!grove){
     // Hall front: retain the full entrance, burner and original ritual props.
     const hz=world.regions.hall.door.z
     hall(box,rod,lantern,ring,lamp,hz)
-    pools=lampPools(accent,aoMap,hallLamps({box,rod,ring,lantern,fire},hz))
+    pools.push(lampPools(accent,aoMap,[...hallLamps(tools,hz),...outerLamps(tools,world,world.regions.hall)]))
     for(let t of [-1,1]){
       for(let i=0;i<4;i++){
         clay(i===1?sand:red(),t*6.52,.13+i*.16,hz+.38,.93-i*.114,.17,.44)
@@ -578,12 +586,12 @@ function* court(scene,region,grove,effects,world){
     // 大殿、讲堂不看距离：一进山门就要看得到（amzzoo/temple#638），看不见的由视锥剔除；山门走远了才收
     accent.visible=look.on&&(!grove||p.z>world.spawn.z-92)
     env.visible=look.on&&!!region
-    if(sunwash)sunwash.intensity=env.visible?.82+day*4.9+sky.glow*SUNWASH_NIGHT:0
-    if(inner)inner.intensity=accent.visible?2+day*19+sky.glow*HALL_NIGHT:0
+    if(sunwash)sunwash.intensity=env.visible?.82+day*4.9+sky.glow*SUNWASH_NIGHT*(sky.power??1):0
+    if(inner)inner.intensity=accent.visible?2+day*19+sky.glow*HALL_NIGHT*(sky.power??1):0
     mat.lantern.color.setScalar(.72+.5*sky.glow)
     for(const g of glows)g.update(look.on?sky.glow:0,sky.halo,sky.focal,sky.tms)
     if(!look.on)return
-    windows?.(sky);shrine?.(sky);pools?.(sky)
+    windows?.(sky);shrine?.(sky);for(const p of pools)p(sky)
     const range=Math.hypot(p.x-x,p.z-z)
     for(const group of [env,upper,accent]){
       const d=group===accent?Math.hypot(p.x,p.z-(grove?world.spawn.z:world.regions.hall.door.z-9)):range
@@ -627,7 +635,7 @@ export function createCourtyards(scene,world,effects){
       if(steps?.next().done)steps=null
       root.visible=!steps
     },
-    // look：{on, distance, ridges 远山, pollen 花粉多少（0 = 关）}；sky：{dir 太阳方向, day 白天的程度, clear 晴天, glow 夜里亮度, halo 光晕设定, lampLight 灯火照明设定, focal、tms 给光晕用}
+    // look：{on, distance, ridges 远山, pollen 花粉多少（0 = 关）}；sky：{dir 太阳方向, day 白天的程度, clear 晴天, glow 夜里亮度, halo 光晕设定, lampLight 灯火照明设定, power 后台的灯光倍数, focal、tms 给光晕用}
     update(p,sky,look){
       if(steps)return
       mountains(sky.day,look.ridges);dust(p,sky,look.pollen)
