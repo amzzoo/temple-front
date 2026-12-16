@@ -255,8 +255,8 @@ function updOnline() {
 }
 // 近 24 小时的来访（temple-front#158）：看得到大家的时候才写；演示模式、旧的服务器没有 day，就没有这一行。只在状态、语言变了时重写
 function updDay() {
-  const el = $('#day'), s = !RENDER_TEST && (S.status === 'live' || S.status === 'watch') ? dayText(LANG, S.day, S.dayAt) : '';
-  el.textContent = s; el.title = t('day_note'); el.hidden = !s;
+  const el = $('#day'), s = !RENDER_TEST && (S.status === 'live' || S.status === 'watch') ? dayText(LANG, S.day, S.dayAt) : [];
+  el.replaceChildren(...s.map((x) => Object.assign(document.createElement('span'), { textContent: x }))); el.title = t('day_note'); el.hidden = !s.length;
 }
 $('#day').addEventListener('click', () => toast(t('day_note'), 8000));
 function setStatus(s) { S.status = s; updOnline(); updDay(); if (s !== 'live' && s !== 'demo') { $('#scene').style.cursor = 'default'; hidePop(); Med.pending = 0; Med.cushion = null; endWorshipSound(); } lecture.update(); } // 断线：等确认的坐下作废（重连后照常再选）；余下的磬声不敲（重连后照快照的进度再排）

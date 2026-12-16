@@ -1033,10 +1033,10 @@ const dayWords={
 };
 for(const [lang,w] of Object.entries(dayWords))[I18N[lang].day_full,I18N[lang].day_since,I18N[lang].day_med,I18N[lang].day_note]=w;
 
-// 服务器给的 day {n, med, since} → 一行字；now 是服务器此刻的时间（毫秒）。没有 day、还没有人来过就回空字串，不写 0。
+// 服务器给的 day {n, med, since} → 一段或两段字（几位、每次停留）；now 是服务器此刻的时间（毫秒）。没有 day、还没有人来过就回空的，不写 0。
 // since 比 24 小时前晚（留一分钟的误差）就是还没记满，写「从几点起」，不说「近 24 小时」。数字一律用 0–9，和在寺人数一样
 export function dayText(lang, day, now) {
-  if (!day || !(day.n > 0) || !Number.isFinite(day.since)) return '';
+  if (!day || !(day.n > 0) || !Number.isFinite(day.since)) return [];
   const tr = translator(lang), loc = I18N[lang]._html + '-u-nu-latn', n = day.n.toLocaleString(loc);
   const parts = [day.since - (now - 86_400_000) > 60_000
     ? tr('day_since', { n, t: new Intl.DateTimeFormat(loc, { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(day.since) })
@@ -1046,5 +1046,5 @@ export function dayText(lang, day, now) {
     const d = new Intl.NumberFormat(loc, { style: 'unit', unit, unitDisplay: 'long', maximumFractionDigits: dp }).format(v);
     parts.push(tr('day_med', { d: lang.startsWith('zh') ? d.replace(/(\d)(?=\p{Script=Han})/u, '$1 ') : d })); // 中文：数字和字之间空一格，和别处一样（各浏览器给的不一致）
   }
-  return parts.join(' · ');
+  return parts;
 }
