@@ -1,4 +1,6 @@
 // #1: read trusted main only; never checkout or execute a PR's code.
+// 现在只是试跑（FRONT_AUTO_MERGE_ENABLED 不是 'true'）。正式启用之前，先请窗口1 Fable 再看一次合并条件（#154 的 7771970212）：
+// 下面的 level2 只认标题或标签写了「二级」的，碰到诚实原则却忘了标的画面 PR 照样会被合掉。
 import { pathToFileURL } from 'node:url';
 export const REPO = 'amzzoo/temple-front';
 const OWNER_ID = 125923619, CODEX_ID = 199175422;
