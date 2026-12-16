@@ -5,7 +5,10 @@
 做法：照骨头各自拉长、加粗（头小、腿长，约 1.73 米），头型改成成年人；贴图换绛红色袈裟、垂眼、青头皮；
 腰以下的裤子拿掉，换成一圈长袍（袍子跟着两条腿走，坐下时摊开盖住盘腿）。
 片段：idle 站 1 帧、walk 经行 32 帧（一圈 4 步，走 2.152 米；从两脚并拢开始，接得上站姿）、sit 打坐 8 帧（呼吸）、
-rise 起身 24 帧（坐 → 站；坐下时倒着播）。坐着的帧已经抬高 5 公分（坐垫的厚度）。
+rise 起身 24 帧（坐 → 站；坐下时倒着播）、hold 站姿再存一次（紧挨着扫地的第一帧，前端拿这两帧过渡）、sweep 扫地 12 帧。
+坐着的帧已经抬高 5 公分（坐垫的厚度）。
+手上的东西（扫帚、经卷）由前端另外画，每一帧的位置、方向存在顶点后面空着的格子里：第 verts 个「顶点」= 扫帚（位置是帚尖，
+法线是往帚柄的方向），第 verts+1 个 = 经卷（位置是中心，法线是长边的方向），第 verts+2 个 = 脖子（转头、点头绕着它；法线是脖子往上的方向）。
 
 执行（Windows，Python 3.12 + numpy + scipy + Pillow + numba；输出的 SHA-256 记在 public/models/README.md）：
   PYTHONUTF8=1 python scripts/monk3-assets.py <monk-handoff-v6.7.28 文件夹> <输出文件夹> [--preview 预览图.png]
@@ -308,7 +311,7 @@ def rast_scalar(xy,z,g,idx,size):
 # ---------- 烘焙 ----------
 import hashlib, json, sys, pathlib
 OUT=pathlib.Path(sys.argv[2]); OUT.mkdir(parents=True,exist_ok=True)
-WALK,SIT,RISE=32,8,24; SCALE=1.3*.94; LIFT=.05/SCALE  # 坐垫顶面比地面高约 5 公分
+WALK,SIT,RISE,SWEEP=32,8,24,12; SCALE=1.3*.94; LIFT=.05/SCALE  # 坐垫顶面比地面高约 5 公分
 LEGS=np.isin(isl,[0,1,10,11]); HID=np.array([0,.06,.02])
 def pose_stand():
     WR=RR.copy(); hip=np.array([0,HIPY,0.]); narrow(WR); WR[ID['Head']]=rx(7)@RR[ID['Head']]; folded(WR,hip); return WR,hip
@@ -338,6 +341,25 @@ def rise(u):
 TORSO=np.isin(m.j,[ID[q] for q in N if not any(z in q for z in ('Leg','Foot','Toe','Hips'))]); TW=(m.w*TORSO).sum(1)
 def breathe(a):   # 呼吸：胸口起伏几毫米
     p,n=sit(); b=.5-.5*math.cos(2*math.pi*a); q=np.zeros(len(p)); q[:nv]=TW*np.clip((p[:nv,1]-.16)/.25,0,1); p=p.copy(); p[:,1]+=.0055*b*q; p[:,2]+=.0035*b*q*np.sign(p[:,2]); return p,n
+# 扫地、手上拿的东西
+STICK,GRIP=1.04,.195   # 扫地时帚尖到上面那只手多长、两手相距多远（模型单位，× SCALE 是米）
+HANDS=[np.isin(m.j[np.arange(nv),m.w.argmax(1)],[ID[q] for q in N if q.startswith(s+'Hand')]) for s in ('Left','Right')]
+NECK=(np.array([0,1.49,.02])/SCALE,np.array([0,1.,0]))   # 站着时转头、点头的中心（米 → 模型单位）
+def unit(v): return v/np.linalg.norm(v)
+def sweep(a):
+    """扫一下：a 0..1。帚尖从右边贴着地扫到左边（前六成），提起来回到右边。回传顶点、法线、扫帚、脖子"""
+    k=float(smooth(0,.6,a) if a<.6 else 1-smooth(.6,1,a)); lift=.07*math.sin(math.pi*(a-.6)/.4)**2 if a>.6 else 0.
+    WR=RR.copy(); hip=np.array([0,HIPY-DY,0.]); narrow(WR); L=ry(-10+21*k)@rx(13)
+    for n in N:
+        if not any(q in n for q in ('Leg','Foot','Toe','Hips')): WR[ID[n]]=L@RR[ID[n]]
+    H=ry(-5+10*k)@rx(19); WR[ID['Head']]=H@rx(7)@RR[ID['Head']]
+    t=math.radians(-40+76*k); tip=np.array([.50*math.sin(t),.015+lift,.07+.44*math.cos(t)]); g=fk(WR,hip)[ID['Spine']]+L@np.array([.045,.145,.185]); d=unit(g-tip); g=tip+d*STICK
+    for s,sg,g in (('Left',1,g),('Right',-1,g-d*GRIP)):   # 左手在上、右手在下，握着同一根帚柄
+        f=np.array([-sg*.75,0,.66]); f=unit(f-(f@d)*d); pl=np.cross(d,f); pl*=-sg*np.sign(pl[0])
+        l,D=arm(WR,hip,s,g-.062*f-.012*pl,[sg*.8,-.8,-.5],f,pl); assert D<l*.99,(a,s,D,l)   # 手够得到
+    P=fk(WR,hip); p,n=skin(WR,P); h=ID['Head']; return (*full(p,n,robe_stand(WR,P,p)),(tip,d),(P[h]+H@(NECK[0]-_P[h]+[0,DY,0]),H[:,1]))
+def carry(p):   # 两手叠在小腹前时：扫帚斜拿着，帚尖在右下方；经卷横放在手上
+    c=(p[:nv][HANDS[0]].mean(0)+p[:nv][HANDS[1]].mean(0))/2; d=unit(np.array([.55,.80,-.06])); return (c-.75*d,d),(c+[0,.045,.012],np.array([1.,0,0]))
 # 一圈从两脚并拢的那一刻开始，接得上站姿
 feet=[]; 
 for i in range(96):
@@ -356,15 +378,17 @@ frames=[stand()]+[walk(i0/96+i/WALK) for i in range(WALK)]+[breathe(i/SIT) for i
 f0=1+WALK
 for f in range(f0,f0+SIT): frames[f][0][:,1]+=LIFT
 for i in range(RISE): frames[f0+SIT+i][0][:,1]+=LIFT*(1-smooth(.5,1,i/(RISE-1)))
+held=[(*carry(p),NECK) for p,_ in frames]; held.append(held[0]); frames.append(frames[0])
+for i in range(SWEEP): p,n,broom,neck=sweep(i/SWEEP); frames.append((p,n)); held.append((broom,held[0][1],neck))
 use=np.unique(IDX); back=np.full(len(UV),-1); back[use]=np.arange(len(use)); idx=back[IDX].astype('<u2'); uv=UV[use].astype('<f4'); V=len(use)
 rowsper=-(-V*2//1024); vat=np.zeros((len(frames),rowsper*1024,4),'<f2')
-for f,(p,n) in enumerate(frames): n=n/np.maximum(np.linalg.norm(n,axis=1,keepdims=True),1e-9); vat[f,0:2*V:2,:3]=p[use]; vat[f,1:2*V:2,:3]=n[use]
+for f,(p,n) in enumerate(frames): n=n/np.maximum(np.linalg.norm(n,axis=1,keepdims=True),1e-9); vat[f,0:2*V:2,:3]=p[use]; vat[f,1:2*V:2,:3]=n[use]; vat[f,2*V:2*V+6,:3]=np.concatenate(held[f])
 assert np.isfinite(vat).all()
 (OUT/'monk3-vat.bin').write_bytes(vat.tobytes()); (OUT/'monk3-uv.bin').write_bytes(uv.tobytes()); (OUT/'monk3-index.bin').write_bytes(idx.tobytes())
 Image.fromarray(TEX3).save(OUT/'monk3-color.jpg',quality=90,subsampling=0,optimize=True)
-meta=dict(width=1024,rows=rowsper*len(frames),rowsPerFrame=rowsper,verts=V,tris=len(idx)//3,scale=round(SCALE,3),stride=round(stride,3),clips=[dict(name='idle',start=0,frames=1),dict(name='walk',start=1,frames=WALK),dict(name='sit',start=f0,frames=SIT),dict(name='rise',start=f0+SIT,frames=RISE,oneShot=True)])
+meta=dict(width=1024,rows=rowsper*len(frames),rowsPerFrame=rowsper,verts=V,tris=len(idx)//3,scale=round(SCALE,3),stride=round(stride,3),clips=[dict(name='idle',start=0,frames=1),dict(name='walk',start=1,frames=WALK),dict(name='sit',start=f0,frames=SIT),dict(name='rise',start=f0+SIT,frames=RISE,oneShot=True),dict(name='hold',start=f0+SIT+RISE,frames=1),dict(name='sweep',start=f0+SIT+RISE+1,frames=SWEEP)])
 print(json.dumps(meta)); 
 for q in sorted(OUT.glob('monk3-*')): print(q.name,q.stat().st_size,hashlib.sha256(q.read_bytes()).hexdigest())
 if '--preview' in sys.argv:
     pick=[f0+SIT+i for i in (6,10,13,15,17,19,21,23)]
-    sheet([[shot3(*frames[f],a,360,235) for f in pick] for a in (35,90)]+[[shot3(*frames[f],60,360,235) for f in (3,7,9,11,15,19,23,27)]],sys.argv[sys.argv.index('--preview')+1])
+    sheet([[shot3(*frames[f],a,360,235) for f in pick] for a in (35,90)]+[[shot3(*frames[f],60,360,235) for f in (3,7,9,11,15,19,23,27)]]+[[shot3(*frames[-SWEEP+f],60,360,235) for f in (0,2,3,4,5,7,9,10)]],sys.argv[sys.argv.index('--preview')+1])
