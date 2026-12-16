@@ -45,6 +45,8 @@ canvas#scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-a
 #shichen{font-size:13px;color:var(--ink2);letter-spacing:.12em}
 .right{display:flex;align-items:center;gap:8px;flex:none}
 #online{font-size:12.5px;color:var(--ink2);letter-spacing:.08em;text-shadow:0 1px 6px rgba(0,0,0,.5)}
+#day{display:flex;flex-wrap:wrap;gap:0 12px;width:max-content;max-width:calc(100vw - 32px);text-align:left;font-size:12px;line-height:1.5;color:var(--ink2);letter-spacing:.04em;text-shadow:inherit}#day[hidden]{display:none}#day:focus-visible{outline:2px solid var(--gold);outline-offset:2px} /* 近 24 小时的来访：比左边那一栏宽，伸到右上角按钮的下面；放不下时两段各一行 */
+#top:has(#day:not([hidden]))~#banner{top:calc(98px + var(--safe-t))}@media (max-width:480px){#top:has(#day:not([hidden]))~#banner{top:calc(120px + var(--safe-t))}} /* 有这一行时横幅往下让 */
 .ic{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--panel);display:grid;place-items:center;font-size:13px;color:var(--ink2);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .ic:hover{color:var(--ink)}
 .ic.pill{width:auto;padding:0 12px 0 10px;border-radius:17px;grid-auto-flow:column;gap:6px;text-decoration:none;white-space:nowrap;letter-spacing:.06em}
@@ -145,7 +147,7 @@ body.med #lecturePanel{opacity:.3}
 #sceneDiagnostics summary{cursor:pointer}
 @media (max-width:420px){#bar button{min-width:50px;padding:0 5px;height:56px;font-size:12px}#bar{gap:2px;padding:5px}.brand .name{font-size:18px;letter-spacing:.24em}#online{font-size:11.5px}#intro .t{font-size:36px}}
 @media (max-width:340px){#bar button{min-width:44px;padding:0 3px;font-size:11px}#bar{gap:0}}
-html.ls .brand .name,html.ls #shichen,html.ls #online,html.ls #bar button,html.ls .ct,html.ls #sitLbl,html.ls #intro .s,html.ls #toast,html.ls #hint{letter-spacing:.02em}
+html.ls .brand .name,html.ls #shichen,html.ls #online,html.ls #day,html.ls #bar button,html.ls .ct,html.ls #sitLbl,html.ls #intro .s,html.ls #toast,html.ls #hint{letter-spacing:.02em}
 html.ls #intro .t{font-size:36px;letter-spacing:.06em;margin-right:0}html.ls #enter{letter-spacing:.08em;text-indent:0}
 /* #91：缅甸文、高棉文、僧伽罗文、天城文是复杂文字，字距会拆开连写（天城文的横线会断开），一律不加字距 */
 html:lang(my) *,html:lang(km) *,html:lang(si) *,html:lang(hi) *{letter-spacing:0!important;text-indent:0!important}
@@ -171,7 +173,7 @@ html:lang(my) *,html:lang(km) *,html:lang(si) *,html:lang(hi) *{letter-spacing:0
 <canvas id="scene" tabindex="0" role="application" data-i18n-label="scene_label"></canvas>
 
 <header id="top">
-  <div class="brand"><span class="name" data-i18n="name">静山寺</span><span class="sub"><span id="shichen"></span><span id="online"></span><span id="detailNotice" hidden></span></span></div>
+  <div class="brand"><span class="name" data-i18n="name">静山寺</span><span class="sub"><span id="shichen"></span><span id="online"></span><span id="detailNotice" hidden></span></span><button type="button" id="day" hidden></button></div>
   <div class="right">
     <!-- 论坛（amzzoo/temple#313）：寺外的独立论坛，普通链接、新分页打开；不预载、不嵌入、不追踪，点了才连过去。寺里照旧不聊天 -->
     <a class="ic pill" id="lnkForum" href="https://jingshan.discourse.group/" target="_blank" rel="noopener noreferrer" data-i18n-title="forum_tip"><svg viewBox="0 0 24 24"><path d="M4.5 6.5h11v7.5h-6l-3.5 3v-3h-1.5z"/><path d="M15.5 9.5h4v7.5h-1.5v3l-3.5-3h-4.5v-3"/></svg><span data-i18n="forum">论坛</span></a>
