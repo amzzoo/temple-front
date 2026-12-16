@@ -10,9 +10,9 @@ import { lampPosts, lampTops, wallLamps, LAMP, SCONCE } from './lamps.js';
 
 export const TEXEL = 0.35;          // 每格几米
 export const MARGIN = 8;            // 可走范围外再多算几米
-export const RADIUS = { post: 5, top: 5.5, stand: 4, burner: 3.5, wall: 4.5 }; // 每种灯照多远（米），到这里刚好是 0
+export const RADIUS = { post: 5, top: 5.5, stand: 4, burner: 3.5, wall: 5.5 }; // 每种灯照多远（米），到这里刚好是 0
 export const COLOR = [1, 0.6, 0.3]; // 暖光的颜色（线性）
-export const PEAK = { lanterns: 0.55, stand: 0.42, burner: 0.3, wall: 0.5 };   // 满强度、深夜时灯脚下加几成亮
+export const PEAK = { lanterns: 0.55, stand: 0.42, burner: 0.3, wall: 0.6 };   // 满强度、深夜时灯脚下加几成亮
 
 // 各种障碍有多高（米）：比灯高的才挡光。和 temple.js 的 SHAPES、MODELS 一样；没列到的当作不挡（宁可漏一点光，也不要黑洞）
 export function blockHeight(name) {

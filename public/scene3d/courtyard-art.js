@@ -12,7 +12,7 @@ import {patchLampLight} from './lamp-light.js'
 const TAU = 2 * Math.PI
 export const TREE_HEIGHT = 1.32 // 树高「参天」：比原来画的高三成二（维护者看过预览）
 // 夜里殿里、讲堂里的灯光再加多少（temple-front#146 维护者「晚上灯光亮一些」）；白天不受影响
-const HALL_NIGHT = 14, SUNWASH_NIGHT = 5
+const HALL_NIGHT = 14, SUNWASH_NIGHT = 9
 const EDGE_SOUTH = 69           // 四座院落时寺的南边界；院落更多、更少，寺外的树和远山跟着往南、往北移
 const {sin,cos} = Math
 function randomSequence(seed) {
