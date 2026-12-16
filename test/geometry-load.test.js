@@ -1,6 +1,7 @@
 // 渐进载入不会饿死（loadGate）：低阶手机每帧都超过 40 ms、或访客一直在拖，几何照样慢慢载完，不会永远只剩代理方块
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import './_browser-paths.js';
 const { loadGate, STARVE_MS } = await import('../public/scene3d/effects.js');
 
@@ -34,6 +35,12 @@ test('一直在拖（每 300 ms 有输入）：先让路，但也不会饿死', 
   assert.equal(loadGate(1000, 16, 900, 0).reason, 'activity');
   const runs = simulate({ seconds: 30, gap: 16, inputEvery: 300 });
   assert.ok(runs >= 15, `30 秒做了 ${runs} 次`);
+});
+
+test('走路不算操作：自己走动时渐进载入照常做（amzzoo/temple#638）', () => {
+  const src = fs.readFileSync(new URL('../public/scene3d/index.js', import.meta.url), 'utf8');
+  const sets = src.split('\n').filter((l) => /lastInput\s*=(?!=)/.test(l.replace('lastInput=-Infinity', '')));
+  assert.equal(sets.length, 1, '只有访客按、拖的时候才算操作'); assert.match(sets[0], /pointermove/);
 });
 
 test('第一次（还没做过）马上做，就算画面慢', () => {
