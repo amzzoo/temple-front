@@ -1,7 +1,7 @@
 // 静山寺 · 寺里的僧人（temple-front#146）：一队成年僧人经行、打坐。他们不是访客。
 // - 在哪里、做什么，全部照 shared/monks.js 的固定行程和服务器时间算，大家看到的一样；这里只画，不送消息、不进 S.people、不算人数、点不到。
 // - 诚实原则第 1 条：画出来的每一位，身上或紧挨着一定看得到「寺里的僧人 / 不是访客」的牌子，不用点；看不到大家时一起不画。
-// - 一份低模（monk3-*，scripts/monk3-assets.py），8 位一次画完；资料约 1.7 MB，入寺以后才下载。没载到就不画（也就没有牌子）。
+// - 一份低模（monk3-*，scripts/monk3-assets.py），8 位一次画完；资料约 2 MB，入寺以后才下载。没载到就不画（也就没有牌子）。
 import * as THREE from '../vendor/three.module.min.js';
 import { monksAt, monkCushions, MONKS } from '../shared/monks.js';
 import { regionAt } from '../shared/room.js';
@@ -10,8 +10,8 @@ import { PAVING_TOP } from './temple.js';
 
 const clip = (name, start, frames, oneShot = false) => Object.freeze({ name, start, frames, oneShot });
 // 站姿（第 0 帧）和行走的第一帧紧挨着：[0, 2, k] 就是从站姿过渡到迈步（袍子差 18 公分，直接换会跳一下），不用另外烘
-const IDLE = clip('idle', 0, 1), WALK = clip('walk', 1, 32), SIT = clip('sit', 33, 8), RISE = clip('rise', 41, 24, true);
-export const MONK3 = Object.freeze({ prefix: 'monk3', vat: Object.freeze({ width: 1024, rows: 195, rowsPerFrame: 3, verts: 1223, tris: 1904, scale: 1.222, clips: [IDLE, WALK, SIT, RISE] }) });
+const IDLE = clip('idle', 0, 1), WALK = clip('walk', 1, 32), SIT = clip('sit', 33, 8), RISE = clip('rise', 41, 24, true), BOW = clip('bow', 65, 12, true);
+export const MONK3 = Object.freeze({ prefix: 'monk3', vat: Object.freeze({ width: 1024, rows: 231, rowsPerFrame: 3, verts: 1223, tris: 1904, scale: 1.222, clips: [IDLE, WALK, SIT, RISE, BOW] }) });
 const STEP_OFF = Object.freeze({ start: 0, frames: 2 });
 export const LOOP = 2.152;      // 行走一圈动画（4 步）走多远（米）
 export const CUSHION_LIFT = 0.05; // 打坐的那几帧已经抬高这么多（坐垫的厚度）；站在坐垫上时由这里补
