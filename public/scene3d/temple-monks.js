@@ -1,10 +1,10 @@
 // 静山寺 · 寺里的僧人（temple-front#146）：一队成年僧人经行、打坐。他们不是访客。
 // - 在哪里、做什么，全部照 shared/monks.js 的固定行程和服务器时间算，大家看到的一样；这里只画，不送消息、不进 S.people、不算人数、点不到。
-// - 诚实原则第 1 条：画出来的每一位，身上或紧挨着一定看得到「寺里的僧人 / 不是访客」的牌子，不用点；看不到大家时一起不画。
-// - 一份低模（monk3-*，scripts/monk3-assets.py），8 位一次画完；资料约 1.7 MB，入寺以后才下载。没载到就不画（也就没有牌子）。
+// - 头上不挂牌子（维护者 temple-front#146 的 7772858238「只要是成年人都是npc」）：寺里的人一律是成年人，访客的形象一律是小和尚，看身形就分得出来
+//   （test/visitor-look.test.js 守着）；看不到大家时一起不画（诚实原则 2）。
+// - 一份低模（monk3-*，scripts/monk3-assets.py），8 位一次画完；资料约 1.7 MB，入寺以后才下载。没载到就不画。
 import * as THREE from '../vendor/three.module.min.js';
 import { monksAt, monkCushions, MONKS } from '../shared/monks.js';
-import { regionAt } from '../shared/room.js';
 import { createMonkVat } from './monk-vat.js';
 import { PAVING_TOP } from './temple.js';
 
@@ -63,100 +63,35 @@ export function monkFigures(world, t) {
   });
 }
 
-// 牌子：画面上（像素，正中是 0,0，往上是正）的长方形 { i, x, y, w, h, depth, cover }。近的先放；和已经放好的叠在一起就不放——
-// 那一块就在他旁边。只有整块看得到的牌子（cover：和镜头在同一处，或从敞开的殿门看得到）才能这样代替别人的：隔着殿墙的那块可能根本看不到。
-export function pickSigns(list, shown = new Set()) {
-  const rank = (a) => a.depth * (shown.has(a.i) ? 0.92 : 1), out = [];
-  for (const a of [...list].sort((p, q) => rank(p) - rank(q))) {
-    const pad = shown.has(a.i) ? 0.85 : 1; // 真的叠上才省；已经挂着的多叠一点也留着，走动时不会一闪一闪
-    if (!out.some((b) => b.cover && a.cover && Math.abs(a.x - b.x) < (a.w + b.w) / 2 * pad && Math.abs(a.y - b.y) < (a.h + b.h) / 2 * pad)) out.push(a);
-  }
-  return new Set(out.map((a) => a.i));
-}
-
-// 从镜头看 p 点（左右各留 half 米），视线是不是整段从大殿的门洞穿过；门洞的大小和 room-camera.js 用的一样
-export function throughDoor(camera, p, half, door) {
-  const k = (door.z - camera.z) / (p.z - camera.z);
-  return k > 0 && k < 1 && Math.abs(camera.x + (p.x - camera.x) * k - door.x) + half * k < door.w / 2 - 0.36 && camera.y + (p.y - camera.y) * k < 4.15;
-}
-
-const SIGN = { w: 480, h: 168, tall: 0.5, min: 36, max: 64, gap: 0.1 }; // 图的大小；世界里多高（米）；画面上最矮、最高几像素（CSS）；离头顶多远
 const NONE = Object.freeze([]);
 
-// 两行字画在木牌上；字太长就压窄，不超出牌子
-export function paintSign(canvas, text) {
-  const c = canvas.getContext('2d'), lines = text.split('\n'); canvas.width = SIGN.w; canvas.height = SIGN.h;
-  c.fillStyle = '#3a2a1c'; c.fillRect(0, 0, SIGN.w, SIGN.h); c.strokeStyle = '#b8955a'; c.lineWidth = 6; c.strokeRect(5, 5, SIGN.w - 10, SIGN.h - 10);
-  c.fillStyle = '#f2dfae'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  lines.forEach((l, i) => { c.font = `bold ${i ? 56 : 62}px sans-serif`; c.fillText(l, SIGN.w / 2, SIGN.h * (i + 0.5 + (i ? -0.04 : 0.04)) / lines.length, SIGN.w - 36); });
-}
-
-export function createTempleMonks(scene, world, { heightAt = () => 0, groundAt = heightAt, word = () => '', vatOptions } = {}) {
+export function createTempleMonks(scene, world, { heightAt = () => 0, groundAt = heightAt, vatOptions } = {}) {
   if (!monkCushions(world).length) return { update: () => {}, positions: () => NONE, busy: () => false, debug: () => null, dispose() {} }; // 竹林精舍没有
   const vat = createMonkVat(scene, { ...vatOptions, variant: MONK3 });
-  const door = world.regions.hall.door, canvas = document.createElement('canvas'); canvas.width = SIGN.w; canvas.height = SIGN.h;
-  const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
-  const material = new THREE.SpriteMaterial({ map: texture, toneMapped: false });
-  const signs = monkCushions(world).map(() => { const s = new THREE.Sprite(material); s.center.set(0.5, 0); s.visible = false; s.name = 'temple-monk-sign'; scene.add(s); return s; });
-  const matrix = new THREE.Matrix4(), sphere = new THREE.Sphere(new THREE.Vector3(), 1.1), v = new THREE.Vector3();
-  let text = '', figures = NONE, shown = new Set(), drawn = 0;
+  const door = world.regions.hall.door, matrix = new THREE.Matrix4(), sphere = new THREE.Sphere(new THREE.Vector3(), 1.1);
+  let figures = NONE, drawn = 0;
 
-  const letter = (next) => { if (next === text) return; text = next; paintSign(canvas, next); texture.needsUpdate = true; };
   // 脚下：殿外照地面、石板的顶面；殿里是石板，中间走道铺着地毯
   const floor = (x, z) => (z < door.z ? Math.max(heightAt(x, z), PAVING_TOP + (Math.abs(x) < 1.5 ? 0.01 : 0)) : groundAt(x, z));
 
-  function hang(view, near) {
-    const { camera, focal, dpr = 1 } = view, halfH = focal * Math.tan(camera.fov * Math.PI / 360), halfW = halfH * camera.aspect;
-    const room = regionAt(camera.position.x, camera.position.z, world), list = [];
-    const seen = (f, top, half) => { // 这块牌子和镜头之间没有隔着墙
-      const at = regionAt(f.x, f.z, world); if (at === room) return true;
-      return (at ?? 'hall') === 'hall' && (room ?? 'hall') === 'hall' && throughDoor(camera.position, { x: f.x, y: top, z: f.z }, half, door);
-    };
-    // 人有没有露在画面里：看这一刻身上真实的点，不看牌子的位置（牌子近，算出来偏外：袍子还露着就会没有牌子）
-    const inView = (f, y) => {
-      matrix.makeRotationY(f.yaw).setPosition(f.x, y, f.z).premultiply(camera.matrixWorldInverse);
-      return vat.some(f.clip, (px, py, pz) => { v.set(px, py, pz).applyMatrix4(matrix); return -v.z > camera.near && Math.abs(v.x) * focal < halfW * -v.z && Math.abs(v.y) * focal < halfH * -v.z; });
-    };
-    for (const { f, y, i } of near) {
-      if (!inView(f, y)) continue;
-      v.set(f.x, y + f.height + SIGN.gap, f.z).applyMatrix4(camera.matrixWorldInverse);
-      const depth = Math.max(0.3, -v.z - 0.35); // 放在人前面一点：移到身上时不会被身体挡住
-      const px = focal / depth, h = Math.min(SIGN.max * dpr, Math.max(SIGN.min * dpr, SIGN.tall * px)), w = h * SIGN.w / SIGN.h;
-      const x0 = v.x * px, y0 = v.y * px;
-      // 头在画面外、身子在画面里：牌子挪进来
-      const sx = Math.max(w / 2 - halfW, Math.min(halfW - w / 2, x0)), sy = Math.max(-halfH, Math.min(halfH * 0.8 - h, y0));
-      list.push({ i, x: sx, y: sy, w, h, depth, cover: sx === x0 && sy === y0 && seen(f, y + f.height + SIGN.gap + h / px, w / px / 2) });
-    }
-    const next = pickSigns(list, shown);
-    for (const a of list) {
-      const s = signs[a.i]; s.visible = next.has(a.i); if (!s.visible) continue;
-      const m = a.depth / focal;
-      s.position.set(a.x * m, a.y * m, -a.depth).applyMatrix4(camera.matrixWorld); s.scale.set(a.w * m, a.h * m, 1);
-    }
-    return next;
-  }
-
   return {
-    // t：服务器时间；view：{ camera, frustum, focal, dpr, brightness, monkLight }
+    // t：服务器时间；view：{ frustum, brightness, monkLight }
     update(S, on, t, view) {
       const visible = on && (S.status === 'live' || S.status === 'demo' || S.status === 'watch'); // 看不到大家时不画（诚实原则 2）
       if (visible && (S.status === 'watch' || S.people.has(S.me))) vat.configure(true); // 第一次才下载
       figures = visible && vat.ready ? monkFigures(world, t) : NONE;
-      for (const s of signs) s.visible = false;
-      if (figures.length) letter(word('monk_sign'));
-      vat.begin(view.brightness, view.monkLight); material.color.setScalar(Math.max(0.75, Math.min(1, view.brightness ?? 1)));
-      const near = [];
-      for (const [i, f] of figures.entries()) {
+      vat.begin(view.brightness, view.monkLight);
+      drawn = 0;
+      for (const f of figures) {
         const y = floor(f.x, f.z) + f.lift; sphere.center.set(f.x, y + 0.9, f.z);
         if (!view.frustum.intersectsSphere(sphere)) continue;
-        near.push({ f, y, i }); vat.add(matrix.makeRotationY(f.yaw).setPosition(f.x, y, f.z), f.clip, 1);
+        drawn++; vat.add(matrix.makeRotationY(f.yaw).setPosition(f.x, y, f.z), f.clip, 1);
       }
-      vat.end(); drawn = near.length;
-      shown = near.length ? hang(view, near) : new Set();
+      vat.end();
     },
     positions: () => figures, // 接触阴影用
     busy: (x, z, r) => figures.some((f) => !f.still && (f.x - x) ** 2 + (f.z - z) ** 2 < (r + 1) ** 2), // 灯的影子要每帧重画
-    debug: () => ({ state: vat.state, drawn, signs: [...shown], at: figures.map((f) => ({ x: +f.x.toFixed(2), z: +f.z.toFixed(2), st: f.st })) }),
-    dispose() { vat.dispose(); for (const s of signs) scene.remove(s); material.dispose(); texture.dispose(); },
+    debug: () => ({ state: vat.state, drawn, at: figures.map((f) => ({ x: +f.x.toFixed(2), z: +f.z.toFixed(2), st: f.st })) }),
+    dispose: () => vat.dispose(),
   };
 }

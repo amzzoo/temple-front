@@ -176,7 +176,7 @@ export function createScene3D(cv, opts) {
   const bells = bellSpots(WORLD); // 风铃（#382）：只有声音，佛塔、亭子旁边才听得见
   const lotus = createLotus(scene, WORLD, (x, z) => gy(x, z)); // 莲池的莲叶、莲花（#382）：画面的装饰，只在有池子的地图
   const people = createPeople(scene,S,effects.monkAppearance,undefined,gy,renderTest); // 别人（人物低模用默认选项）
-  const templeMonks = createTempleMonks(scene, WORLD, { heightAt: gy, groundAt: effects.groundAt, word: opts.label }); // 寺里的僧人（#146）：不是访客，不在 S.people 里，一直挂着牌子
+  const templeMonks = createTempleMonks(scene, WORLD, { heightAt: gy, groundAt: effects.groundAt }); // 寺里的僧人（#146）：不是访客，不在 S.people 里
   const crowd = createCrowd(scene, S, () => effects.relief, renderTest); // 远处人群（#116）：名单外的真人，格子人数，大概位置；渲染测试只画模拟的格子（#333）
   if (effects.crowdOn && effects.crowdLook.atlas) crowd.preload(effects.monkAtlasScale); // R5（#333 第 3 步）：图集先载，人群出现时已经在了（和远景人物共用一份，只下载一次）
   // 自己：和大家一样的僧人，脚下一圈淡淡的光（认得出哪一个是自己）
@@ -448,7 +448,7 @@ export function createScene3D(cv, opts) {
       camera,frustum:wallView.frustum,focal:wallView.screenH/(2*Math.tan(camera.fov*Math.PI/360)),
       brightness:monkLight?.brightness??1, monkLight, motion,ritualMotion:effects.ritualMotion,
     });
-    templeMonks.update(S,effects.templeMonks&&!renderTest,Date.now()+(S.offset||0),{camera,frustum:wallView.frustum,focal:wallView.screenH/(2*Math.tan(camera.fov*Math.PI/360)),dpr:renderer.getPixelRatio(),brightness:monkLight?.brightness??1,monkLight});
+    templeMonks.update(S,effects.templeMonks&&!renderTest,Date.now()+(S.offset||0),{frustum:wallView.frustum,brightness:monkLight?.brightness??1,monkLight});
     const shadowPositions=[];
     if(effects.contactShadows){
       const now=Date.now();
