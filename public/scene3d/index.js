@@ -1,7 +1,3 @@
-import {createMotion} from './ritual-motion.js';
-import {roomCamera} from './room-camera.js';
-import {pairedCourts} from './courtyard-art.js';
-import {visit,visitBar} from './visits.js';
 // 静山寺 · 3D 画面（#30）。
 // - 地面、可走范围、障碍都从 rules.WORLD 生成，和服务器检查的是同一份。
 // - 人（people.js）：Q 版僧人，大家同一种颜色；自己站在服务器确认过的位置（posAt），脚下有一圈淡淡的光；
@@ -203,11 +199,12 @@ export function createScene3D(cv, opts) {
   // ---------- 视角 ----------
   const cam = { yaw: 0, pitch: CAM.pitch, dist: CAM.dist };
   const desktopLight=!matchMedia('(pointer: coarse)').matches
-  const arrival=visit(WORLD)
-  const motion=arrival?createMotion(scene,WORLD,gy):null
+  const preview=opts.preview??null // 试景预览的模组（preview.js）：只有 ?demo&visit= 才有
+  const arrival=preview?.visit(WORLD)??null
+  const motion=arrival?preview.createMotion(scene,WORLD,gy):null
   let restyled=!!arrival&&!new URLSearchParams(globalThis.location?.search??'').has('classic')
-  const facades=arrival&&WORLD.regions.lecture1&&WORLD.regions.lecture2?pairedCourts(scene,WORLD,effects):null
-  const removeVisitBar=arrival&&visitBar(arrival.key,()=>{
+  const facades=arrival&&WORLD.regions.lecture1&&WORLD.regions.lecture2?preview.pairedCourts(scene,WORLD,effects):null
+  const removeVisitBar=arrival&&preview.visitBar(arrival.key,()=>{
     restyled=!restyled
     lectureStage.hangPlaques(restyled)
     lastSkyH=-1
@@ -248,7 +245,7 @@ export function createScene3D(cv, opts) {
       armPulled = arm < cam.dist - 0.01; dist = arm;
     }
     const c = orbit(focus, cam.yaw, pitch, dist);
-    if(restyled)roomCamera(c,focus,WORLD.regions);
+    if(restyled)preview.roomCamera(c,focus,WORLD.regions);
     camera.position.set(c.x, c.y, c.z); camera.lookAt(focus);
     if (cam.pitch < 0.12) camera.rotateX(0.12 - cam.pitch);
     if(arrival?.key==='sweep')camera.rotateX(-.16);

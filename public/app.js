@@ -1,5 +1,4 @@
 import {pileOffset} from './scene3d/sweep.js';
-import {visit} from './scene3d/visits.js';
 // 静山寺 · 入口：连线、界面、动作。
 // 诚实原则：① 生产环境里，画面上的每个人都对应一个真实连线；演示模式只能显式打开，并一直显示横幅。
 //           ② 连不上时不画别人、不显示人数。③ 所有"成功"提示都等服务器确认后才出现。
@@ -158,7 +157,10 @@ const sceneOpts = {
 // 院落数（#73，后台设定 courts）：先跟服务器拿画面要用的设定，照它换地图，再建 3D 画面。
 // 拿不到（例如没有服务器的演示页、3 秒没回音）就用默认的地图；之后快照的 cfg 不一样，会重新载入一次（见 handle 的 snapshot）
 const BOOT_CFG = await fetch('/cfg.json', { cache: 'no-store', signal: AbortSignal.timeout?.(3000) }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
-const spacious = qp.has('demo') && qp.has('visit') && !qp.has('classic');
+// 试景预览（temple-front#143）：?demo&visit= 才载入新景的模组；载不到就照原来的画面
+const PREVIEW = qp.has('demo') && qp.has('visit');
+if (PREVIEW) try { sceneOpts.preview = await import('./scene3d/preview.js'); } catch (e) { console.error('[preview]', e); }
+const spacious = !!sceneOpts.preview && !qp.has('classic');
 if(spacious)setWorld({courts:BOOT_CFG.courts,spacious});
 else if (Number.isInteger(BOOT_CFG.courts) && BOOT_CFG.courts !== WORLD.courts) setWorld({ courts: BOOT_CFG.courts });
 entryTiming.mark('cfg');
@@ -309,7 +311,7 @@ function leafCount(n) {
   const L = S.leaves, s = L?.spots?.[n]; if (!s) return null;
   return s[0] >= L.cap ? L.cap : Math.min(L.cap, s[0] + Math.floor(Math.max(0, Date.now() + S.offset - s[1]) / L.regrow));
 }
-if(qp.has('demo')&&qp.has('visit'))document.addEventListener('temple-visit',({detail})=>{
+if(sceneOpts.preview)document.addEventListener('temple-visit',({detail})=>{
   if(S.status!=='demo'||!S.me)return;
   if(detail==='sweep')sweepAt(3);
 
@@ -952,7 +954,7 @@ function send(m) {
 function connect() {
   if (DEMO) {
     if (!demo) import('./demo.js').then(({ startDemo }) => {
-      demo=startDemo(handle,{solo:RENDER_TEST,arrival:visit(WORLD)?.pt});setStatus('demo');
+      demo=startDemo(handle,{solo:RENDER_TEST,arrival:sceneOpts.preview?.visit(WORLD)?.pt});setStatus('demo');
       banner(demoBanner);
       send({t:'hello',v:PROTOCOL,token});
     });
