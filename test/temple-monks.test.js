@@ -25,9 +25,9 @@ const half = (x) => { const s = x >> 15 ? -1 : 1, e = (x >> 10) & 31, f = x & 10
 const vert = (f, v) => [0, 1, 2].map((c) => half(u16[(f * V.rowsPerFrame * V.width + 2 * v) * 4 + c]) * V.scale);
 const picks = Array.from({ length: 60 }, (_, i) => Math.floor(i * V.verts / 60));
 // 和着色器同一种内插，再照位置、朝向放到寺里
-function skinned(f) {
+function skinned(f, which = picks) {
   const [s, n, k] = f.clip, one = !!V.clips.find((c) => c.start === s).oneShot, a = Math.floor(k) % n, b = one ? Math.min(a + 1, n - 1) : (a + 1) % n, q = k - Math.floor(k), cos = Math.cos(f.yaw), sin = Math.sin(f.yaw);
-  return picks.map((v) => { const A = vert(s + a, v), B = vert(s + b, v), [x, y, z] = A.map((p, i) => p + (B[i] - p) * q); return [f.x + x * cos + z * sin, y + f.lift, f.z - x * sin + z * cos]; });
+  return which.map((v) => { const A = vert(s + a, v), B = vert(s + b, v), [x, y, z] = A.map((p, i) => p + (B[i] - p) * q); return [f.x + x * cos + z * sin, y + f.lift, f.z - x * sin + z * cos]; });
 }
 
 test('动画资料的大小对得上；上线的开关默认开，不跟着画质档', () => {
@@ -128,6 +128,31 @@ test('从寺里各处、各个时刻看：画面上看得到的每一位，自�
     }
   }
   assert.ok(checked > 400 && most >= 4, checked + ' ' + most); m.dispose();
+});
+
+test('人落在画面左右边上：袍子或脚还露着，就有牌子；整个人出了画面，牌子也不留', async () => {
+  const scene = new THREE.Scene(), S = { status: 'live', me: 'a', people: new Map([['a', {}]]) }, m = createTempleMonks(scene, world, { word: (k) => I18N.zh[k], vatOptions: bytes([]) });
+  m.update(S, true, T0, view(0, 3, 0, 0, 1, -9)); await new Promise((r) => setTimeout(r, 50));
+  const many = Array.from({ length: 600 }, (_, i) => Math.floor(i * V.verts / 600)), p = new THREE.Vector3(), high = Math.tan(25 * Math.PI / 180), wide = 1.6 * high, edge = Math.atan(wide), bare = [], left = []; let seen = 0, gone = 0;
+  const times = [T0 + 60_000, ...['stand', 'settle', 'sit'].map((st) => { let t = T0; while (monkFigures(world, t)[7].st !== st) t += 500; return t + 1500; })];
+  for (const t of times) for (const [i, f] of monkFigures(world, t).entries()) if (i % 3 === 0) for (const d of [1.2, 1.8, 3, 6]) for (let a = 0; a < 6; a++) for (const side of [-1, 1]) for (const out of [0, 0.15, 0.3, 0.45, 0.6]) {
+    // 先对着他，再转开，让他身体的中线落在画面边外 out 米
+    const w = view(f.x + d * Math.cos(a * Math.PI / 3), 1.6, f.z + d * Math.sin(a * Math.PI / 3), f.x, 1.6, f.z), { camera } = w;
+    camera.rotateY(side * (edge + Math.asin(out * Math.cos(edge) / d))); camera.updateMatrixWorld();
+    w.frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    m.update(S, true, t, w); let gap = 9; const xs = []; // gap：离画面最近的一点在画面外几米
+    for (const q of skinned(f, many)) { p.set(...q).applyMatrix4(camera.matrixWorldInverse); if (-p.z < 0.1) continue; const g = Math.max(Math.abs(p.x) + p.z * wide, Math.abs(p.y) + p.z * high); gap = Math.min(gap, g); if (g < 0) xs.push(p.x / -p.z * w.focal); }
+    const where = `${f.st} 离 ${d} 米、边外 ${out} 米`;
+    if (gap > 0.1) { gone++; if (m.debug().signs.includes(i)) left.push(where); }
+    if (xs.length < 3) continue;
+    seen++; const from = Math.min(...xs), to = Math.max(...xs);
+    const hung = scene.children.filter((o) => o.name === 'temple-monk-sign' && o.visible).map((o) => { const at = o.position.clone().applyMatrix4(camera.matrixWorldInverse), k = w.focal / -at.z; return { x: at.x * k, half: o.scale.x * k / 2 }; });
+    if (!hung.some((h) => h.x + h.half > from - 60 && h.x - h.half < to + 60)) bare.push(`${where}：露出 ${Math.round(to - from)} 像素`);
+  }
+  assert.ok(seen > 800 && gone > 300, seen + ' ' + gone);
+  assert.equal(bare.length, 0, `${seen} 次里有 ${bare.length} 次露着却没牌子：${bare.slice(0, 5).join('；')}`);
+  assert.equal(left.length, 0, `${gone} 次里有 ${left.length} 次人出了画面、牌子还在：${left.slice(0, 5).join('；')}`);
+  m.dispose();
 });
 
 test('从殿门外看殿里走来的一队：牌子不叠成一排；隔着殿墙看的照旧每位都挂', async () => {
