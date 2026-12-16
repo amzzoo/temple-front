@@ -269,7 +269,7 @@ const SLOW = { incense: 'slow_incense', bell: 'slow_bell', worship: 'slow_worshi
 const REASON = {
   cooldown: (a) => SLOW[a] || 'slow_wait', worship: () => 'slow_worship', room: () => 'slow_bell', target: () => 'gone', pair: () => 'pair_bow',
   mine: (a) => 'mine_' + a, full: (a) => 'full_' + a, far: () => 'far', taken: (a) => (a === 'worship' ? 'mat_taken' : 'cushion_taken'), // 礼拜垫（#359）、蒲团（#344）有人
-  monk: () => 'monk_busy', // 他在打坐、经行、走路，现在不回礼（temple-front#146）
+  monk: () => 'monk_busy', // 他在打坐、经行、走路，现在不回应（temple-front#146）
   changed: () => 'garden_changed', growing: () => 'garden_growing', dry: () => 'garden_dry', empty: (a) => (a === 'brick' ? 'brick_empty' : 'water_empty'), clean: () => 'sweep_clean', // 菜园（#366）、挑水（#369）、落叶（#368）
 };
 
@@ -682,7 +682,7 @@ function addPerson(p, fresh) {
   const old = S.people.get(p.id);
   S.people.set(p.id, { ...p, mt: Date.now(), born: old && !fresh ? old.born : performance.now(), anim: null, leaving: 0 });
 }
-function restoreAct(p) { const q = S.people.get(p.id); if (q && p.act) { startAct(q, p.act.a, p.act.t0, p.act.to); if (p.act.a === 'bow') scene.monkBow(p.act.to, p.act.t0); } }
+function restoreAct(p) { const q = S.people.get(p.id); if (q && p.act) { startAct(q, p.act.a, p.act.t0, p.act.to); if (p.act.a === 'bow') scene.monkBow(p.act.to, p.act.t0, p.id); } }
 // 服务器时间 t0 → 本地 performance 时间。快照恢复和实时事件用同一个基准，新老观察者看到的进度一致。
 const localT0 = (t0) => performance.now() - (typeof t0 === 'number' ? Math.max(0, Date.now() + S.offset - t0) : 0);
 function isWorshiping(p) {
@@ -877,8 +877,8 @@ function ev(m) {
     }
     case 'bow': {
       // 对方或自己不在名单上也不能漏掉"有人向你鞠躬"的提示；弧线只在两人都在时画（scene.arc 自己看）
-      scene.arc(m.by, m.to); scene.monkBow(m.to, m.t0); // 对象是寺里的僧人（#146）：画面照 t0 演他的回礼
-      if (m.by === me && monkIndex(m.to) >= 0) setTimeout(() => { if (canAct()) toast(t('monk_bowed')); }, Math.max(0, m.t0 + MONKS.bowBackMs - Date.now() - S.offset)); // 他合掌的那一刻才说；不说「已回礼」，那是真人的
+      scene.arc(m.by, m.to); scene.monkBow(m.to, m.t0, m.by); // 对象是寺里的僧人（#146）：画面照 t0 演他看过来、点头
+      if (m.by === me && monkIndex(m.to) >= 0) setTimeout(() => { if (canAct()) toast(t('monk_nod')); }, Math.max(0, m.t0 + MONKS.bowBackMs - Date.now() - S.offset)); // 他点头的那一刻才说；不说「已回礼」，那是真人的
       if (m.by === me) Sound.soft();
       if (m.to === me) {
         if (m.back) { Sound.soft(); toast(t('bowed_back')); }

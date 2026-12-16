@@ -5,7 +5,7 @@
 做法：照骨头各自拉长、加粗（头小、腿长，约 1.73 米），头型改成成年人；贴图换绛红色袈裟、垂眼、青头皮；
 腰以下的裤子拿掉，换成一圈长袍（袍子跟着两条腿走，坐下时摊开盖住盘腿）。
 片段：idle 站 1 帧、walk 经行 32 帧（一圈 4 步，走 2.152 米；从两脚并拢开始，接得上站姿）、sit 打坐 8 帧（呼吸）、
-rise 起身 24 帧（坐 → 站；坐下时倒着播）、bow 合掌鞠躬 12 帧（站 → 合掌弯腰；直起来倒着播）。坐着的帧已经抬高 5 公分（坐垫的厚度）。
+rise 起身 24 帧（坐 → 站；坐下时倒着播）。坐着的帧已经抬高 5 公分（坐垫的厚度）。
 
 执行（Windows，Python 3.12 + numpy + scipy + Pillow + numba；输出的 SHA-256 记在 public/models/README.md）：
   PYTHONUTF8=1 python scripts/monk3-assets.py <monk-handoff-v6.7.28 文件夹> <输出文件夹> [--preview 预览图.png]
@@ -294,7 +294,7 @@ def rast_scalar(xy,z,g,idx,size):
 # ---------- 烘焙 ----------
 import hashlib, json, sys, pathlib
 OUT=pathlib.Path(sys.argv[2]); OUT.mkdir(parents=True,exist_ok=True)
-WALK,SIT,RISE,BOW=32,8,24,12; SCALE=1.3*.94; LIFT=.05/SCALE  # 坐垫顶面比地面高约 5 公分
+WALK,SIT,RISE=32,8,24; SCALE=1.3*.94; LIFT=.05/SCALE  # 坐垫顶面比地面高约 5 公分
 LEGS=np.isin(isl,[0,1,10,11]); HID=np.array([0,.06,.02])
 def pose_stand():
     WR=RR.copy(); hip=np.array([0,HIPY,0.]); narrow(WR); WR[ID['Head']]=rx(7)@RR[ID['Head']]; folded(WR,hip); return WR,hip
@@ -321,15 +321,6 @@ def rise(u):
     G=GS*(1-k)+GT*k; c,bx,bz=belt(p); top=np.stack([c[0]+bx*np.cos(th),np.full(NC+1,c[1]),c[2]+bz*np.sin(th)],1)
     d=top-G[0]; w=(1-smooth(0,.75,vr))[:,None,None]; G=G+d[None]*w; G[:,:,1]-=.13*(k-smooth(.8,1,u))*(vr**2)[:,None]  # 脚站稳以前下摆拖到地上，盖住脚
     return full(p,n,G)
-def palms(WR,hip):   # 合掌：两手在胸前合起来，指尖朝上
-    P=fk(WR,hip); c=P[ID['Spine']]; f=(WR[ID['Spine']]@RR[ID['Spine']].T)
-    for s,sg in (('Right',-1),('Left',1)): arm(WR,hip,s,c+f@np.array([sg*.024,.185,.185]),f@np.array([sg*.75,-1.,-.35]),f@np.array([-sg*.10,1.,.22]),f@np.array([-sg*1.,0,.0]))
-def bow(u):   # u：0 站着叉手 → 1 合掌、弯到底；直起来就是倒着播
-    WR,hip=pose_stand(); lean=rx(34*smooth(.3,1,u)); hip=hip+np.array([0,0,-.055*smooth(.3,1,u)])
-    for n in N:
-        if not any(q in n for q in ('UpLeg','Foot','Toe','Hips')) and n not in ('LeftLeg','RightLeg'): WR[ID[n]]=lean@WR[ID[n]]
-    a,b=WR.copy(),WR.copy(); folded(a,hip); palms(b,hip); hand=[ID[n] for n in N if 'Arm' in n or 'Hand' in n]; WR[hand]=slerp(a,b,smooth(0,.6,u))[hand]
-    P=fk(WR,hip); p,n=skin(WR,P); p[:,1]-=DY; P[:,1]-=DY; p[LEGS]=pt[:nv][LEGS]; n[LEGS]=nt[:nv][LEGS]; G=robe_stand(WR,P,p); k=smooth(.1,.7,vr)[:,None,None]; return full(p,n,G*(1-k)+GT*k)  # 脚和下摆不动，腰以上跟着弯
 TORSO=np.isin(m.j,[ID[q] for q in N if not any(z in q for z in ('Leg','Foot','Toe','Hips'))]); TW=(m.w*TORSO).sum(1)
 def breathe(a):   # 呼吸：胸口起伏几毫米
     p,n=sit(); b=.5-.5*math.cos(2*math.pi*a); q=np.zeros(len(p)); q[:nv]=TW*np.clip((p[:nv,1]-.16)/.25,0,1); p=p.copy(); p[:,1]+=.0055*b*q; p[:,2]+=.0035*b*q*np.sign(p[:,2]); return p,n
@@ -347,7 +338,7 @@ for i in range(96):
     j=(i+1)%96; s=0 if feet[i,2]+feet[j,2]<feet[i,3]+feet[j,3] else 1; v.append(feet[i,s]-feet[j,s])
 stride=sum(v)*SCALE
 print('phase0',i0/96,'gap',gap[i0].round(4),'stride m/cycle',round(stride,4),'max step',round(gap.max()*SCALE,3))
-frames=[stand()]+[walk(i0/96+i/WALK) for i in range(WALK)]+[breathe(i/SIT) for i in range(SIT)]+[rise(i/(RISE-1)) for i in range(RISE)]+[bow(i/(BOW-1)) for i in range(BOW)]
+frames=[stand()]+[walk(i0/96+i/WALK) for i in range(WALK)]+[breathe(i/SIT) for i in range(SIT)]+[rise(i/(RISE-1)) for i in range(RISE)]
 f0=1+WALK
 for f in range(f0,f0+SIT): frames[f][0][:,1]+=LIFT
 for i in range(RISE): frames[f0+SIT+i][0][:,1]+=LIFT*(1-smooth(.5,1,i/(RISE-1)))
@@ -357,9 +348,9 @@ for f,(p,n) in enumerate(frames): n=n/np.maximum(np.linalg.norm(n,axis=1,keepdim
 assert np.isfinite(vat).all()
 (OUT/'monk3-vat.bin').write_bytes(vat.tobytes()); (OUT/'monk3-uv.bin').write_bytes(uv.tobytes()); (OUT/'monk3-index.bin').write_bytes(idx.tobytes())
 Image.fromarray(TEX3).save(OUT/'monk3-color.jpg',quality=90,subsampling=0,optimize=True)
-meta=dict(width=1024,rows=rowsper*len(frames),rowsPerFrame=rowsper,verts=V,tris=len(idx)//3,scale=round(SCALE,3),stride=round(stride,3),clips=[dict(name='idle',start=0,frames=1),dict(name='walk',start=1,frames=WALK),dict(name='sit',start=f0,frames=SIT),dict(name='rise',start=f0+SIT,frames=RISE,oneShot=True),dict(name='bow',start=f0+SIT+RISE,frames=BOW,oneShot=True)])
+meta=dict(width=1024,rows=rowsper*len(frames),rowsPerFrame=rowsper,verts=V,tris=len(idx)//3,scale=round(SCALE,3),stride=round(stride,3),clips=[dict(name='idle',start=0,frames=1),dict(name='walk',start=1,frames=WALK),dict(name='sit',start=f0,frames=SIT),dict(name='rise',start=f0+SIT,frames=RISE,oneShot=True)])
 print(json.dumps(meta)); 
 for q in sorted(OUT.glob('monk3-*')): print(q.name,q.stat().st_size,hashlib.sha256(q.read_bytes()).hexdigest())
 if '--preview' in sys.argv:
     pick=[f0+SIT+i for i in (6,10,13,15,17,19,21,23)]
-    sheet([[shot3(*frames[f],a,360,235) for f in pick] for a in (35,90)]+[[shot3(*frames[f],60,360,235) for f in (3,7,9,11,15,19,23,27)]]+[[shot3(*frames[f0+SIT+RISE+i],a,360,235) for i in (0,2,4,6,7,8,9,11)] for a in (25,90)],sys.argv[sys.argv.index('--preview')+1])
+    sheet([[shot3(*frames[f],a,360,235) for f in pick] for a in (35,90)]+[[shot3(*frames[f],60,360,235) for f in (3,7,9,11,15,19,23,27)]],sys.argv[sys.argv.index('--preview')+1])
