@@ -65,9 +65,9 @@ export function applyPose(mesh, p, pnow, S, now, base = 0) {
   const pose = poseAt(p.anim, pnow);
   mesh.rotation.x = pose ? pose.tilt : 0;
   mesh.position.y = base - (pose ? pose.drop : 0); // base：脚下地面的高度（地势起伏 #73）
-  if (pose && p.anim.type === 'bow' && p.anim.to) {
+  if (pose && p.anim.type === 'bow' && (p.anim.to || p.anim.at)) { // at：对象是寺里的僧人，不在 S.people 里（#146）
     const q = S.people.get(p.anim.to);
-    if (q) { const a = posAt(p, now), b = posAt(q, now); if (Math.hypot(b.x - a.x, b.z - a.z) > 0.05) return facing(b.x - a.x, b.z - a.z); }
+    if (q || p.anim.at) { const a = posAt(p, now), b = q ? posAt(q, now) : p.anim.at; if (Math.hypot(b.x - a.x, b.z - a.z) > 0.05) return facing(b.x - a.x, b.z - a.z); }
   }
   return null;
 }
