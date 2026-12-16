@@ -151,6 +151,14 @@ export function createMonkVat(scene, { fetchBytes = (u) => fetch(u).then((r) => 
       grow(n + 1);
       mesh.setMatrixAt(n, matrix); anim.setXYZ(n, clip[0], clip[1], clip[2]); fade.setXYZ(n, Math.min(1, f),coverage,tint); look?.setX(n, turn); n++;
     },
+    // 这一刻身上有没有哪一个顶点符合 test(x, y, z)（米，人自己的坐标）；和着色器一样在两帧之间内插
+    some([start, frames, at], test) {
+      const data = vatTex.image.data, row = (format.rowsPerFrame ?? 3) * format.width * 4, half = THREE.DataUtils.fromHalfFloat;
+      const a = Math.floor(at) % frames, b = layout.find((c) => c.start === start)?.oneShot ? Math.min(a + 1, frames - 1) : (a + 1) % frames, q = at - Math.floor(at);
+      const m = (k) => (half(data[(start + a) * row + k]) * (1 - q) + half(data[(start + b) * row + k]) * q) * format.scale;
+      for (let k = 0; k < format.verts * 8; k += 8) if (test(m(k), m(k + 1), m(k + 2))) return true;
+      return false;
+    },
     end() {
       if (!mesh) return;
       mesh.count = this.ready ? n : 0; mesh.visible = this.ready;

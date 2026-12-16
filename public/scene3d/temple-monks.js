@@ -146,12 +146,17 @@ export function createTempleMonks(scene, world, { heightAt = () => 0, groundAt =
       const at = regionAt(f.x, f.z, world); if (at === room) return true;
       return (at ?? 'hall') === 'hall' && (room ?? 'hall') === 'hall' && throughDoor(camera.position, { x: f.x, y: top, z: f.z }, half, door);
     };
+    // 人有没有露在画面里：看这一刻身上真实的点，不看牌子的位置（牌子近，算出来偏外：袍子还露着就会没有牌子）
+    const inView = (f, y) => {
+      matrix.makeRotationY(f.yaw).setPosition(f.x, y, f.z).premultiply(camera.matrixWorldInverse);
+      return vat.some(f.clip, (px, py, pz) => { v.set(px, py, pz).applyMatrix4(matrix); return -v.z > camera.near && Math.abs(v.x) * focal < halfW * -v.z && Math.abs(v.y) * focal < halfH * -v.z; });
+    };
     for (const { f, y, i } of near) {
+      if (!inView(f, y)) continue;
       v.set(f.x, y + f.height + SIGN.gap, f.z).applyMatrix4(camera.matrixWorldInverse);
-      const depth = -v.z - 0.35; if (depth < 0.3) continue; // 放在人前面一点：移到身上时不会被身体挡住
+      const depth = Math.max(0.3, -v.z - 0.35); // 放在人前面一点：移到身上时不会被身体挡住
       const px = focal / depth, h = Math.min(SIGN.max * dpr, Math.max(SIGN.min * dpr, SIGN.tall * px)), w = h * SIGN.w / SIGN.h;
-      const x0 = v.x * px, y0 = v.y * px, body = 0.35 * px, feet = y0 - (f.height + SIGN.gap) * px;
-      if (Math.abs(x0) > halfW + body || feet > halfH || y0 < -halfH) continue; // 人不在画面上
+      const x0 = v.x * px, y0 = v.y * px;
       // 头在画面外、身子在画面里：牌子挪进来
       const sx = Math.max(w / 2 - halfW, Math.min(halfW - w / 2, x0)), sy = Math.max(-halfH, Math.min(halfH * 0.8 - h, y0));
       list.push({ i, x: sx, y: sy, w, h, depth, cover: sx === x0 && sy === y0 && seen(f, y + f.height + SIGN.gap + h / px, w / px / 2) });
