@@ -441,7 +441,8 @@ function hidePop() { Sel.p = null; $('#pop').style.display = 'none'; }
 function placePop() {
   const p = Sel.p; if (!p) return;
   const s = scene.seat(p), pop = $('#pop');
-  pop.style.left = clamp(s.x, 70, scene.width - 70) + 'px'; pop.style.top = s.y - s.r * 2.8 + 'px'; pop.style.display = 'block';
+  pop.style.display = 'block'; const half = pop.offsetWidth / 2 + 8; // 整块留在画面里：走近高的人（僧人）时，头顶已经贴近画面上缘
+  pop.style.left = clamp(s.x, half, scene.width - half) + 'px'; pop.style.top = Math.max(s.y - s.r * 2.8, pop.offsetHeight + 8) + 'px';
 }
 function select(p, announce) {
   Sel.p = p;
