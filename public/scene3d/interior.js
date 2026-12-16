@@ -63,7 +63,7 @@ export function beams(box,depth,grove){
    }
  }
 }
-export function hall(box,rod,ring,lamp,z){
+export function hall(box,lantern,ring,lamp,z){
  for(let i=0;i<6;i++)box([wood,edge,wood,0x99401d,gold,wood][i],0,[.085,.194,.313,.57,.877,.972][i],z-21.791,7.88,[.152,.052,.174,.52,.066,.082][i],.084)
  for(let i=-8;i<=8;i++)box(gold,i*.43,.585,z-21.73,.182,.182,.05,0,0,.785)
  // Woven runner only in the clear aisle between the two banks of cushions.
@@ -76,7 +76,7 @@ export function hall(box,rod,ring,lamp,z){
    }
  }
  for(const end of [-1.25,-20.75])box(edge,0,.037,z+end,2.63,.004,.054)
- greatRoof(box,rod,ring,z)
+ greatRoof(box,lantern.rod,ring,z)
  for(let j=-4;j<=4;j++){
    const x=j*4.55
    box(0x783123,x,2.6,z-27.83,4.52,5.15,.25)
@@ -96,7 +96,7 @@ export function hall(box,rod,ring,lamp,z){
    for(let j=0;j<5;j++){
      const x=t*(4.55+j*3.66)
      box(wood,x,6.36,z-24.34,.055,5.08,.055)
-     rod(0xf2ad49,x,3.68,z-24.34,.384,.4,.69)
+     lantern(0xf2ad49,x,3.68,z-24.34,.384,.4,.69)
      for(let s of [-1,1])ring(wood,x,3.68+s*.34,z-24.34,.43,.084)
      lamp(x,z-26.91,1.78)
    }

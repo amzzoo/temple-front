@@ -17,7 +17,8 @@ const { cushionLayout } = await import('../shared/cushions.js');
 const { bounds, inPolygon } = await import('../public/scene3d/effects-config.js');
 
 const flat = () => ({ relief: {}, supportVersion: 0, heightAt: () => 0, groundAt: () => 0 });
-const LOOK = { on: true, distance: 33, ridges: true, pollen: 1 }, SKY = { dir: { x: 0.3, y: 0.8, z: 0.5 }, day: 1, clear: true };
+const LOOK = { on: true, distance: 33, ridges: true, pollen: 1 }, HALO = { on: true, strength: 0.8 }, SKY = { dir: { x: 0.3, y: 0.8, z: 0.5 }, day: 1, clear: true, glow: 0, halo: HALO, focal: 500, tms: 0 };
+const NIGHT = { ...SKY, day: 0, glow: 1 };
 function make(world, effects = flat()) {
   const scene = new THREE.Scene(); scene.fog = new THREE.Fog(0xffffff, 1, 100);
   const art = createCourtyards(scene, world, effects);
@@ -108,4 +109,19 @@ test('讲堂门前的铺石上不长草、不撒碎石落叶；铺的砖还是�
     const u = Math.abs(i * 1.01), v = 0.54 + j * 0.66;
     assert.equal(onApron(u + 0.5, v + 0.33), !(u > 3.4 && v > 4.32), `第 ${i} 列第 ${j} 排`);
   }
+});
+
+test('晚上灯光（#146）：大殿的 10 盏吊灯、后墙前的 10 盏灯、讲堂门口的灯夜里有光晕，灯自己变亮，殿里的灯光加强；白天没有光晕', () => {
+  const { art, root } = make(buildWorld({ courts: 4 })), at = { x: 0, z: -60 };
+  const halos = () => { let n = 0; root.traverseVisible((o) => { n += o.userData.lampGlow || 0; }); return n; };
+  const light = () => { let v = 0; root.traverseVisible((o) => { if (o.isPointLight) { assert.ok(Number.isFinite(o.intensity)); v += o.intensity; } }); return v; };
+  let body; root.traverse((o) => { if (o.userData.shape === 'lantern') body = o; });
+  assert.equal(body.count, 10, '吊灯 10 盏');
+  art.update(at, SKY, LOOK); const day = body.material.color.r; assert.equal(halos(), 0);
+  art.update(at, { ...NIGHT, glow: 0 }, LOOK); const before = light();
+  art.update(at, NIGHT, LOOK);
+  assert.equal(halos(), 20 + 4, '大殿 20 盏、两间讲堂门口各 2 盏');
+  assert.ok(body.material.color.r > day, '灯笼夜里比白天亮'); assert.ok(light() > before * 2, '殿里夜里的灯光');
+  art.update(at, NIGHT, { ...LOOK, on: false }); assert.equal(halos(), 0, '关掉新院落，没有灯就没有光晕');
+  art.update(at, { ...NIGHT, halo: { on: false } }, LOOK); assert.equal(halos(), 0, '关掉光晕');
 });

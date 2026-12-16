@@ -10,13 +10,25 @@ const parseHour = (value) => {
   return Number.isFinite(n) ? Math.max(0, Math.min(24, n)) % 24 : null;
 };
 
-export function createEnvironment({ initialHour = null, initialWeather = 'clear', now = () => new Date() } = {}) {
+// 夜晚很快过完（temple-front#146，维护者 2026-12-16）：DAWN–DUSK 照访客当地的时间走；当地的长夜换成
+// 「minutes 分钟的夜 → 一个白天 → minutes 分钟的夜」，两头都和当地的傍晚、清晨接得上，画面不会跳。0 = 照当地时间、不缩短。
+// 纯函数：同一个当地时刻永远是同一个画面，重新载入不会从头来。
+export const DAWN = 5.75, DUSK = 18.75, NIGHT_MAX = 120;
+export function sceneHour(local, minutes) {
+  if (!(minutes > 0) || (local >= DAWN && local <= DUSK)) return local;
+  const night = 24 - (DUSK - DAWN), n = Math.min(minutes, NIGHT_MAX) / 60, u = (local - DUSK + 24) % 24;
+  if (u >= n && u <= night - n) return DAWN + (u - n) / (night - 2 * n) * (DUSK - DAWN);
+  return (DUSK + (u < n ? u : u - (night - n)) / n * night) % 24;
+}
+
+// nightMinutes()：夜晚几分钟过完（后台设定 night.minutes）
+export function createEnvironment({ initialHour = null, initialWeather = 'clear', now = () => new Date(), nightMinutes = () => 0 } = {}) {
   let preview = parseHour(initialHour), weather = validWeather(initialWeather);
   return {
     hour() {
       if (preview !== null) return preview;
       const d = now();
-      return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
+      return sceneHour(d.getHours() + d.getMinutes() / 60 + (d.getSeconds() + d.getMilliseconds() / 1000) / 3600, nightMinutes());
     },
     setHour(value) { const h = parseHour(value); if (h !== null) preview = h; },
     setWeather(value) { weather = validWeather(value); },

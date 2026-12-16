@@ -6,9 +6,12 @@ import * as T from '../vendor/three.module.min.js'
 
 import {pollen} from './morning.js'
 import {onApron} from './paving.js'
+import {createGlowPoints} from './lamp-glow.js'
 import {canopyMap,beams,hall,daylight} from './interior.js'
 const TAU = 2 * Math.PI
 export const TREE_HEIGHT = 1.32 // 树高「参天」：比原来画的高三成二（维护者看过预览）
+// 夜里殿里、讲堂里的灯光再加多少（temple-front#146 维护者「晚上灯光亮一些」）；白天不受影响
+const HALL_NIGHT = 9, SUNWASH_NIGHT = 3
 const EDGE_SOUTH = 69           // 四座院落时寺的南边界；院落更多、更少，寺外的树和远山跟着往南、往北移
 const {sin,cos} = Math
 function randomSequence(seed) {
@@ -92,6 +95,7 @@ function* court(scene,region,grove,effects,world){
     crown:new T.MeshLambertMaterial({map:canopyMap(),color:0xfffee6}),
     tile:new T.MeshLambertMaterial({map:stoneMap,vertexColors:true}),
     leaf:new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),
+    lantern:new T.MeshBasicMaterial(),  // 灯笼、火焰自己会亮，不靠太阳照（temple-front#146）
     clay:new T.MeshLambertMaterial({vertexColors:true}),
     shadow:new T.MeshBasicMaterial({map:aoMap,transparent:true,depthWrite:false,color:0x44240e})
   }
@@ -106,7 +110,10 @@ function* court(scene,region,grove,effects,world){
     dome:new T.SphereGeometry(.5,16,7,0,TAU,0,Math.PI/2),
     cone:new T.CylinderGeometry(.035,.5,1,10),leaf:blade()
   }
-  let baseY=0,batch={},adjustable=false
+  mat.ember=mat.flame=mat.lantern
+  geo.lantern=geo.post;geo.ember=geo.bud;geo.flame=geo.cone
+  let baseY=0,batch={},adjustable=false,flames=[]
+  const glows=[]
   const ob=new T.Object3D(),stretch=new T.Matrix4()
   function put(shape,c,x,y,z,w,h,d,rx=0,ry=0,rz=0){
     ob.position.set(x,y+baseY,z);ob.rotation.set(rx,ry,rz,'YXZ');ob.scale.set(w,h,d);ob.updateMatrix()
@@ -221,9 +228,12 @@ function* court(scene,region,grove,effects,world){
     ao(x,z,.76*s)
     for(const [y,w,h,c] of [[.06,.36,.12,0x834328],[.14,.29,.05,ochre],[.29,.17,.26,wood],[.435,.24,.056,sand],[.485,.33,.06,0x8c4527],[.528,.22,.034,shade]])
       ring(c,x,y*s,z,w*s,h*s)
-    bud(0xff8d14,x,.602*s,z,.087*s,.174*s,.087*s)
-    put('cone',0xffe068,x,.66*s,z,.059*s,.122*s,.059*s,.09)
+    put('ember',0xff8d14,x,.602*s,z,.087*s,.174*s,.087*s)
+    put('flame',0xffe068,x,.66*s,z,.059*s,.122*s,.059*s,.09)
+    flames.push({x,y:.66*s+baseY,z})
   }
+  function lantern(c,x,y,z,...size){put('lantern',c,x,y,z,...size);flames.push({x,y:y+baseY,z})}
+  lantern.rod=rod
   function stupa(x,z,s){
     const base=(h,w,d,c)=>ring(c,x,h*s,z,w*s,d*s)
 
@@ -292,12 +302,14 @@ function* court(scene,region,grove,effects,world){
       const mesh=new T.InstancedMesh(geo[k],mat[k]||solid,list.length)
       list.forEach(([matrix,c],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,c)})
       mesh.receiveShadow=k!=='shadow'
-      mesh.castShadow=!['shadow','tile','leaf','bud','ring','cone','rock'].includes(k)
+      mesh.castShadow=!['shadow','tile','leaf','bud','ring','cone','rock','lantern','ember','flame'].includes(k)
       mesh.userData.canCast=mesh.castShadow
       mesh.userData.shape=k
       parent.add(mesh)
     }
     batch={}
+    if(flames.length)glows.push(createGlowPoints(parent,flames))
+    flames=[]
   }
 
   if(region){
@@ -435,7 +447,7 @@ function* court(scene,region,grove,effects,world){
   if(!grove){
     // Hall front: retain the full entrance, burner and original ritual props.
     const hz=world.regions.hall.door.z
-    hall(box,rod,ring,lamp,hz)
+    hall(box,lantern,ring,lamp,hz)
     for(let t of [-1,1]){
       for(let i=0;i<4;i++){
         clay(i===1?sand:red(),t*6.52,.13+i*.16,hz+.38,.93-i*.114,.17,.44)
@@ -561,8 +573,10 @@ function* court(scene,region,grove,effects,world){
     edge.visible=look.on
     accent.visible=look.on&&(grove?p.z>world.spawn.z-92:p.z<world.regions.hall.door.z+92)
     env.visible=look.on&&!!region&&(p.x-x)**2+(p.z-z)**2<105**2
-    if(sunwash)sunwash.intensity=env.visible?.82+day*4.9:0
-    if(inner)inner.intensity=accent.visible?2+day*19:0
+    if(sunwash)sunwash.intensity=env.visible?.82+day*4.9+sky.glow*SUNWASH_NIGHT:0
+    if(inner)inner.intensity=accent.visible?2+day*19+sky.glow*HALL_NIGHT:0
+    mat.lantern.color.setScalar(.72+.5*sky.glow)
+    for(const g of glows)g.update(look.on?sky.glow:0,sky.halo,sky.focal,sky.tms)
     if(!look.on)return
     windows?.(sky);shrine?.(sky)
     const range=Math.hypot(p.x-x,p.z-z)
@@ -608,7 +622,7 @@ export function createCourtyards(scene,world,effects){
       if(steps?.next().done)steps=null
       root.visible=!steps
     },
-    // look：{on, distance, ridges 远山, pollen 花粉多少（0 = 关）}；sky：{dir 太阳方向, day 白天的程度, clear 晴天}
+    // look：{on, distance, ridges 远山, pollen 花粉多少（0 = 关）}；sky：{dir 太阳方向, day 白天的程度, clear 晴天, glow 夜里亮度, halo 光晕设定, focal、tms 给光晕用}
     update(p,sky,look){
       if(steps)return
       mountains(sky.day,look.ridges);dust(p,sky,look.pollen)
