@@ -575,8 +575,9 @@ function* court(scene,region,grove,effects,world){
       }
     }
     edge.visible=look.on
-    accent.visible=look.on&&(grove?p.z>world.spawn.z-92:p.z<world.regions.hall.door.z+92)
-    env.visible=look.on&&!!region&&(p.x-x)**2+(p.z-z)**2<105**2
+    // 大殿、讲堂不看距离：一进山门就要看得到（amzzoo/temple#638），看不见的由视锥剔除；山门走远了才收
+    accent.visible=look.on&&(!grove||p.z>world.spawn.z-92)
+    env.visible=look.on&&!!region
     if(sunwash)sunwash.intensity=env.visible?.82+day*4.9+sky.glow*SUNWASH_NIGHT:0
     if(inner)inner.intensity=accent.visible?2+day*19+sky.glow*HALL_NIGHT:0
     mat.lantern.color.setScalar(.72+.5*sky.glow)

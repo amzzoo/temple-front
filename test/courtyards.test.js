@@ -65,6 +65,17 @@ test('关掉新院落：只留林荫树（障碍一定看得见），灯的盏�
   assert.ok(left.length > 0 && left.length < all);
   for (const o of left) assert.ok(['crown', 'bark'].includes(o.userData.shape), o.userData.shape);
 });
+test('一进山门就看得到大殿、两边讲堂和树（amzzoo/temple#638）：从到达点看，和走近时画的是同一批', () => {
+  for (const courts of [0, 2, 4, 8]) {
+    const world = buildWorld({ courts }), { art, root } = make(world), { x, z, r } = world.spawn;
+    // 花草、落叶这些小东西、人旁边的花粉本来就照距离收，不算
+    const big = () => new Set(visibleMeshes(root).filter((o) => o.isInstancedMesh && !['leaf', 'bud', 'shadow', 'cone', 'ring', 'rock'].includes(o.userData.shape)));
+    art.update({ x: 0, z: world.regions.hall.door.z + 60 }, SKY, LOOK); const near = big();
+    art.update({ x, z: z + r }, SKY, LOOK); const far = big();
+    assert.ok(near.size > 10);
+    for (const o of near) assert.ok(far.has(o), `${courts} 座院落：${o.userData.shape} 在到达点看不到`);
+  }
+});
 test('地势改了就重建，旧的整组拿掉；竹林精舍没有新院落', () => {
   const { art, scene, effects } = make(buildWorld());
   const before = scene.children.length; effects.relief = {};

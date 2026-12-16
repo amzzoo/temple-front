@@ -386,7 +386,7 @@ export function createScene3D(cv, opts) {
     if (p) {
       const c = posAt(p, Date.now()), ex = p.dx - c.x, ez = p.dz - c.z;
       if(Math.hypot(ex,ez)>0.02){
-        lastInput=lastMove=tms;faceYaw=facing(ex,ez);
+        lastMove=tms;faceYaw=facing(ex,ez); // 走路不算操作：渐进载入照常做，不然一进寺就走，大殿、树木反而更晚出来（amzzoo/temple#638）
         if(testAnchor){testAnchor=null;renderTest.manualView();}
       } else { const cz = p.sitting ? cushionAt(WORLD, c.x, c.z) : matAt(WORLD, c.x, c.z); if (cz) faceYaw = cz.yaw; } // 坐在蒲团上：面向佛座 / 讲坛（#344）；站在礼拜垫上：面向佛像（#359）
       const ground = gy(c.x, c.z); me.visible = true; me.position.set(c.x, ground, c.z);
