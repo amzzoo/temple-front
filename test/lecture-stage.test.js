@@ -50,7 +50,13 @@ test('#76 P2 分堂：在听的那一处才有海报；别处有节目只画人�
   stage.setFrame({ active: true, label: '录播', episode: { kind: 'audio', title: 't', speaker: 'Lama' }, listening: true, place: 'lecture2', halls: halls(['lecture1', 'lecture2', 'dais'], extra), words });
   assert.deepEqual(stage.debug().shown, ['lecture1', 'lecture2']);
   assert.equal(plaque(1).visible, true, '在听的那一处挂海报');
-  assert.equal(plaque(0).visible, false);assert.equal(figure(0).visible, true, '主堂也在播：画人物，不挂别堂的海报');
+  assert.equal(figure(0).visible, true, '主堂也在播：画人物');assert.equal(plaque(0).visible, true, '人物画出来就一定有「录播」的字（temple-front#146）');
+  assert.notEqual(plaque(0).material, plaque(1).material, '不挂别堂的海报');
+  assert.equal(plaque(0).material.map.image.width, 512);assert.equal(plaque(1).material.map.image.width, 1024);
+  for (const i of [0, 1]) { const back = roots[i].children[8]; assert.equal(back.visible, true, '从后面看也有字'); assert.equal(back.material, plaque(0).material); assert.equal(back.rotation.y, Math.PI); }
+  stage.setFrame({ active: true, label: '录播', episode: { kind: 'video', title: 't' }, media: { videoWidth: 0 }, listening: true, place: 'lecture2', halls: halls(['lecture1', 'lecture2'], extra), words });
+  for (const i of [0, 1]) for (const k of [7, 8]) assert.equal(roots[i].children[k].visible, figure(i).visible, '放录像的那一处没有人物，也就没有名牌');
+  assert.equal(figure(1).visible, false); assert.equal(figure(0).visible, true);
   const signs = Object.fromEntries(stage.debug().signs.map((t, i) => [['lecture1', 'lecture2', 'lecture3', 'lecture4'][i], t]));
   assert.equal(signs.lecture2, '英语堂|Lama|English');
   assert.equal(signs.lecture3, '讲堂 3|筹备中', '没有门牌、没有节目：编号 + 筹备中');
