@@ -86,6 +86,32 @@ test('点得到画出来的僧人；有人走近会慢慢转头；有人向他�
   const grove = createTempleMonks(new THREE.Scene(), buildBamboo()); assert.deepEqual(grove.ids(), []); assert.equal(grove.at('monk0'), null); assert.equal(grove.pick(ray), null); grove.bow('monk0', t, 'a');
 });
 
+test('打坐、经行、转身时不转头，旁边有人也一样；只有站定时才看人', async () => {
+  const seen = {}, me = { id: 'a', mt: 0 }, S = { status: 'live', me: 'a', people: new Map([['a', me]]) };
+  const scene = new THREE.Scene(), m = createTempleMonks(scene, world, { vatOptions }), w = { frustum: { intersectsSphere: () => true }, brightness: 1 };
+  const step = (t) => { // 人一直在第 0 位僧人斜前方 2 米
+    const f = monkFigures(world, t)[0]; me.x = me.dx = f.x + Math.sin(f.yaw + 0.8) * 2; me.z = me.dz = f.z + Math.cos(f.yaw + 0.8) * 2;
+    m.update(S, true, t, w); return f;
+  };
+  step(T0); await new Promise((r) => setTimeout(r, 50));
+  for (let t = T0; t < T0 + MONKS.cycleMs; t += 5000) {
+    const kind = (f) => (f.st === 'stand' && !f.still ? 'turn' : f.st), k = kind(monkFigures(world, t)[0]); if ((seen[k] ?? 0) >= 2) continue;
+    if (kind(monkFigures(world, t - 4000)[0]) !== k || kind(monkFigures(world, t + 2000)[0]) !== k) continue; // 前后都是同一个姿势：上一段转的头已经转回来
+    for (let s = -4000; s <= 2000; s += 40) step(t + s);
+    const look = scene.children.find((o) => o.name === 'monk3-vat').geometry.getAttribute('aLook').array[0]; seen[k] = (seen[k] ?? 0) + 1;
+    if (k === 'stand') assert.ok(look > 0.5, `站定时看着旁边的人：${look}`); else assert.equal(look, 0, `${k} 时不转头`);
+  }
+  assert.ok(seen.sit && seen.walk && seen.stand, JSON.stringify(seen)); m.dispose();
+});
+
+test('「僧人向你点头」等他点头的那一刻才说，不提早（诚实原则 3）', () => {
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  const wait = /monkIndex\(m\.to\) >= 0\) setTimeout\(\(\) => \{ if \(canAct\(\)\) toast\(t\('monk_nod'\)\); \}, (.+?)\); \/\//.exec(app);
+  assert.ok(wait, 'app.js 里排这句提示的地方'); assert.equal(app.split("t('monk_nod')").length, 2, '只有这一处会说');
+  const ms = new Function('m', 'MONKS', 'S', 'Date', `return ${wait[1]}`), at = (now, offset) => ms({ t0: 5000 }, MONKS, { offset }, { now: () => now });
+  assert.equal(at(5000, 0), MONKS.bowBackMs); assert.equal(at(4800, 300), MONKS.bowBackMs - 100, '照服务器的时间算'); assert.equal(at(9000, 0), 0, '消息到得晚：马上说');
+});
+
 test('访客向僧人鞠躬会转向他；提示每种语言都有，不用真人的「已回礼」；app.js 接上了', () => {
   const mesh = new THREE.Object3D(), S = { people: new Map() }, p = { x: 0, z: 0, dx: 0, dz: 0, mt: 0, anim: { type: 'bow', t0: 0, dur: 1900, to: null, at: { x: 3, z: 0 } } };
   assert.notEqual(applyPose(mesh, p, 900, S, 0), null); p.anim.at = undefined; assert.equal(applyPose(mesh, p, 900, S, 0), null);
