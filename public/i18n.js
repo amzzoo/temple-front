@@ -937,6 +937,21 @@ const courtyardWords={
   hi:['प्रांगण का विवरण (सभागृह, मुख्य मंदिर, द्वार, पौधे)','साफ़ मौसम में उड़ता पराग','झाड़ू और अगरबत्ती की बारीक गतियाँ'],
 };
 for(const [lang,w] of Object.entries(courtyardWords))[I18N[lang].fx_courtyard,I18N[lang].fx_pollen,I18N[lang].fx_ritualMotion]=w;
+// 寺里的僧人（temple-front#146）：留给他们的坐垫，访客坐不了
+const monkWords={
+  zh:'这是僧人的坐垫，换一个吧',
+  'zh-Hant':'這是僧人的坐墊，換一個吧',
+  en:"This cushion is for the temple's monks — try another",
+  ja:'ここは僧侶の坐蒲です。別の坐蒲へどうぞ',
+  ko:'스님들의 방석이에요. 다른 방석을 골라 주세요',
+  vi:'Bồ đoàn này dành cho chư tăng, hãy chọn chỗ khác',
+  th:'เบาะนี้สำหรับพระสงฆ์ ลองเบาะอื่นนะ',
+  my:'ဤထိုင်ဖျာသည် ရဟန်းများအတွက်ဖြစ်သည် — အခြားတစ်ခု ရွေးပါ',
+  km:'កន្ទេលនេះសម្រាប់ព្រះសង្ឃ — សូមសាកមួយផ្សេង',
+  si:'මෙම ආසනය භික්ෂූන් වහන්සේලා සඳහා ය — වෙනත් එකක් තෝරන්න',
+  hi:'यह आसन भिक्षुओं के लिए है — कोई दूसरा चुनें',
+};
+for(const [lang,w] of Object.entries(monkWords))I18N[lang].monk_cushion=w;
 
 const renderTestKeys=["banner", "title", "count", "entrance", "plaza", "exit", "loading", "model_off", "assets_failed", "unavailable", "population", "wait_population", "scene", "actors"];
 const renderTestWords={
