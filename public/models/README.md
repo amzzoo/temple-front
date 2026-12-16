@@ -61,3 +61,12 @@ V4.1（`monk2-*`）没有烘 V34：V34 的生成器只吃原来的 1000 Mesh GLB
 99m本体，静态烘焙，无实时骨骼；2784顶点、4345三角面，1张颜色图。
 
 `background-buddha.glb`：338500字节；SHA-256 `ca4ac28a17e7a59fa0c3e63f3f32d680bedff8292603ea9811a174402102a002`。与 #106 广场佛像共存。公开分发前确认本件Tripo许可。
+
+**寺里的僧人**（temple-front#146）：`monk3-*`，一位成年僧人，1,223 个顶点、1,904 个三角形；站 1 帧、经行 32 帧、打坐 8 帧、起身 24 帧（坐下倒着播）。由 `scripts/monk3-assets.py` 从原来的 1000 Mesh 小和尚（同一个 Tripo 付费资源）改体型、换贴图、加长袍烘出来，没有新买或加入别的素材。共 1,742,728 字节，入寺以后才下载，关掉「寺里的僧人」就不下载。
+
+| 文件 | 大小 | SHA-256 |
+| --- | --- | --- |
+| `monk3-color.jpg` | 124,080 字节 | `2231be1aa85d28f54e7863ff0a06cfe20f080eb2aa391a9aad4580d5fd01de80` |
+| `monk3-index.bin` | 11,424 字节 | `e9f48360b717fcb1c639b61770ed2b5fae9c977a8c2cdeca813ed2fb964cb7c0` |
+| `monk3-uv.bin` | 9,784 字节 | `d2d90f954fb42340e517eed873f2937bf9df5cdc44846134430b6e27288061e1` |
+| `monk3-vat.bin` | 1,597,440 字节 | `4bf4d4e2f6ca8d79abb1dacd9bac3b890d9b81eee7fe6972689fa755d4afe695` |

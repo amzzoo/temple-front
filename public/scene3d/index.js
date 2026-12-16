@@ -35,6 +35,7 @@ import { trackShadowDepth, resetShadowDepth } from './shadow-depth.js';
 import { ringFitter } from './support.js';
 import { createCourtyards } from './courtyard-art.js';
 import { createMotion } from './ritual-motion.js';
+import { createTempleMonks } from './temple-monks.js';
 import { roomCamera } from './room-camera.js';
 trackShadowDepth(THREE.Object3D); // 换地图时共用的影子深度材质别再上传旧贴图（#74，见 shadow-depth.js）
 
@@ -87,7 +88,7 @@ export function createScene3D(cv, opts) {
   const sunShadows = createSunShadows(scene, sun, WORLD);
   const templeLights = createTempleLights(scene, WORLD, mobile ? 1 : 2);
   // 近灯投影（#168 7445228091）：投影范围里有人在走、在做动作（鞠躬、礼拜、上香……）、刚起身，影子要每帧跟上
-  const shadowBusy = (x, z, r) => (S.status === 'live' || S.status === 'demo') && busyNear(S.people.values(), x, z, r, Date.now(), performance.now(), posAt);
+  const shadowBusy = (x, z, r) => (S.status === 'live' || S.status === 'demo') && (templeMonks.busy(x, z, r) || busyNear(S.people.values(), x, z, r, Date.now(), performance.now(), posAt));
   // 星星：天上一圈点，晚上才看得到（不受雾影响）
   const starPos = new Float32Array(300 * 3);
   for (let i = 0; i < 300; i++) {
@@ -175,6 +176,7 @@ export function createScene3D(cv, opts) {
   const bells = bellSpots(WORLD); // 风铃（#382）：只有声音，佛塔、亭子旁边才听得见
   const lotus = createLotus(scene, WORLD, (x, z) => gy(x, z)); // 莲池的莲叶、莲花（#382）：画面的装饰，只在有池子的地图
   const people = createPeople(scene,S,effects.monkAppearance,undefined,gy,renderTest); // 别人（人物低模用默认选项）
+  const templeMonks = createTempleMonks(scene, WORLD, { heightAt: gy, groundAt: effects.groundAt, word: opts.label }); // 寺里的僧人（#146）：不是访客，不在 S.people 里，一直挂着牌子
   const crowd = createCrowd(scene, S, () => effects.relief, renderTest); // 远处人群（#116）：名单外的真人，格子人数，大概位置；渲染测试只画模拟的格子（#333）
   if (effects.crowdOn && effects.crowdLook.atlas) crowd.preload(effects.monkAtlasScale); // R5（#333 第 3 步）：图集先载，人群出现时已经在了（和远景人物共用一份，只下载一次）
   // 自己：和大家一样的僧人，脚下一圈淡淡的光（认得出哪一个是自己）
@@ -446,6 +448,7 @@ export function createScene3D(cv, opts) {
       camera,frustum:wallView.frustum,focal:wallView.screenH/(2*Math.tan(camera.fov*Math.PI/360)),
       brightness:monkLight?.brightness??1, monkLight, motion,ritualMotion:effects.ritualMotion,
     });
+    templeMonks.update(S,effects.templeMonks&&!renderTest,Date.now()+(S.offset||0),{camera,frustum:wallView.frustum,focal:wallView.screenH/(2*Math.tan(camera.fov*Math.PI/360)),dpr:renderer.getPixelRatio(),brightness:monkLight?.brightness??1,monkLight});
     const shadowPositions=[];
     if(effects.contactShadows){
       const now=Date.now();
@@ -456,9 +459,11 @@ export function createScene3D(cv, opts) {
         const addNear=p=>{if(shadowPositions.length<max&&(p.x-focus.x)**2+(p.z-focus.z)**2<=144)shadowPositions.push(p);};
         if(live)for(const [id,p] of S.people){if(shadowPositions.length>=max)break;if(id!==S.me&&!p.leaving&&!p.away)addNear(posAt(p,now));}
         if(renderTest)for(const p of people.testPositions()){if(shadowPositions.length>=max)break;addNear(p);}
+        templeMonks.positions().forEach(addNear);
       }else{
         if(live)for(const p of S.people.values())if(!p.leaving&&!p.away)shadowPositions.push(posAt(p,now));
         if(renderTest)shadowPositions.push(...people.testPositions());
+        shadowPositions.push(...templeMonks.positions());
       }
     }
     if(effects.update(camera.position,shadowPositions,focus,wallView))sunShadows.invalidate(); // 关着室内遮光、走进殿里：屋顶不再投影，静态投影要重画
@@ -577,11 +582,11 @@ export function createScene3D(cv, opts) {
         if (o.isLight) o.dispose?.(); // 灯的阴影贴图（shadow.map）不在任何材质上，要灯自己放
       });
       for (const t of [scene.background, scene.environment]) if (t && t.isTexture) t.dispose();
-      for (const m of [effects, motion, offerings, people, crowd, garden, carry, bricks, sweepPiles, circuitMark, birds, lotus, lectureStage, backgroundBuddha, clouds, rain, templeLights, sunShadows]) try { m?.dispose?.(); } catch (e) { console.warn('[3d] dispose', e); }
+      for (const m of [effects, motion, offerings, people, templeMonks, crowd, garden, carry, bricks, sweepPiles, circuitMark, birds, lotus, lectureStage, backgroundBuddha, clouds, rain, templeLights, sunShadows]) try { m?.dispose?.(); } catch (e) { console.warn('[3d] dispose', e); }
       scene.clear();
       renderer.renderLists.dispose(); if (ownRenderer) renderer.dispose(); // 借来的 renderer 留给下一个画面
       else resetShadowDepth(renderer); // 它的影子深度材质还指着刚放掉的贴图：标成要重选程式，下一个画面不会把旧贴图传回 GPU（#74）
     },
-    debug: { motion:()=>motion.debug(), courtyards:()=>({restyled,...courtyards?.debug()}), cushionHits: () => ({ ...cushionHits }), offerings: () => offerings.debug(), lampLight: () => ({ mix: effects.lampLightMap.mix(), bake: effects.lampLightMap.bake, near: templeLights.near(), shadowRedraws: templeLights.shadowRedraws(), shadow: templeLights.shadowActive() }), sweep: () => sweepPiles.debug(), backgroundBuddha: () => backgroundBuddha.debug(), circuit: () => ({ post: circuitMark?.post ?? null, start: circuitMark?.start ?? null, arm, dist: cam.dist, yaw: cam.yaw, circling: !!opts.circling?.(), cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z } }), stats: () => ({rain:rain.visible,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,dpr:renderer.getPixelRatio(),initMs,timings:[...timings],clouds:clouds.count(),sunShadow:sunShadows.active(),shadowResolution:sunShadows.resolution(),lampShadow:templeLights.shadowActive()}), lecture: () => lectureStage.debug(), cam, me: () => ({ x: me.position.x, z: me.position.z, ry: me.rotation.y, visible: me.visible }), tapAt, objectAt, targetAt, tapProbe: (fn) => { tapProbe = typeof fn === 'function' ? fn : null; }, target: () => selRing.visible, sky: () => ({ h: lastSkyH, weather: lastWeather, ...palette, monkLight, rainVisible: rain.mesh.visible, rainCount: rain.count }), people: () => people.count(), crowd: () => crowd.count, monkLod: () => people.monkCounts(), seatOf: (id) => { const p = S.people.get(id); return p ? seat(p) : null; }, screenOf: (key) => { const o = typeof key === 'string' ? WORLD.objects[key] : key; if (!o) return null; v3.set(o.x, o.y ?? 1.0, o.z).project(camera); return { x: ((v3.x + 1) / 2) * W, y: ((1 - v3.y) / 2) * H }; } },
+    debug: { motion:()=>motion.debug(), templeMonks:()=>templeMonks.debug(), courtyards:()=>({restyled,...courtyards?.debug()}), cushionHits: () => ({ ...cushionHits }), offerings: () => offerings.debug(), lampLight: () => ({ mix: effects.lampLightMap.mix(), bake: effects.lampLightMap.bake, near: templeLights.near(), shadowRedraws: templeLights.shadowRedraws(), shadow: templeLights.shadowActive() }), sweep: () => sweepPiles.debug(), backgroundBuddha: () => backgroundBuddha.debug(), circuit: () => ({ post: circuitMark?.post ?? null, start: circuitMark?.start ?? null, arm, dist: cam.dist, yaw: cam.yaw, circling: !!opts.circling?.(), cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z } }), stats: () => ({rain:rain.visible,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,dpr:renderer.getPixelRatio(),initMs,timings:[...timings],clouds:clouds.count(),sunShadow:sunShadows.active(),shadowResolution:sunShadows.resolution(),lampShadow:templeLights.shadowActive()}), lecture: () => lectureStage.debug(), cam, me: () => ({ x: me.position.x, z: me.position.z, ry: me.rotation.y, visible: me.visible }), tapAt, objectAt, targetAt, tapProbe: (fn) => { tapProbe = typeof fn === 'function' ? fn : null; }, target: () => selRing.visible, sky: () => ({ h: lastSkyH, weather: lastWeather, ...palette, monkLight, rainVisible: rain.mesh.visible, rainCount: rain.count }), people: () => people.count(), crowd: () => crowd.count, monkLod: () => people.monkCounts(), seatOf: (id) => { const p = S.people.get(id); return p ? seat(p) : null; }, screenOf: (key) => { const o = typeof key === 'string' ? WORLD.objects[key] : key; if (!o) return null; v3.set(o.x, o.y ?? 1.0, o.z).project(camera); return { x: ((v3.x + 1) / 2) * W, y: ((1 - v3.y) / 2) * H }; } },
   };
 }

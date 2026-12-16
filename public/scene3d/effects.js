@@ -115,7 +115,7 @@ export function createEffects(scene,world,mobile,ground,maxAnisotropy=1,outsideC
   groundAt(x,z){support??=createSupport([ground.geometry,...paving.meshes().map(m=>m.geometry)]);const y=support.at(x,z);return y===null?heightAt(x,z):y;},get supportVersion(){return supportVersion;},
   get mist(){return options.mist;},heightAt,get crowdOn(){return options.crowd.on;},get crowdLook(){return {atlas:options.crowdAtlas.on,atlasScale:api.monkAtlasScale,faint:options.crowd.faint};},get monkModelOn(){return options.monkModel.on;},get birds(){return options.birds;},
   // 新院落（temple-front#143）：远山跟着「远景」的开关
-  get courtyard(){const {courtyard:c,pollen:p}=options;return {on:c.on,distance:c.distance,ridges:options.horizon.on,pollen:p.on?p.density:0};},get ritualMotion(){return options.ritualMotion.on;},get lotus(){return options.lotus;},
+  get courtyard(){const {courtyard:c,pollen:p}=options;return {on:c.on,distance:c.distance,ridges:options.horizon.on,pollen:p.on?p.density:0};},get ritualMotion(){return options.ritualMotion.on;},get templeMonks(){return options.templeMonks.on;},get lotus(){return options.lotus;},
   get monkLod(){return options.monkLod;},
   // 远景人物和远处人群的图集用哪一种解析度（#481）：1 完整、0.5 一半（少下载）；关掉这一项就是完整的
   get monkAtlasScale(){return options.monkAtlas.on?options.monkAtlas.scale:1;},
