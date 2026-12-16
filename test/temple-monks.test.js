@@ -155,6 +155,29 @@ test('人落在画面左右边上：袍子或脚还露着，就有牌子；整�
   m.dispose();
 });
 
+test('走近画面边，牌子慢慢变小、不跳；头出了画面就是最小的，贴着那一边', async () => {
+  const scene = new THREE.Scene(), S = { status: 'live', me: 'a', people: new Map([['a', {}]]) }, m = createTempleMonks(scene, world, { word: (k) => I18N.zh[k], vatOptions: bytes([]) });
+  m.update(S, true, T0, view(0, 3, 0, 0, 1, -9)); await new Promise((r) => setTimeout(r, 50));
+  let t = T0; while (monkFigures(world, t)[7].st !== 'stand') t += 500; t += 1500;
+  const f = monkFigures(world, t)[7], halfW = 720, signs = scene.children.filter((o) => o.name === 'temple-monk-sign'), head = new THREE.Vector3();
+  for (const side of [-1, 1]) {
+    let before = null, small = 0, big = 0;
+    for (let turn = 0; turn < 0.9; turn += 0.004) {
+      const w = view(f.x, 1.6, f.z + 2, f.x, 1.6, f.z), { camera } = w; camera.rotateY(side * turn); camera.updateMatrixWorld();
+      w.frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); m.update(S, true, t, w);
+      const s = signs[7]; if (!s.visible) { before = null; continue; }
+      const at = s.position.clone().applyMatrix4(camera.matrixWorldInverse), k = w.focal / -at.z, tall = s.scale.y * k, x = at.x * k, half = s.scale.x * k / 2;
+      head.set(f.x, f.lift + f.height, f.z).applyMatrix4(camera.matrixWorldInverse); const hx = head.x / -head.z * w.focal;
+      assert.ok(Math.abs(x) + half < halfW + 0.01, '整块都在画面里');
+      if (before !== null) assert.ok(Math.abs(tall - before) < 9, `转一点点就从 ${before} 变成 ${tall}`); before = tall;
+      if (Math.abs(hx) > halfW * 1.05) { small++; assert.ok(Math.abs(tall - 36) < 0.01, '头在画面外：' + tall); assert.ok(Math.abs(Math.abs(x) + half - halfW) < 0.01 && Math.sign(x) === Math.sign(hx), '贴着他那一边'); }
+      if (Math.abs(hx) < halfW * 0.5) { big++; assert.ok(Math.abs(tall - 64) < 0.01, '在中间照旧：' + tall); }
+    }
+    assert.ok(small > 3 && big > 30, small + ' ' + big);
+  }
+  m.dispose();
+});
+
 test('从殿门外看殿里走来的一队：牌子不叠成一排；隔着殿墙看的照旧每位都挂', async () => {
   const door = world.regions.hall.door, cam = { x: 3, y: 2, z: -40 };
   assert.ok(throughDoor(cam, { x: 0, y: 2.4, z: -60 }, 0.7, door));

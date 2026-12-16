@@ -158,11 +158,11 @@ export function createTempleMonks(scene, world, { heightAt = () => 0, groundAt =
       if (!inView(f, y)) continue;
       v.set(f.x, y + f.height + SIGN.gap, f.z).applyMatrix4(camera.matrixWorldInverse);
       const depth = Math.max(0.3, -v.z - 0.35); // 放在人前面一点：移到身上时不会被身体挡住
-      const px = focal / depth, h = Math.min(SIGN.max * dpr, Math.max(SIGN.min * dpr, SIGN.tall * px)), w = h * SIGN.w / SIGN.h;
-      const x0 = v.x * px, y0 = v.y * px;
-      // 头在画面外、身子在画面里：牌子挪进来
+      const px = focal / depth, x0 = v.x * px, y0 = v.y * px;
+      // 越靠画面边越小，头出了画面就是最小的：挪进来时贴着那一边，不伸到旁边真访客的头上（temple-front#155）
+      const fit = Math.min(SIGN.max * dpr, SIGN.tall * px, 2 * (halfW - Math.abs(x0)) * SIGN.h / SIGN.w, halfH * 0.8 - y0), h = Math.max(SIGN.min * dpr, fit), w = h * SIGN.w / SIGN.h;
       const sx = Math.max(w / 2 - halfW, Math.min(halfW - w / 2, x0)), sy = Math.max(-halfH, Math.min(halfH * 0.8 - h, y0));
-      list.push({ i, x: sx, y: sy, w, h, depth, cover: sx === x0 && sy === y0 && seen(f, y + f.height + SIGN.gap + h / px, w / px / 2) });
+      list.push({ i, x: sx, y: sy, w, h, depth, cover: Math.abs(sx - x0) + Math.abs(sy - y0) < 0.5 && seen(f, y + f.height + SIGN.gap + h / px, w / px / 2) });
     }
     const next = pickSigns(list, shown);
     for (const a of list) {
