@@ -4,6 +4,7 @@
 
 import { SEATS, GRACE_MS, TOLERANCE_MS, BOW_BACK_MS, ACTIONS, WORLD, WALK_SPEED, MOVE_PER_SEC, REACH_SLACK, NAME_ADJ, NAME_NOUN, GO_MS } from './rules.js';
 import { cushionAt, matAt } from './cushions.js';
+import { isMonkCushion } from './monks.js';
 import { Garden, GARDEN } from './garden.js';
 import { Leaves, SWEEP } from './sweep.js';
 import { Bricks, BRICKS } from './bricks.js';
@@ -462,7 +463,7 @@ export class Room {
   stateEv(p) { const e = { t: 'ev', a: 'state', id: p.id, sitting: p.sitting, away: p.away || !p.online }; if (p.carry) e.w = p.carry; if (p.brick) e.b = 1; return e; } // w：挑着几份水（#369）；b：抱着砖（#367）；没有就不写
 
   // 只有状态真的变了才广播（防止"出定"广播风暴）
-  // 要坐下（sitting: true）一定回请求者一条（#344，有界：一个请求一条）：ok{a:'state', sitting} 坐下了；no{a:'state', reason:'taken'} 蒲团已经有人
+  // 要坐下（sitting: true）一定回请求者一条（#344，有界：一个请求一条）：ok{a:'state', sitting} 坐下了；no{a:'state', reason:'taken'} 蒲团已经有人，reason:'monk' 是留给寺里僧人的坐垫
   // 停下来正好在蒲团上就占住它（服务器串行处理，先到的先得）；别的地方照旧自由静坐、不占任何东西
   setState(id, s = {}) {
     const p = this.people.get(id);
@@ -474,7 +475,8 @@ export class Room {
         const halted = this.halt(p, this.now()); // 坐下就停在原地；还在走的话，告诉大家停在哪里
         if (halted) events.push(this.moveEv(p));
         const M = this.mapOf(p), c = cushionAt(M.world, p.dx, p.dz), holder = c && M.cushions.get(c.key);
-        if (holder && holder !== p.id && this.people.has(holder)) reply.push({ t: 'no', a: 'state', reason: 'taken' });
+        if (c && isMonkCushion(M.world, c.key)) reply.push({ t: 'no', a: 'state', reason: 'monk' }); // 留给寺里僧人的坐垫（temple-front#146）：他们去经行时也空着
+        else if (holder && holder !== p.id && this.people.has(holder)) reply.push({ t: 'no', a: 'state', reason: 'taken' });
         else {
           p.sitting = true; changed = true;
           if (c) { M.cushions.set(c.key, p.id); p.cushion = c.key; }
@@ -796,7 +798,7 @@ export class Room {
       if (!p.sitting) continue;
       const M = this.mapOf(p), c = cushionAt(M.world, p.x, p.z);
       if (!c) continue;
-      if (M.cushions.has(c.key)) { p.sitting = false; continue; }
+      if (M.cushions.has(c.key) || isMonkCushion(M.world, c.key)) { p.sitting = false; continue; } // 留给僧人的坐垫也一样改成站着（temple-front#146）
       M.cushions.set(c.key, p.id); p.cushion = c.key;
     }
     // 菜园、落叶、砖、供奉：默认地图读最上层（旧存档就是这样），别的地图读 maps 里自己的那一份（没有就是新的）

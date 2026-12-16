@@ -2,6 +2,7 @@
 // 演示模式坐下和服务器一样回 ok（浏览器等 ok 才开始计时）
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import './_browser-paths.js';
 import * as THREE from '../public/vendor/three.module.min.js';
 import { WORLD } from '../shared/rules.js';
@@ -45,6 +46,14 @@ test('演示模式：坐下回 ok（和服务器一样），只改暂离不回',
   await new Promise((r) => setTimeout(r, 200));
   demo.stop();
   assert.deepEqual(got.filter((m) => m.t === 'ok'), [{ t: 'ok', a: 'state', sitting: true }]);
+});
+
+test('留给僧人的坐垫（temple-front#146）：点下去就说、不走过去；服务器拒绝的也说同一句；每种语言都有', () => {
+  for (const [lang, d] of Object.entries(I18N)) assert.ok(d.monk_cushion && d.monk_cushion !== d.cushion_taken, lang);
+  const src = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8'), tap = src.slice(src.indexOf('  tapCushion: (c) => {'));
+  const at = tap.indexOf("if (isMonkCushion(WORLD, c.key)) return toast(t('monk_cushion'))");
+  assert.ok(at > 0 && at < tap.indexOf('walker.to('));
+  assert.match(src, /\{ taken: 'cushion_taken', monk: 'monk_cushion' \}\[m\.reason\]/);
 });
 
 test('"蒲团已经有人"每种语言都有', () => {

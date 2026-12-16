@@ -20,6 +20,7 @@ import { mountEffectsPanel } from './scene3d/effects-panel.js';
 import { pileOffset } from './scene3d/sweep.js';
 import { createEnvironment, formatHour } from './scene3d/environment.js';
 import { parseCommand, keyMap, setKey, singlePress, actionForKey, aliases, COMMANDS } from './commands.js';
+import { isMonkCushion } from './shared/monks.js';
 import { posAt, approachPerson, regionAt, doorNear, walkable, findPath } from './shared/room.js';
 
 // 入寺各阶段的时间（amzzoo/temple#588）：入寺 15 秒还没拿到快照，就在 Console 印一行 [jingshan entry slow]（只印、不送服务器）。
@@ -143,6 +144,7 @@ const sceneOpts = {
     hidePop();
     if (!canAct()) return toast(t('offline_act'));
     if (isWorshiping(S.people.get(S.me))) return;
+    if (isMonkCushion(WORLD, c.key)) return toast(t('monk_cushion')); // 留给寺里僧人的坐垫（temple-front#146）：先说，不用走过去才知道
     const now = Date.now();
     const mine = S.people.get(S.me), at = mine && posAt(mine, now);
     if (Med.on && at && Math.round(at.x * 100) === Math.round(c.x * 100) && Math.round(at.z * 100) === Math.round(c.z * 100)) return toast(t('my_cushion'));
@@ -779,10 +781,10 @@ function handle(m) {
       if (m.a === 'state' && m.sitting && Med.pending && !Med.on) { const mins = Med.pending; Med.pending = 0; Med.cushion = null; startMed(mins); }
       break;
     case 'no': {
-      if (m.a === 'state') { // 坐不下：蒲团已经有人（#344）。重连对齐时才发现被占了，也照实结束本地的静坐
+      if (m.a === 'state') { // 坐不下：蒲团已经有人（#344），或是留给僧人的（temple-front#146）。重连对齐时才发现被占了，也照实结束本地的静坐
         Med.pending = 0; Med.cushion = null;
         if (Med.on) endMed(false, true);
-        toast(t(m.reason === 'taken' ? 'cushion_taken' : 'slow_wait'));
+        toast(t({ taken: 'cushion_taken', monk: 'monk_cushion' }[m.reason] || 'slow_wait'));
         break;
       }
       if (m.a === 'go') { toast(t({ far: 'far', cooldown: 'go_wait', worship: 'go_worship', busy: 'go_busy' }[m.reason] || 'go_target', { s: Math.max(1, Math.ceil((m.wait || 0) / 1000)) })); break; } // 传送被拒（#414）

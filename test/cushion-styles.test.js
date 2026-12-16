@@ -9,6 +9,7 @@ import { CUSHION_STYLES, cushionGeometry, cushionPixels, cushionTexture, styleFo
 import { MAT_SIZE } from '../shared/cushions.js';
 import { buildWorld } from '../shared/world.js';
 import { buildBamboo } from '../shared/bamboo.js';
+import { monkCushions } from '../shared/monks.js';
 const { createCushions, PAVING_TOP } = await import('../public/scene3d/temple.js');
 const { MEDITATION_FIELD_TOP, grove } = await import('../public/scene3d/bamboo-grove.js');
 
@@ -55,12 +56,14 @@ test('区域对到款式；承托面就是真的地面（石板顶、竹林禅�
   assert.ok(Math.abs(field.max.y - MEDITATION_FIELD_TOP) < 1e-6, `平地顶 ${field.max.y}`);
 });
 
-test('同款共用一份几何、贴图、材质；没有 instanceColor；方形照 yaw 转；拆场景每份只放一次', () => {
+test('同款共用一份几何、贴图、材质；只有留给僧人的坐垫染色；方形照 yaw 转；拆场景每份只放一次', () => {
   for (const [world, want] of [[buildWorld(), { C: 1, B: 4, F: 'mats' }], [buildBamboo(), { D: 1 }]]) {
     const scene = new THREE.Scene(), c = createCushions(scene, world);
     const byStyle = new Map();
     for (const m of c.meshes) {
-      assert.equal(m.instanceColor, null);
+      const red = new Set(monkCushions(world).map((p) => p.key)), tint = new THREE.Color(), dyed = m.userData.cushions.filter((p) => red.has(p.key)).length;
+      assert.equal(dyed, m.userData.room === 'hall' ? 8 : 0); assert.equal(!!m.instanceColor, dyed > 0);
+      if (dyed) for (const [i, p] of m.userData.cushions.entries()) { m.getColorAt(i, tint); assert.equal(tint.getHex() === 0xffffff, !red.has(p.key), p.key); } // temple-front#146：别的坐垫颜色不变
       const k = m.userData.style; if (!byStyle.has(k)) byStyle.set(k, []); byStyle.get(k).push(m);
       const s = byStyle.get(k)[0]; assert.equal(m.geometry, s.geometry); assert.equal(m.material, s.material);
       assert.equal(m.material.map.name, 'cushion-' + k);

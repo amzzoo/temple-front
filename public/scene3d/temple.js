@@ -8,6 +8,7 @@ import { WORLD } from '../shared/rules.js';
 import { posAt } from '../shared/room.js';
 import { facing } from './geom.js';
 import { cushionLayout, matLayout } from '../shared/cushions.js';
+import { isMonkCushion } from '../shared/monks.js';
 import { part, merge, flatMaterial } from './build.js';
 import { beveledBox } from './bevel.js';
 import { worldUV } from './materials.js';
@@ -563,9 +564,10 @@ function makeProxy(world,job,material){
 
 // 蒲团（#344）：布局在 shared/cushions.js（服务器用同一份判断谁占了哪个蒲团）；这里只画。不是入寺的座位（Room.seat）
 // V5.1 外观（#344 维护者 2026-12-04 14:01，cushion-styles.js）：大殿 C、讲堂 B、竹林禅修场 D、佛前礼拜垫 F。
-// 每款一份几何、一张贴图、一个材质，一个区域一个 InstancedMesh（draw call 和原来一样多）；颜色在贴图里，没有 instanceColor。
+// 每款一份几何、一张贴图、一个材质，一个区域一个 InstancedMesh（draw call 和原来一样多）；颜色在贴图里；只有大殿留给寺里僧人的那几个（shared/monks.js）用 instanceColor 染成绛红，别的房间没有 instanceColor。
 // 垫子的底面贴着实际的承托面（石板顶 PAVING_TOP、竹林禅修场地面 MEDITATION_FIELD_TOP）往下埋 2 mm，不同厚度不按固定顶高放。
 export { cushionLayout, CUSHION_RADIUS } from '../shared/cushions.js';
+const MONK_CUSHION=new THREE.Color(.84,.19,.25); // 乘在大殿 C 款的棉麻色上 = 绛红，和僧人的袈裟同一色系（temple-front#146）
 export const PAVING_TOP=.025; // 殿、讲堂地上石板的顶面（下面 paving 那一块 .02 厚、中心 y .015）
 export function createCushions(scene,world,{anisotropy=1}={}){
   const layout=cushionLayout(world),meshes=[],kits=new Map();
@@ -582,7 +584,7 @@ export function createCushions(scene,world,{anisotropy=1}={}){
     const key=styleForRegion(region),{geo,material}=kit(key,region.open?MEDITATION_FIELD_TOP:PAVING_TOP);
     const mesh=new THREE.InstancedMesh(geo,material,region.points.length);
     mesh.name='Meditation cushions '+region.id;mesh.userData.cushions=region.points;mesh.userData.room=region.id;mesh.userData.style=key; // 点到第几个（instanceId）就是 points 的第几个（#344）
-    for(const [i,p] of region.points.entries()){matrix.makeRotationY(p.yaw).setPosition(p.x,0,p.z);mesh.setMatrixAt(i,matrix);} // 方形的边对着佛座 / 讲坛；高度在几何里
+    for(const [i,p] of region.points.entries()){matrix.makeRotationY(p.yaw).setPosition(p.x,0,p.z);mesh.setMatrixAt(i,matrix);if(isMonkCushion(world,p.key))mesh.setColorAt(i,MONK_CUSHION);} // 方形的边对着佛座 / 讲坛；高度在几何里
     mesh.instanceMatrix.needsUpdate=true;
     mesh.computeBoundingSphere();mesh.receiveShadow=true;mesh.castShadow=false;
     scene.add(mesh);meshes.push(mesh);
