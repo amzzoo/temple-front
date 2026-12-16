@@ -1,22 +1,26 @@
 // 静山寺 · 寺里的僧人（temple-front#146）：一队成年僧人经行、打坐。他们不是访客。
-// - 在哪里、做什么，全部照 shared/monks.js 的固定行程和服务器时间算，大家看到的一样；这里只画，不送消息、不进 S.people、不算人数、点不到。
+// - 在哪里、做什么，全部照 shared/monks.js 的固定行程和服务器时间算，大家看到的一样；这里只画，不送消息、不进 S.people、不算人数。
+// - 点得到、可以向他鞠躬（app.js 的 bowTo）：服务器确认了（ev:bow 的 to 是 monkId）才照它的 t0 演回礼；有人走近会转头看，只是画面。
 // - 诚实原则第 1 条：画出来的每一位，身上或紧挨着一定看得到「寺里的僧人 / 不是访客」的牌子，不用点；看不到大家时一起不画。
 // - 一份低模（monk3-*，scripts/monk3-assets.py），8 位一次画完；资料约 2 MB，入寺以后才下载。没载到就不画（也就没有牌子）。
 import * as THREE from '../vendor/three.module.min.js';
-import { monksAt, monkCushions, MONKS } from '../shared/monks.js';
-import { regionAt } from '../shared/room.js';
+import { monksAt, monkCushions, monkId, monkIndex, MONKS } from '../shared/monks.js';
+import { regionAt, posAt } from '../shared/room.js';
 import { createMonkVat } from './monk-vat.js';
 import { PAVING_TOP } from './temple.js';
 
 const clip = (name, start, frames, oneShot = false) => Object.freeze({ name, start, frames, oneShot });
 // 站姿（第 0 帧）和行走的第一帧紧挨着：[0, 2, k] 就是从站姿过渡到迈步（袍子差 18 公分，直接换会跳一下），不用另外烘
 const IDLE = clip('idle', 0, 1), WALK = clip('walk', 1, 32), SIT = clip('sit', 33, 8), RISE = clip('rise', 41, 24, true), BOW = clip('bow', 65, 12, true);
-export const MONK3 = Object.freeze({ prefix: 'monk3', vat: Object.freeze({ width: 1024, rows: 231, rowsPerFrame: 3, verts: 1223, tris: 1904, scale: 1.222, clips: [IDLE, WALK, SIT, RISE, BOW] }) });
+export const MONK3 = Object.freeze({ prefix: 'monk3', vat: Object.freeze({ width: 1024, rows: 231, rowsPerFrame: 3, verts: 1223, tris: 1904, scale: 1.222, look: Object.freeze({ from: 1.45, to: 1.53, z: 0.02 }), clips: [IDLE, WALK, SIT, RISE, BOW] }) });
 const STEP_OFF = Object.freeze({ start: 0, frames: 2 });
 export const LOOP = 2.152;      // 行走一圈动画（4 步）走多远（米）
 export const CUSHION_LIFT = 0.05; // 打坐的那几帧已经抬高这么多（坐垫的厚度）；站在坐垫上时由这里补
 const STAND = 1.735, SEATED = 0.95; // 头顶多高（从动画资料量的，含抬高）
 const BREATH_MS = 4800, SETTLE_MS = 2000, UP = 0.6, WAIT = 0.2; // 一口气多久；停下来多久站定；起身：前六成站起来、后四成转身；坐下：先站定两成
+
+const BOW_DOWN = 800;           // 合掌弯下去、直起来各多久（毫秒），中间停一下
+export const LOOK = Object.freeze({ near: 4.5, behind: 1.9, max: 1, ease: 350, every: 250 }); // 几米以内的人才看；转到背后（弧度）的不看；最多转多少；多快转过去；多久重新找一次最近的人（毫秒）
 
 const clamp = (v) => Math.min(1, Math.max(0, v));
 const smooth = (a, b, v) => { const k = clamp((v - a) / (b - a)); return k * k * (3 - 2 * k); };
@@ -33,12 +37,27 @@ export function strideOf(world, i) {
   return out[i] || LOOP;
 }
 
-// t（服务器时间）这一刻每一位怎么画：{ x, z, yaw, lift 比地面高多少, height 头顶, clip: [起始帧, 帧数, 第几帧], st, still 坐定或站定了，灯的影子不用每帧重画 }
-export function monkFigures(world, t) {
+// 回礼弯到多深（0 站着，1 弯到底）。bows：向他鞠躬的那几下的 t0（服务器时间）。几个人前后脚鞠躬就接着弯着，不会直起一半又弹下去；每个人的画面照同样的时间算，看到的一样
+export const bowDepth = (bows, t) => Math.max(0, ...(bows ?? []).map((t0) => { const s = t - t0 - MONKS.bowBackMs; return Math.min(1, s / BOW_DOWN, (MONKS.bowMs - s) / BOW_DOWN); }));
+
+// 头该往哪边转（弧度，相对身体的朝向）：几米以内、不在背后的人里最近的那一位；没有人就看前面
+export function lookAt(f, spots) {
+  let best = LOOK.near, out = 0;
+  for (const p of spots) {
+    const dx = p.x - f.x, dz = p.z - f.z, d = Math.hypot(dx, dz); if (d >= best || d < 0.2) continue;
+    const a = Math.atan2(dx, dz) - f.yaw, rel = Math.atan2(Math.sin(a), Math.cos(a)); if (Math.abs(rel) > LOOK.behind) continue;
+    best = d; out = Math.max(-LOOK.max, Math.min(LOOK.max, rel));
+  }
+  return out;
+}
+
+// t（服务器时间）这一刻每一位怎么画：{ x, z, yaw, lift 比地面高多少, height 头顶, clip: [起始帧, 帧数, 第几帧], st, still 坐定或站定了，灯的影子不用每帧重画, bow 正在回礼弯到多深, free 现在向他鞠躬会不会回礼 }
+// bows：向每一位鞠躬的 t0（第几位 → [t0…]）
+export function monkFigures(world, t, bows) {
   const seats = monkCushions(world);
   return monksAt(world, t).map((m, i) => {
     const seat = seats[i], k = clamp((t - m.since) / MONKS.standMs);
-    const at = (c, f, lift = 0, height = STAND, yaw = m.yaw) => ({ x: m.x, z: m.z, yaw, lift, height, clip: [c.start, c.frames, f], st: m.st });
+    const at = (c, f, lift = 0, height = STAND, yaw = m.yaw) => ({ x: m.x, z: m.z, yaw, lift, height, clip: [c.start, c.frames, f], st: m.st, free: m.free, bow: 0 });
     const rising = (up, yaw) => at(RISE, up * (RISE.frames - 1), CUSHION_LIFT * smooth(0.5, 1, up), SEATED + (STAND - SEATED) * smooth(0.05, 0.95, up), yaw);
     if (m.st === 'sit') return { ...at(SIT, (((t - m.since) / BREATH_MS) % 1) * SIT.frames, 0, SEATED), still: t - m.since > 300 };
     if (m.st === 'rise') { // 行程表的 yaw 从一开始就匀速转；这里先站起来再转身，起点、终点不变（front#146 7770352567）
@@ -56,7 +75,10 @@ export function monkFigures(world, t) {
     // 停在林荫道上。停的那一刻不一定两脚并拢：一边转身一边原地踏到并拢再站定；走之前迈开、踏回原来的步子，接得上前后
     const on = t - m.since, back = on > MONKS.pauseMs / 2, half = WALK.frames / 2;
     const set = back ? (MONKS.pauseMs - on) / MONKS.turnMs : on / SETTLE_MS; // 0 = 在走，1 = 站定
-    if (set >= 1) return { ...at(IDLE, 0, lift), still: set > 1.15 };
+    if (set >= 1) {
+      const bow = bowDepth(bows?.get(i), t);
+      return bow > 0 ? { ...at(BOW, bow * (BOW.frames - 1), lift), bow } : { ...at(IDLE, 0, lift), still: set > 1.15 };
+    }
     if (set > 0.75) return at(STEP_OFF, clamp((1 - set) * 4), lift);
     let close = half * (back ? Math.floor(foot / half) : Math.ceil(foot / half)); if (!back && close - foot < 5) close += half; // 至少踏一步
     return at(WALK, (foot + (close - foot) * set / 0.75) % WALK.frames, lift);
@@ -92,7 +114,7 @@ export function paintSign(canvas, text) {
 }
 
 export function createTempleMonks(scene, world, { heightAt = () => 0, groundAt = heightAt, word = () => '', vatOptions } = {}) {
-  if (!monkCushions(world).length) return { update: () => {}, positions: () => NONE, busy: () => false, debug: () => null, dispose() {} }; // 竹林精舍没有
+  if (!monkCushions(world).length) return { update: () => {}, positions: () => NONE, busy: () => false, ids: () => NONE, at: () => null, pick: () => null, bow() {}, debug: () => null, dispose() {} }; // 竹林精舍没有
   const vat = createMonkVat(scene, { ...vatOptions, variant: MONK3 });
   const door = world.regions.hall.door, canvas = document.createElement('canvas'); canvas.width = SIGN.w; canvas.height = SIGN.h;
   const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
@@ -100,10 +122,22 @@ export function createTempleMonks(scene, world, { heightAt = () => 0, groundAt =
   const signs = monkCushions(world).map(() => { const s = new THREE.Sprite(material); s.center.set(0.5, 0); s.visible = false; s.name = 'temple-monk-sign'; scene.add(s); return s; });
   const matrix = new THREE.Matrix4(), sphere = new THREE.Sphere(new THREE.Vector3(), 1.1), v = new THREE.Vector3();
   let text = '', figures = NONE, shown = new Set(), drawn = 0;
+  const bows = new Map(), look = signs.map(() => 0), want = signs.map(() => 0), box = new THREE.Box3(), hit = new THREE.Vector3(); let lookT = 0, foundT = 0;
 
   const letter = (next) => { if (next === text) return; text = next; paintSign(canvas, next); texture.needsUpdate = true; };
   // 脚下：殿外照地面、石板的顶面；殿里是石板，中间走道铺着地毯
   const floor = (x, z) => (z < door.z ? Math.max(heightAt(x, z), PAVING_TOP + (Math.abs(x) < 1.5 ? 0.01 : 0)) : groundAt(x, z));
+
+  // 有人走近会转头看（只是画面）：只在停着、没有在回礼的时候；位置是服务器确认过的。没有人就转回前面
+  function turnHeads(S, t) {
+    if (Math.abs(t - foundT) >= LOOK.every) {
+      foundT = t; const idle = (f) => f.st === 'stand' && (f.still || f.bow > 0);
+      const spots = figures.some(idle) ? [...S.people.values()].filter((p) => !p.leaving && !p.away).map((p) => posAt(p, Date.now())) : NONE;
+      figures.forEach((f, i) => { want[i] = idle(f) ? lookAt(f, spots) : 0; });
+    }
+    const k = 1 - Math.exp(-Math.min(1000, Math.abs(t - lookT)) / LOOK.ease); lookT = t;
+    look.forEach((a, i) => { const next = a + (want[i] - a) * k; look[i] = Math.abs(next) < 0.002 ? 0 : next; });
+  }
 
   function hang(view, near) {
     const { camera, focal, dpr = 1 } = view, halfH = focal * Math.tan(camera.fov * Math.PI / 360), halfW = halfH * camera.aspect;
@@ -136,22 +170,38 @@ export function createTempleMonks(scene, world, { heightAt = () => 0, groundAt =
     update(S, on, t, view) {
       const visible = on && (S.status === 'live' || S.status === 'demo' || S.status === 'watch'); // 看不到大家时不画（诚实原则 2）
       if (visible && (S.status === 'watch' || S.people.has(S.me))) vat.configure(true); // 第一次才下载
-      figures = visible && vat.ready ? monkFigures(world, t) : NONE;
+      for (const [i, list] of bows) if (list.every((t0) => Math.abs(t - t0) > 60_000)) bows.delete(i);
+      figures = visible && vat.ready ? monkFigures(world, t, bows) : NONE;
+      turnHeads(S, t);
       for (const s of signs) s.visible = false;
       if (figures.length) letter(word('monk_sign'));
       vat.begin(view.brightness, view.monkLight); material.color.setScalar(Math.max(0.75, Math.min(1, view.brightness ?? 1)));
       const near = [];
       for (const [i, f] of figures.entries()) {
-        const y = floor(f.x, f.z) + f.lift; sphere.center.set(f.x, y + 0.9, f.z);
+        const y = f.y = floor(f.x, f.z) + f.lift; sphere.center.set(f.x, y + 0.9, f.z);
         if (!view.frustum.intersectsSphere(sphere)) continue;
-        near.push({ f, y, i }); vat.add(matrix.makeRotationY(f.yaw).setPosition(f.x, y, f.z), f.clip, 1);
+        near.push({ f, y, i }); vat.add(matrix.makeRotationY(f.yaw).setPosition(f.x, y, f.z), f.clip, 1, 1, 1, look[i] * (1 - smooth(0, 0.35, f.bow))); // 弯腰以前先转回前面
       }
       vat.end(); drawn = near.length;
       shown = near.length ? hang(view, near) : new Set();
     },
     positions: () => figures, // 接触阴影用
+    ids: () => figures.map((_, i) => monkId(i)), // 画面上有的那几位（没画出来就是空的：选不到、鞠不了躬）
+    at: (id) => figures[monkIndex(id)] ?? null, // { x, z, y 脚下多高, height, … }；没画出来是 null
+    // 光线碰到哪一位（身体；不含牌子，免得挡住后面的地面）→ { id, distance }，离镜头近的优先
+    pick(ray) {
+      let best = null;
+      figures.forEach((f, i) => {
+        if (f.y === undefined) return; // 不在画面上
+        const r = f.height < 1.3 ? 0.42 : 0.3; box.min.set(f.x - r, f.y, f.z - r); box.max.set(f.x + r, f.y + f.height, f.z + r);
+        const d = ray.intersectBox(box, hit)?.distanceTo(ray.origin); if (d !== undefined && (!best || d < best.distance)) best = { id: monkId(i), distance: d };
+      });
+      return best;
+    },
+    // 服务器确认了有人向他鞠躬（ev:bow，或入寺时快照里还没做完的那一下）：照 t0 回礼。同一下来两次也一样
+    bow(id, t0) { const i = monkIndex(id); if (signs[i] && Number.isFinite(t0)) bows.set(i, [...(bows.get(i) ?? []).filter((b) => b !== t0), t0].slice(-32)); },
     busy: (x, z, r) => figures.some((f) => !f.still && (f.x - x) ** 2 + (f.z - z) ** 2 < (r + 1) ** 2), // 灯的影子要每帧重画
-    debug: () => ({ state: vat.state, drawn, signs: [...shown], at: figures.map((f) => ({ x: +f.x.toFixed(2), z: +f.z.toFixed(2), st: f.st })) }),
+    debug: () => ({ state: vat.state, drawn, signs: [...shown], at: figures.map((f, i) => ({ x: +f.x.toFixed(2), z: +f.z.toFixed(2), st: f.st, bow: +f.bow.toFixed(2), look: +look[i].toFixed(2) })) }),
     dispose() { vat.dispose(); for (const s of signs) scene.remove(s); material.dispose(); texture.dispose(); },
   };
 }

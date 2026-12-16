@@ -20,7 +20,7 @@ import { mountEffectsPanel } from './scene3d/effects-panel.js';
 import { pileOffset } from './scene3d/sweep.js';
 import { createEnvironment, formatHour } from './scene3d/environment.js';
 import { parseCommand, keyMap, setKey, singlePress, actionForKey, aliases, COMMANDS } from './commands.js';
-import { isMonkCushion } from './shared/monks.js';
+import { isMonkCushion, monkIndex, monksAt, MONKS } from './shared/monks.js';
 import { posAt, approachPerson, regionAt, doorNear, walkable, findPath } from './shared/room.js';
 
 // 入寺各阶段的时间（amzzoo/temple#588）：入寺 15 秒还没拿到快照，就在 Console 印一行 [jingshan entry slow]（只印、不送服务器）。
@@ -269,6 +269,7 @@ const SLOW = { incense: 'slow_incense', bell: 'slow_bell', worship: 'slow_worshi
 const REASON = {
   cooldown: (a) => SLOW[a] || 'slow_wait', worship: () => 'slow_worship', room: () => 'slow_bell', target: () => 'gone', pair: () => 'pair_bow',
   mine: (a) => 'mine_' + a, full: (a) => 'full_' + a, far: () => 'far', taken: (a) => (a === 'worship' ? 'mat_taken' : 'cushion_taken'), // 礼拜垫（#359）、蒲团（#344）有人
+  monk: () => 'monk_busy', // 他在打坐、经行、走路，现在不回礼（temple-front#146）
   changed: () => 'garden_changed', growing: () => 'garden_growing', dry: () => 'garden_dry', empty: (a) => (a === 'brick' ? 'brick_empty' : 'water_empty'), clean: () => 'sweep_clean', // 菜园（#366）、挑水（#369）、落叶（#368）
 };
 
@@ -424,11 +425,13 @@ addEventListener('keydown', (e) => {
 
 // ---------- 选中再鞠躬、点场景里的物件 ----------
 // 点人物 = 选中（脚下光环、名字、「鞠躬」按钮）；点地面或 Esc 取消。键盘：Tab / Shift+Tab 按远近依次选人，Enter 鞠躬。
-const here = (p) => posAt(p, Date.now());
+// 寺里的僧人（temple-front#146）不是访客，不在 S.people 里：要选他、向他鞠躬时，照行程表和服务器时间现算他此刻在哪里、会不会回礼（free）。不是僧人的 id 是 null
+const monkAt = (id) => { const m = monksAt(WORLD, Date.now() + S.offset)[monkIndex(id)]; return m ? { id, monk: true, free: m.free, x: m.x, z: m.z, dx: m.x, dz: m.z, mt: 0 } : null; };
+const here = (p) => posAt((p.monk && monkAt(p.id)) || p, Date.now());
 const distTo = (p) => { const me = S.people.get(S.me); if (!me) return Infinity; const a = here(me), b = here(p); return Math.hypot(a.x - b.x, a.z - b.z); };
-const nameOf = (p) => personName(LANG, p.n);
+const nameOf = (p) => (p.monk ? t('monk_sign').split('\n')[0] : personName(LANG, p.n)); // 僧人：名牌和头上的牌子同一句话「寺里的僧人 · 不是访客」
 // 名牌（#579）：服务器给了 tg 才在名字旁加灰色小字「测试」「维护」；普通访客完全照旧
-const tagOf = (p) => { const k = badgeKey(p); return k ? t(k) : ''; };
+const tagOf = (p) => { if (p.monk) return t('monk_sign').split('\n')[1]; const k = badgeKey(p); return k ? t(k) : ''; };
 function fillName(el, p) {
   el.textContent = nameOf(p);
   const tg = tagOf(p);
@@ -446,8 +449,8 @@ function select(p, announce) {
   placePop();
   if (announce) $('#sr').textContent = t('sel_who', { name: nameOf(p) + (tagOf(p) ? ' · ' + tagOf(p) : ''), m: Math.max(1, Math.round(distTo(p))) });
 }
-// 附近的人，由近到远（不含自己、正在离开的人、暂离的人：暂离可能已经断线，服务器会拒绝向他鞠躬）
-const nearby = () => [...S.people.values()].filter((p) => p.id !== S.me && !p.leaving && !p.away).sort((a, b) => distTo(a) - distTo(b));
+// 附近的人，由近到远（不含自己、正在离开的人、暂离的人：暂离可能已经断线，服务器会拒绝向他鞠躬）；寺里的僧人只在会回礼的时候算进来
+const nearby = () => [...S.people.values()].filter((p) => p.id !== S.me && !p.leaving && !p.away).concat(scene.monks().map(monkAt).filter((m) => m?.free)).sort((a, b) => distTo(a) - distTo(b));
 // 返回 false = 已经过了最后一个人（或没有人），让 Tab 照常把焦点移到界面按钮上
 function tabSelect(back) {
   if (!canAct()) return false;
@@ -463,9 +466,10 @@ function tabSelect(back) {
 // 鞠躬：对方在 reach 米内就直接鞠躬；太远就先走到旁边。对方可能还在走，最多追 3 次。
 // 追人的走路带记号 'bow:<对方 id>'：Esc、点地面会取消它（cancelChase），不会到了之后自己鞠躬；去上香等别的走路不受影响。
 function bowTo(id, tries = 0) {
-  const q = S.people.get(id);
-  if (!q || q.leaving) return toast(t('gone'));
   if (!canAct()) return toast(t('offline_act'));
+  const q = S.people.get(id) ?? monkAt(id);
+  if (!q || q.leaving) return toast(t('gone'));
+  if (q.monk && !q.free) return toast(t('monk_busy')); // 打坐、经行的僧人不回礼：先说，不叫人走过去（走到了会再问一次）
   if (cool('bow')) return toast(t('slow_wait'));
   if (distTo(q) <= cfgOf('bow.reach', ACTIONS.bow.reach)) return doAct('bow', { to: id });
   if (q.away) return toast(t('away_target')); // 暂离（可能已断线）：不追过去，免得走到了才被拒绝
@@ -474,7 +478,7 @@ function bowTo(id, tries = 0) {
   if (!spot) return toast(t('blocked'));
   walker.to(spot, () => bowTo(id, tries + 1), (r) => { if (r !== 'rate') toast(t(r === 'offline' ? 'offline_act' : 'blocked')); }, { tag: 'bow:' + id });
 }
-const cancelChase = () => { for (const id of S.people.keys()) if (walker.drop('bow:' + id)) return id; return null; };
+const cancelChase = () => { const tag = walker.tag(); if (tag?.startsWith('bow:')) walker.drop(tag); };
 // 追的人离开了或暂离了：停下，说明原因
 function chaseLost(id, key) { if (walker.drop('bow:' + id)) toast(t(key)); }
 
@@ -678,7 +682,7 @@ function addPerson(p, fresh) {
   const old = S.people.get(p.id);
   S.people.set(p.id, { ...p, mt: Date.now(), born: old && !fresh ? old.born : performance.now(), anim: null, leaving: 0 });
 }
-function restoreAct(p) { const q = S.people.get(p.id); if (q && p.act) startAct(q, p.act.a, p.act.t0, p.act.to); }
+function restoreAct(p) { const q = S.people.get(p.id); if (q && p.act) { startAct(q, p.act.a, p.act.t0, p.act.to); if (p.act.a === 'bow') scene.monkBow(p.act.to, p.act.t0); } }
 // 服务器时间 t0 → 本地 performance 时间。快照恢复和实时事件用同一个基准，新老观察者看到的进度一致。
 const localT0 = (t0) => performance.now() - (typeof t0 === 'number' ? Math.max(0, Date.now() + S.offset - t0) : 0);
 function isWorshiping(p) {
@@ -690,6 +694,7 @@ function endWorshipSound() { stopWorshipSound?.(); stopWorshipSound = null; }
 // 每人同一时间只有一个进行中的动作（和服务器的 p.act 一致）：新的动作取代旧的。
 function startAct(p, a, t0, to) {
   p.anim = animFor(a, p, S.people.get(to), localT0(t0));
+  const monk = p.anim && a === 'bow' && !p.anim.to && monkAt(to); if (monk) p.anim.at = { x: monk.x, z: monk.z }; // 向寺里的僧人鞠躬：转向他（#146）
   p.riseAt = undefined;
   if (p.id !== S.me) return;
   endWorshipSound();
@@ -871,8 +876,9 @@ function ev(m) {
       break;
     }
     case 'bow': {
-      // 对方或自己不在名单上也不能漏掉"有人向你鞠躬"的提示；弧线只在两人都在时画
-      if (S.people.has(m.by) && S.people.has(m.to)) scene.arc(m.by, m.to);
+      // 对方或自己不在名单上也不能漏掉"有人向你鞠躬"的提示；弧线只在两人都在时画（scene.arc 自己看）
+      scene.arc(m.by, m.to); scene.monkBow(m.to, m.t0); // 对象是寺里的僧人（#146）：画面照 t0 演他的回礼
+      if (m.by === me && monkIndex(m.to) >= 0) setTimeout(() => { if (canAct()) toast(t('monk_bowed')); }, Math.max(0, m.t0 + MONKS.bowBackMs - Date.now() - S.offset)); // 他合掌的那一刻才说；不说「已回礼」，那是真人的
       if (m.by === me) Sound.soft();
       if (m.to === me) {
         if (m.back) { Sound.soft(); toast(t('bowed_back')); }

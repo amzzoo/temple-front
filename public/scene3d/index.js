@@ -46,7 +46,7 @@ export function webglOK() {
 
 // 不支持 WebGL 时用：同样的接口，什么都不画（app.js 会请访客换浏览器，不进寺）
 export function createInert() {
-  return { FX: { entered: false, veil: 0, meLabelUntil: 0 }, hit: () => null, palette: () => null, seat: () => ({ x: -999, y: -999, r: 16 }), invalidate() {}, ring() {}, flare() {}, arc() {}, width: 0, camYaw: () => 0 };
+  return { FX: { entered: false, veil: 0, meLabelUntil: 0 }, hit: () => null, palette: () => null, seat: () => ({ x: -999, y: -999, r: 16 }), monks: () => [], monkBow() {}, invalidate() {}, ring() {}, flare() {}, arc() {}, width: 0, camYaw: () => 0 };
 }
 
 const COL = {
@@ -280,11 +280,13 @@ export function createScene3D(cv, opts) {
     ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
   }
-  // 光线碰到的人（别人或自己），离镜头近的优先
+  // 光线碰到的人（别人、自己、寺里的僧人），离镜头近的优先。僧人不在 S.people 里，回 { id: 'monk3', monk: true }；隔着墙、屋顶点不到（#146）
   function personAt(x, y) {
     if (S.status !== 'live' && S.status !== 'demo') return null;
     aim(x, y);
     const h = ray.intersectObjects([...people.meshes(), ...(me.visible && S.people.get(S.me)?.sitting ? [meBody] : [])], false)[0]; // 自己只在坐着时点得到（「这是你的蒲团」）；站着点到自己当没点到，点的是后面的东西（#360：绕完站在柱子前面再点一次）
+    const m = templeMonks.pick(ray.ray);
+    if (m && !(h && h.distance < m.distance) && !occludedBefore(m.distance)) return { id: m.id, monk: true };
     if (!h) return null;
     return h.object === meBody ? S.people.get(S.me) || null : S.people.get(h.object.userData.id) || null;
   }
@@ -414,8 +416,8 @@ export function createScene3D(cv, opts) {
       sweepPiles.update(live ? S.leaves : null, Date.now() + (S.offset || 0), tms, p ? posAt(p, Date.now()) : null); }
     // 目标框跟着选中的人（他离开、或看不到大家时就收起来）
     const sp = selected?.(), live = S.status === 'live' || S.status === 'demo';
-    const sq = sp && live && !sp.leaving ? S.people.get(sp.id) : null;
-    if (sq) { const c2 = posAt(sq, Date.now()), b2 = gy(c2.x, c2.z); selRing.position.set(c2.x, b2, c2.z); fitSelRing(c2.x, c2.z, b2, effects.groundAt, effects.supportVersion); selRing.material.opacity = 0.6 + 0.25 * Math.sin(tms / 300); }
+    const sq = sp && live && !sp.leaving ? S.people.get(sp.id) ?? templeMonks.at(sp.id) : null;
+    if (sq) { const c2 = S.people.has(sp.id) ? posAt(sq, Date.now()) : sq, b2 = gy(c2.x, c2.z); selRing.position.set(c2.x, b2, c2.z); fitSelRing(c2.x, c2.z, b2, effects.groundAt, effects.supportVersion); selRing.material.opacity = 0.6 + 0.25 * Math.sin(tms / 300); }
     selRing.visible = !!sq;
     if(courtyards&&!firstFrame)courtyards.step();
     const look=effects.courtyard,styled=!!courtyards?.ready&&look.on;
@@ -504,18 +506,22 @@ export function createScene3D(cv, opts) {
   // 人物在画面上的位置（选人的小框用）；在镜头后面就放到画面外
   const v3 = new THREE.Vector3();
   const headY = (p) => (p.sitting ? HEAD_Y.sit : HEAD_Y.stand);
+  // 一个人的头顶在哪里（世界坐标，再高 up 米）：访客照服务器的位置，僧人照画出来的那一位；没画出来的僧人是 null
+  function headAt(p, up, out = new THREE.Vector3()) {
+    const m = p.monk ? templeMonks.at(p.id) : null; if (p.monk && !m) return null;
+    const c = m ?? posAt(p, Date.now());
+    return out.set(c.x, (m?.y ?? gy(c.x, c.z)) + (m ? m.height : headY(p)) + up, c.z);
+  }
   function seat(p) {
-    const c = posAt(p, Date.now()); v3.set(c.x, gy(c.x, c.z) + headY(p) + 0.45, c.z).project(camera);
-    if (v3.z > 1) return { x: -999, y: -999, r: 16 };
+    if (!headAt(p, 0.45, v3) || v3.project(camera).z > 1) return { x: -999, y: -999, r: 16 };
     return { x: ((v3.x + 1) / 2) * W, y: ((1 - v3.y) / 2) * H, r: 16 };
   }
 
-  // 鞠躬：两个人的头之间画一道弧线，1.6 秒淡掉（两个人都要在画面上）
+  // 鞠躬：两个人的头之间画一道弧线，1.6 秒淡掉（两个人都要在画面上；对象也可以是僧人）
   const ARC_MS = 1600, arcs = new Set();
   function arc(byId, toId) {
-    const a = S.people.get(byId), b = S.people.get(toId); if (!a || !b) return;
-    const pa = posAt(a, Date.now()), pb = posAt(b, Date.now());
-    const A = new THREE.Vector3(pa.x, gy(pa.x, pa.z) + headY(a) + 0.2, pa.z), B = new THREE.Vector3(pb.x, gy(pb.x, pb.z) + headY(b) + 0.2, pb.z);
+    const a = S.people.get(byId), b = S.people.get(toId) ?? { id: toId, monk: true }; if (!a) return;
+    const A = headAt(a, 0.2), B = headAt(b, 0.2); if (!B) return;
     const mid = A.clone().add(B).multiplyScalar(0.5); mid.y += 0.4 + A.distanceTo(B) * 0.2;
     const pts = new THREE.QuadraticBezierCurve3(A, mid, B).getPoints(24);
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: COL.arc, transparent: true, opacity: 0.9 }));
@@ -558,6 +564,7 @@ export function createScene3D(cv, opts) {
     hit: targetAt,
     palette: () => null,
     seat,
+    monks: templeMonks.ids, monkBow: templeMonks.bow, // 寺里的僧人（#146）：画面上有的那几位的 id；服务器确认了有人向他鞠躬
     invalidate() {}, ring() {}, flare() {}, arc,
     get width() { return W; },
     camYaw: () => cam.yaw, // WASD 走路用：前后左右照镜头的方向

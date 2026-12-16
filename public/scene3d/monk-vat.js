@@ -63,7 +63,7 @@ function vatHead(format){return `
 uniform highp sampler2D vatTex;
 uniform float vatScale;
 attribute vec3 aAnim;
-attribute vec3 aFade;
+attribute vec3 aFade;${format.look?'\nattribute float aLook;':''}
 varying vec2 vMonkFade;
 varying float vMonkTint;
 vec3 vatAt(int frame, int id) { return texelFetch(vatTex, ivec2(id % ${format.width}, frame * ${format.rowsPerFrame??3} + id / ${format.width}), 0).xyz; }
@@ -74,11 +74,15 @@ function vatFrame(layout){const oneShot=layout.filter(c=>c.oneShot).map(c=>`vatS
  int vatA = int(floor(aAnim.z)) % vatN;
  int vatB = ${oneShot} ? min(vatA + 1, vatN - 1) : (vatA + 1) % vatN;
  float vatF = fract(aAnim.z);`;}
+// 转头（format.look = { from, to, z }：脖子从多高到多高、脖子的前后位置，米）：aLook 是往左右转多少（弧度，和朝向同一个方向），脖子以上跟着转
+const lookHead = (look) => (look ? `
+ float lookA = aLook == 0. ? 0. : aLook * smoothstep(${look.from.toFixed(3)}, ${look.to.toFixed(3)}, mix(vatAt(vatS + vatA, vatId).y, vatAt(vatS + vatB, vatId).y, vatF) * vatScale);
+ mat2 lookM = mat2(cos(lookA), -sin(lookA), sin(lookA), cos(lookA));` : '');
 export function patchVertex(src, format=VAT, layout=clips) {
   return src
-    .replace('void main() {', `${vatHead(format)}\nvoid main() {\n vMonkFade = aFade.xy; vMonkTint = aFade.z;\n ${vatFrame(layout)}`)
-    .replace('#include <beginnormal_vertex>', `vec3 objectNormal = normalize(mix(vatAt(vatS + vatA, vatId + 1), vatAt(vatS + vatB, vatId + 1), vatF));\n#ifdef USE_TANGENT\n vec3 objectTangent = vec3(tangent.xyz);\n#endif`)
-    .replace('#include <begin_vertex>', `vec3 transformed = mix(vatAt(vatS + vatA, vatId), vatAt(vatS + vatB, vatId), vatF) * vatScale;\n#ifdef USE_ALPHAHASH\n vPosition = vec3(position);\n#endif`);
+    .replace('void main() {', `${vatHead(format)}\nvoid main() {\n vMonkFade = aFade.xy; vMonkTint = aFade.z;\n ${vatFrame(layout)}${lookHead(format.look)}`)
+    .replace('#include <beginnormal_vertex>', `vec3 objectNormal = normalize(mix(vatAt(vatS + vatA, vatId + 1), vatAt(vatS + vatB, vatId + 1), vatF));${format.look?'\n objectNormal.xz = lookM * objectNormal.xz;':''}\n#ifdef USE_TANGENT\n vec3 objectTangent = vec3(tangent.xyz);\n#endif`)
+    .replace('#include <begin_vertex>', `vec3 transformed = mix(vatAt(vatS + vatA, vatId), vatAt(vatS + vatB, vatId), vatF) * vatScale;${format.look?`\n transformed.xz = lookM * (transformed.xz - vec2(0., ${format.look.z.toFixed(3)})) + vec2(0., ${format.look.z.toFixed(3)});`:''}\n#ifdef USE_ALPHAHASH\n vPosition = vec3(position);\n#endif`);
 }
 // 半透明：照画面上的像素抖动镂空（不用排序，人多也一样快）
 export function patchFragment(src, softLight=false) {
@@ -96,15 +100,16 @@ export function createMonkVat(scene, { fetchBytes = (u) => fetch(u).then((r) => 
   let state = 'idle', mesh = null, cap = 0, n = 0, geo = null, mat = null, depth = null, vatTex = null, colorTex = null, enabled = true;
   const uniforms = { vatTex: { value: null }, vatScale: { value: format.scale }, monkBrightness:{value:1}, monkTintColor:{value:new THREE.Vector3(1,1,1)}, monkLightDirection:{value:new THREE.Vector3(0,1,0)}, monkLightStrength:{value:0} };
   const patch = (m) => { m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, uniforms); sh.vertexShader = patchVertex(sh.vertexShader,format,layout); sh.fragmentShader = patchFragment(sh.fragmentShader,m.isMeshLambertMaterial); }; m.customProgramCacheKey = () => 'monk-vat-lod-env2-'+(variant?.prefix??'original'); return m; };
-  let anim = null, fade = null;
+  let anim = null, fade = null, look = null; // look：只有会转头的那一种（format.look）才有
   function grow(k) {
     if (k <= cap) return;
-    const old = mesh, oldAnim = anim, oldFade = fade; // 这一帧已经加进去的人照抄过去（不够是在一帧中间发现的）
+    const old = mesh, oldAnim = anim, oldFade = fade, oldLook = look; // 这一帧已经加进去的人照抄过去（不够是在一帧中间发现的）
     if (old) { scene.remove(old); old.dispose(); }
     cap = Math.max(64, 1 << Math.ceil(Math.log2(k)));
     anim = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); anim.setUsage(THREE.DynamicDrawUsage);
     fade = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); fade.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('aAnim', anim); geo.setAttribute('aFade', fade);
+    if (format.look) { look = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1); look.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aLook', look); if (oldLook) look.array.set(oldLook.array); }
     mesh = new THREE.InstancedMesh(geo, mat, cap); mesh.customDepthMaterial = depth; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     if (old) { mesh.instanceMatrix.array.set(old.instanceMatrix.array); anim.array.set(oldAnim.array); fade.array.set(oldFade.array); }
     mesh.frustumCulled = false; mesh.castShadow = true; mesh.userData.dynamicCaster = true; mesh.count = 0; mesh.name = variant?variant.prefix+'-vat':'monk-vat';
@@ -141,15 +146,15 @@ export function createMonkVat(scene, { fetchBytes = (u) => fetch(u).then((r) => 
     configure(on) { enabled = on; if (on) load(); if (mesh) mesh.visible = this.ready; },
     begin(brightness=1,light) { n = 0; uniforms.monkBrightness.value=brightness; uniforms.monkTintColor.value.fromArray(light?.tint??[1,1,1]); uniforms.monkLightDirection.value.fromArray(light?.direction??[0,1,0]); uniforms.monkLightStrength.value=light?.strength??0; },
     // matrix：替身的 matrixWorld；clip：vatClip 的结果；f：不透明度 0..1
-    add(matrix, clip, f, coverage=1, tint=1) {
+    add(matrix, clip, f, coverage=1, tint=1, turn=0) { // turn：头转多少（弧度）
       if (!this.ready || f <= 0.01 || coverage<=0) return;
       grow(n + 1);
-      mesh.setMatrixAt(n, matrix); anim.setXYZ(n, clip[0], clip[1], clip[2]); fade.setXYZ(n, Math.min(1, f),coverage,tint); n++;
+      mesh.setMatrixAt(n, matrix); anim.setXYZ(n, clip[0], clip[1], clip[2]); fade.setXYZ(n, Math.min(1, f),coverage,tint); look?.setX(n, turn); n++;
     },
     end() {
       if (!mesh) return;
       mesh.count = this.ready ? n : 0; mesh.visible = this.ready;
-      if (n) for(const attribute of [mesh.instanceMatrix,anim,fade]){
+      if (n) for(const attribute of [mesh.instanceMatrix,anim,fade,...(look?[look]:[])]){
         attribute.clearUpdateRanges();attribute.addUpdateRange(0,n*attribute.itemSize);attribute.needsUpdate=true;
       }
     },
