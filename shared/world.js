@@ -5,7 +5,7 @@
 //   大殿（区域）：42 × 28，门朝南，殿里坐几百人（蒲团数是后台设定 seats）
 //   香炉、灯台：大殿门前
 //   中轴大道：宽 16；两旁是院落（courts 座，后台设定），西、东、西、东……往南排
-//     每座院落 24 × 26：朝大道的门、露天中庭，最里面是讲堂（区域，8 × 14，门朝中庭）
+//     每座院落 24 × 26：朝大道的门、露天中庭，最里面是讲堂（区域，最北一排的两间 13 × 26，其余 8 × 26，门朝中庭）
 //   钟楼、佛塔：院落南边
 //   石栏：中间留 16 米的开口
 //   露天说法场：56 × 40，北边是讲座和菩提树（院子，照"最近 k 人"，不是区域）
@@ -25,8 +25,9 @@ const WALL = 0.4;             // 墙的半宽（含人物半径的余量）
 export const HALL = { x0: -21, x1: 21, z0: -74, z1: -46, door: 12 };
 export const AVENUE = 8;      // 大道的半宽
 export const STUPA_BAND = 6;  // 西南主塔外侧的地面比寺的西边界多扩几米（#360）
-export const COURT = { w: 24, d: 26, gap: 5, door: 6, lecture: 8, lectureDoor: 5, x0: 28 }; // x0：院落离中轴最近的那面墙
+export const COURT = { w: 24, d: 26, gap: 5, door: 6, lecture: 8, deep: 5, lectureDoor: 5, x0: 28 }; // x0：院落离中轴最近的那面墙；deep：最北一排的两间讲堂往外多深几米（8 → 13，各 50 个座位；temple-front#143）
 const ASSEMBLY = { hw: 28, d: 40 };
+const GROVE = [[9.4, -36.3], [17.6, -40.3], [24.1, -28.7], [11.5, -25], [18.7, -20.5], [8.8, -13.8], [23.4, -9.7], [10.6, -2.6], [19.1, 5.5], [9.3, 10.6]];
 
 // 一面直墙（x 或 z 固定），中间可以留一个门：gaps = [[from, to], ...]
 function wallX(x, z0, z1, gaps = []) { return splitWall(z0, z1, gaps).map(([a, b]) => box(x, (a + b) / 2, WALL, (b - a) / 2)); }
@@ -62,7 +63,8 @@ export function buildWorld({ courts = COURTS } = {}) {
   for (let i = 0; i < courts; i++) {
     const side = i % 2 === 0 ? -1 : 1, row = Math.floor(i / 2);
     const z0 = zTop + row * (C.d + C.gap), z1 = z0 + C.d, zc = (z0 + z1) / 2;
-    const xin = side * C.x0, xout = side * (C.x0 + C.w);       // 靠大道的墙、最外面的墙
+    const extra = i < 2 ? C.deep : 0;
+    const xin = side * C.x0, xout = side * (C.x0 + C.w + extra);       // 靠大道的墙、最外面的墙
     const xl = side * (C.x0 + C.w - C.lecture);                // 讲堂的内墙
     const [xa, xb] = side < 0 ? [xout, xin] : [xin, xout];
     const n = i + 1;
@@ -71,10 +73,10 @@ export function buildWorld({ courts = COURTS } = {}) {
     add(`court${n}Out`, wallX(xout, z0, z1));
     add(`court${n}Gate`, wallX(xin, z0, z1, [[zc - C.door / 2, zc + C.door / 2]]));            // 朝大道的门
     add(`lecture${n}Wall`, wallX(xl, z0, z1, [[zc - C.lectureDoor / 2, zc + C.lectureDoor / 2]])); // 讲堂朝中庭的门
-    add(`lecture${n}Seat`, box(side * (C.x0 + C.w - WALL - 1.2), zc, 1.2, 1.2));                // 讲坛（#76 讲经师坐在这里），贴着墙，不留走不出来的缝
+    add(`lecture${n}Seat`, box(side * (C.x0 + C.w + extra - WALL - 1.2), zc, 1.2, 1.2));                // 讲坛（#76 讲经师坐在这里），贴着墙，不留走不出来的缝
     const [lx0, lx1] = side < 0 ? [xout, xl] : [xl, xout];
     // lecture：讲坛的中心（y 是讲坛的高度）；yaw 是讲经师面向的方向 atan2(dx, dz)（0 = 朝南 +z），面向讲堂的门（#76）
-    const sx = side * (C.x0 + C.w - WALL - 1.2);
+    const sx = side * (C.x0 + C.w + extra - WALL - 1.2);
     regions[`lecture${n}`] = { poly: rect(lx0, z0, lx1, z1), door: { x: xl, z: zc, w: C.lectureDoor, nx: -side, nz: 0 }, lecture: { x: sx, y: 0.7, z: zc, yaw: Math.atan2(-side, 0) } };
   }
 
@@ -85,7 +87,7 @@ export function buildWorld({ courts = COURTS } = {}) {
   // 钟楼搬到东边（原来佛塔的位置）；佛塔搬到西南（#73 第 2 步，见下面）
   objects.bell = { x: 16, z: zBell, reach: 3.6 };
   blocks.bell = box(16, zBell, 2.2, 2.2);
-  const zRail = zBell + 6, xSite = C.x0 + C.w + 6;          // 寺的东西边界
+  const zRail = zBell + 6, xSite = C.x0 + C.w + C.deep + 6;   // 寺的东西边界
   // 西南主塔外侧（#360 维护者 12-03 实景反馈）：石栏以南的地面往西多扩 STUPA_BAND 米，佛塔西边能走的地方从 4 米宽成 10 米宽；
   // 西边的石栏跟着延长到新的边上，挡住扩出来的那一块和北边院落之间的角
   const xWest = xSite + STUPA_BAND;
@@ -132,6 +134,12 @@ export function buildWorld({ courts = COURTS } = {}) {
   // 大道两旁的石灯笼（每 16 米一对）
   for (let z = H.z1 + 14, k = 1; z < zRail - 2; z += 16, k++) { blocks[`lanternL${k}`] = box(-AVENUE + 0.6, z, 0.35, 0.35); blocks[`lanternR${k}`] = box(AVENUE - 0.6, z, 0.35, 0.35); }
 
+  // 大道和院落之间的林荫树（temple-front#143）：避开石灯笼、落叶堆、院落的门；东边那一排错开一点，不和西边对称。院落少、寺院短的时候只种到钟楼以北，不压到石栏和说法场
+  GROVE.forEach(([x, z], i) => {
+    if (z > zBell - 4) return;
+    blocks[`shadeTreeW${i}`] = box(-x, z, 0.79, 0.79);
+    blocks[`shadeTreeE${i}`] = box(x + 0.72, z + 1.06, 0.79, 0.79);
+  });
   return {
     walk: [[-xSite, H.z0], [xSite, H.z0], [xSite, zS], [-xWest, zS], [-xWest, zRail], [-xSite, zRail]], // 石栏以南往西多一块（#360）
     spawn: { x: 0, z: zS - 4, r: 1.5 },

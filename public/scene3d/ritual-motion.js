@@ -20,11 +20,11 @@ function tools(){
   return [merge(broom),merge(sticks)]
 }
 
-// The demo consumes the game's confirmed event and clock. No action or reward
-// can be sent from this renderer. The original model remains the load fallback.
+// 扫地、上香的细动作（temple-front#143）：只照服务器确认过的动作（p.anim）和它的时钟画，不送任何消息。
+// 资料约 1.2 MB，入寺以后才下载（不拖慢第一次入寺，amzzoo/temple#588）；没载到、载不到就照原来的动作。
 export function createMotion(scene,world,ground){
   const slots=[],clips={},direction=new T.Vector3(),tmp=new T.Object3D()
-  let assets,dead=false,count=0
+  let assets,dead=false,count=0,asked=false
   const [broomGeo,stickGeo]=tools(),mat=flatMaterial()
   const leafGeo=new T.OctahedronGeometry(1),leafMat=new T.MeshLambertMaterial()
   const load=async()=>{
@@ -41,7 +41,6 @@ export function createMotion(scene,world,ground){
       if(!dead)clips[key]={...desc[key],data}
     }))
   }
-  load().catch(e=>console.warn('Using original action',e))
   function makeSlot(){
     const root=new T.Group(),g=new T.BufferGeometry(),v=new T.BufferAttribute(new Float32Array(VAT.verts*3),3).setUsage(T.DynamicDrawUsage)
     g.setIndex(assets.index);g.setAttribute('uv',assets.uv);g.setAttribute('position',v)
@@ -98,15 +97,17 @@ export function createMotion(scene,world,ground){
     return true
   }
   return {
-    frame(on,S,me,actors,t){
+    // plain(id)：这个人是不是第一套外观。资料照第一套的网格录的，第二套的人照旧用原来的动作，不会扫一下地就换了样子
+    frame(on,S,me,actors,t,plain=()=>true){
       for(const s of slots)s.root.visible=false
       count=0
       if(!on)return false
       const own=S.people.get(S.me)
-      const playing=own&&me.visible&&play(own,me.position.x,me.position.z,me.rotation.y,t)
+      if(own&&!asked){asked=true;load().catch(e=>console.warn('[3d] 新动作没有载到，照原来的动作画',e))}
+      const playing=own&&me.visible&&plain(S.me)&&play(own,me.position.x,me.position.z,me.rotation.y,t)
       for(let i=actors.length-1;i>=0;i--){
         const a=actors[i],p=S.people.get(a.proxy?.userData.id)
-        if(p&&a.opacity>.98&&Math.hypot(a.x-me.position.x,a.z-me.position.z)<14&&play(p,a.x,a.z,a.yaw,t))actors.splice(i,1)
+        if(p&&a.opacity>.98&&plain(a.id)&&Math.hypot(a.x-me.position.x,a.z-me.position.z)<14&&play(p,a.x,a.z,a.yaw,t))actors.splice(i,1)
       }
       return playing
     },

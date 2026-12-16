@@ -11,11 +11,9 @@ import {geometryKey,packGeometry} from '../public/scene3d/geometry-data.js';
 const {geometryJobs,buildGeometryJob}=await import('../public/scene3d/temple.js');
 const root=fileURLToPath(new URL('../',import.meta.url));
 const folder=path.join(root,'public/scene-data');
-const options=defaults(),manifest={version:geometryVersion(root),worlds:{}};
-for(const world of [buildWorld(),buildWorld({spacious:true})]){
+const world=buildWorld(),options=defaults();
 const signature=await geometryKey(world,options);
-if(manifest.worlds[signature])continue; // Before private layout sync both calls return the same world.
-manifest.worlds[signature]={};
+const manifest={version:geometryVersion(root),worlds:{[signature]:{}}};
 fs.mkdirSync(folder,{recursive:true});
 for(const job of geometryJobs(world)){
   if(job.id==='entrance')continue;
@@ -25,11 +23,10 @@ for(const job of geometryJobs(world)){
   manifest.worlds[signature][job.id]=hash;
   for(const {geometry} of records)geometry.dispose();
 }
-}
 const filename=path.join(folder,'manifest.json');
 fs.writeFileSync(filename+'.tmp',JSON.stringify(manifest,null,2)+'\n');
 fs.renameSync(filename+'.tmp',filename);
-const kept=new Set(Object.values(manifest.worlds).flatMap(jobs=>Object.values(jobs)).map(hash=>hash+'.bin'));
+const kept=new Set(Object.values(manifest.worlds[signature]).map(hash=>hash+'.bin'));
 for(const entry of fs.readdirSync(folder)){
   if(/^[0-9a-f]{64}\.bin$/.test(entry)&&!kept.has(entry))fs.unlinkSync(path.join(folder,entry));
 }

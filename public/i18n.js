@@ -922,6 +922,21 @@ const branchesWords={
   "hi": "शाखाओं में बँटता तना"
 };
 for(const [lang,w] of Object.entries(branchesWords))I18N[lang].fx_branches=w;
+// 新院落（temple-front#143）：院落画面、花粉、扫地和上香的新动作（distance、density 共用已有的词条）
+const courtyardWords={
+  zh:['院落细节（讲堂、大殿、山门、花草）','晴天飘的花粉','扫地、上香的细动作'],
+  'zh-Hant':['院落細節（講堂、大殿、山門、花草）','晴天飄的花粉','掃地、上香的細動作'],
+  en:['Courtyard detail (halls, gate, plants)','Drifting pollen on clear days','Detailed sweeping and incense motions'],
+  ja:['境内の細部（講堂・大殿・山門・草花）','晴れた日に舞う花粉','掃除と焼香の細かな動き'],
+  ko:['경내 세부 (강당, 대전, 산문, 화초)','맑은 날 떠다니는 꽃가루','쓸기와 향 올리기의 세밀한 동작'],
+  vi:['Chi tiết sân chùa (giảng đường, chính điện, cổng, cây cỏ)','Phấn hoa bay khi trời trong','Động tác quét sân, dâng hương chi tiết'],
+  th:['รายละเอียดลานวัด (ศาลาธรรม วิหาร ซุ้มประตู ต้นไม้ดอกไม้)','ละอองเกสรลอยในวันฟ้าใส','ท่ากวาดลานและจุดธูปแบบละเอียด'],
+  my:['ကျောင်းဝင်းအသေးစိတ် (တရားဟောခန်းမ၊ ဂန္ဓကုဋီ၊ မုခ်ဦး၊ ပန်းပင်များ)','ကြည်လင်သောနေ့တွင် လွင့်နေသော ဝတ်မှုန်','တံမြက်လှည်းခြင်း၊ အမွှေးတိုင်ပူဇော်ခြင်း အသေးစိတ်လှုပ်ရှားမှု'],
+  km:['លម្អិតទីធ្លាវត្ត (សាលាធម៌ ព្រះវិហារ ក្លោងទ្វារ រុក្ខជាតិ)','លម្អងផ្កាអណ្តែតនៅថ្ងៃមេឃស្រឡះ','ចលនាបោសទីធ្លា និងអុជធូបលម្អិត'],
+  si:['මළු විස්තර (දේශනා ශාලා, මහ විහාරය, දොරටුව, මල් පැළ)','පැහැදිලි දිනවල පාවෙන මල් රේණු','ඇමදීමේ සහ හඳුන්කූරු පිදීමේ සියුම් චලන'],
+  hi:['प्रांगण का विवरण (सभागृह, मुख्य मंदिर, द्वार, पौधे)','साफ़ मौसम में उड़ता पराग','झाड़ू और अगरबत्ती की बारीक गतियाँ'],
+};
+for(const [lang,w] of Object.entries(courtyardWords))[I18N[lang].fx_courtyard,I18N[lang].fx_pollen,I18N[lang].fx_ritualMotion]=w;
 
 const renderTestKeys=["banner", "title", "count", "entrance", "plaza", "exit", "loading", "model_off", "assets_failed", "unavailable", "population", "wait_population", "scene", "actors"];
 const renderTestWords={

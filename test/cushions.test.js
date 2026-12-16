@@ -46,7 +46,7 @@ test('each cushion has a valid path and faces the front of its room',async()=>{
  const {walkable,clearPath,findPath}=await import('../shared/room.js');
  try{for(const courts of [0,1,4,7]){
   const world=setWorld({courts});const layout=cushionLayout(world);
-  assert.equal(layout.reduce((n,r)=>n+r.points.length,0),144+20*courts);
+  assert.equal(layout.reduce((n,r)=>n+r.points.length,0),144+20*courts+30*Math.min(2,courts)); // 最北一排的两间讲堂深 13 米、各 50 个（temple-front#143）
   for(const r of layout)for(const p of r.points){
    assert.ok(walkable(p.x,p.z));const legs=findPath(world.spawn,p);assert.ok(legs);
    let prev=world.spawn;for(const next of legs){assert.ok(clearPath(prev,next));prev=next;}
@@ -57,7 +57,7 @@ test('each cushion has a valid path and faces the front of its room',async()=>{
  }}finally{setWorld({});}
 });
 test('Hall distant meshes keep the same indexed seats and recover on approach',()=>{
- const world=buildWorld({spacious:true}),scene=new THREE.Scene(),set=createCushions(scene,world)
+ const world=buildWorld(),scene=new THREE.Scene(),set=createCushions(scene,world)
  const h=set.meshes.find(m=>m.userData.room==='hall'),near=h.geometry
  const before=h.instanceMatrix.array.slice(),ids=h.userData.cushions
  set.distanceLOD({z:-20},true)

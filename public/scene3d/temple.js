@@ -596,7 +596,7 @@ export function createCushions(scene,world,{anisotropy=1}={}){
     matMesh.instanceMatrix.needsUpdate=true;matMesh.computeBoundingSphere();matMesh.receiveShadow=true;matMesh.castShadow=false;
     scene.add(matMesh);
   }
-  // Same instance ids, footprint, top height and UVs for distant cushions.
+  // 大殿外面看殿里的蒲团只画成扁盒子（新院落的屋顶不剖开，远看分不出来）：编号、占地、顶面高度都不变
   let farMat=null
   return {layout,meshes,mats:matMesh,styles:kits,
     distanceLOD(eye,on){

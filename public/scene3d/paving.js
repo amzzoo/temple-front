@@ -7,6 +7,9 @@ import {patchLampLight} from './lamp-light.js';
 
 // 中轴（amzzoo/temple#73 第 2 步，那烂陀原型）：殿前到山门一条 4.8 m 的石板路，两旁是 17 m 宽的夯土带（只是画面，能不能走照旧看 WORLD）
 export const AXIS={road:4.8,earth:17};
+// 讲堂 1、2 门前的铺石（temple-front#143）：along 沿立面离门中心几米，out 往院里几米。铺砖（courtyard-art.js）和撒草、碎石、落叶（scatter.js）都照这一份
+export const onApron=(along,out)=>out>0&&(Math.abs(along)<11.75&&out<4.65||Math.abs(along)<3.7&&out<15.5);
+export const lecturePaved=(x,z,world)=>['lecture1','lecture2'].some(k=>{const d=world.regions?.[k]?.door;return !!d&&onApron(z-d.z,(x-d.x)*d.nx);});
 const ROAD_WIDTH=AXIS.road, COLUMNS=7, BEVEL=.003;
 // 夯土带：压实的黄土，带一点斑驳（每格颜色略有不同）；跟着地势起伏，比地面高一点点，不和地面打架
 // 两边的边缘不是直线（amzzoo/temple#74，原型的"道路边缘不规则过渡"）：最外两列顶点照沿路方向的平滑噪声往里收 0–EDGE_WOBBLE 米，

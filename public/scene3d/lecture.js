@@ -80,6 +80,7 @@ export function createLectureStage(scene,world,{loadBuddha=loadPlazaBuddha,onBud
   };
   return {
     places,
+    // 新院落（temple-front#143）：前两间讲堂的牌匾缩小、挂到门楣上，不立柱子；关掉就放回原来的位置
     hangPlaques(on){
       for(const {root,d,home,id} of signs){
         if(id!=='lecture1'&&id!=='lecture2')continue

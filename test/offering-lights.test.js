@@ -154,7 +154,7 @@ test('近灯投影：投影范围里有人在走、在做动作、刚起身才�
 test('夜间光影（近灯投影）默认开、手机均衡档也开、省电档关；旧版存的设定照新默认，省电档的照旧', () => {
   assert.equal(defaults().lampShadows.on,true);
   assert.equal(defaults(true).lampShadows.on,true);
-  assert.equal(defaults().sunShadows.on,false,'不顺带开白天的实时太阳阴影');
+  assert.equal(defaults().sunShadows.on,true,'新院落（front#143）：电脑默认开实时太阳阴影');assert.equal(defaults(true).sunShadows.on,false,'手机照旧关');
   assert.equal(presetPatch('saver').lampShadows.on,false);
   assert.equal(matchPreset(defaults()),'balanced');assert.equal(matchPreset(defaults(true),true),'balanced');
   const old={...defaults(),lampShadows:{on:false}};delete old.lampLight;
@@ -169,6 +169,16 @@ test('夜间光影（近灯投影）默认开、手机均衡档也开、省电�
     assert.equal(m.lampShadows.on,false,'旧版省电档：近灯投影照旧关');
     assert.equal(m.lampLight.on,false,'旧版省电档：新的远处灯火照明也跟着关');
     assert.equal(matchPreset(m,mobile),'saver','迁移以后还是省电档');
+  }
+  // rev 2 存的（还没有新院落的三项，front#143）：太阳阴影的旧默认「关」换成新默认；自己开过、调过解析度的照旧；省电档的新三项也关
+  for(const mobile of [false,true]){
+    const rev2={...defaults(mobile),sunShadows:{on:false,resolution:1024},lampShadows:{on:false},rev:2},saved2={...defaults(mobile),...presetPatch('saver',mobile),rev:2};
+    for(const id of ['courtyard','pollen','ritualMotion']){delete rev2[id];delete saved2[id];}
+    const a=normalizeEffects(migrateEffects(rev2,mobile),mobile),b=normalizeEffects(migrateEffects(saved2,mobile),mobile);
+    assert.equal(a.sunShadows.on,!mobile);assert.equal(a.courtyard.on,true);assert.equal(a.ritualMotion.on,true);
+    assert.equal(a.lampShadows.on,false,'rev 2 起近灯投影的「关」是访客自己选的');
+    assert.equal(matchPreset(b,mobile),'saver');assert.equal(b.courtyard.on,false);assert.equal(b.sunShadows.on,false);
+    assert.deepEqual(normalizeEffects(migrateEffects({...rev2,sunShadows:{on:true,resolution:512}},mobile),mobile).sunShadows,{on:true,resolution:512});
   }
   const tuned={...old,bricks:{on:false}};
   assert.equal(normalizeEffects(migrateEffects(tuned)).lampLight.on,true,'不是省电档：新的一项照默认开');
