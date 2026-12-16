@@ -126,9 +126,12 @@ const result = await ev(`(async () => {
   for (let i = 0; i < 120 && !(art().restyled && clips() === 2); i++) await s(250);
   if (!art().restyled) return { ok: false, why: '新院落没有换上（' + JSON.stringify(art()) + '）' };
   if (clips() !== 2) return { ok: false, why: '扫地、上香的新动作没有载到（' + clips() + ' / 2）' };
-  js.scene.effects.configure({ courtyard: { on: false } }); await s(600);
+  const until = async (fn) => { for (let i = 0; i < 80 && !fn(); i++) await s(250); return fn(); }; // 软件绘图一帧可能要一秒多，等到变了为止
+  const artStats = js.scene.debug.stats(), offAt = performance.now();
+  js.scene.effects.configure({ courtyard: { on: false } }); await until(() => !art().restyled);
   if (art().restyled) return { ok: false, why: '关掉新院落没有换回原来的画法' };
-  js.scene.effects.configure({ courtyard: { on: true } }); await s(600);
+  const offMs = Math.round(performance.now() - offAt); await s(1500); const plainStats = js.scene.debug.stats();
+  js.scene.effects.configure({ courtyard: { on: true } }); await until(() => art().restyled);
   if (!art().restyled) return { ok: false, why: '再打开新院落没有换上' };
   // 同一条连线上重建一次画面（#414 换地图的做法：拆掉旧的、在同一个 renderer 上建新的）：还在入寺状态、照样画得出来
   let rebuilt = null;
@@ -147,10 +150,10 @@ const result = await ev(`(async () => {
     if (st.geometries !== 0 || st.textures > 1) return { ok: false, why: '拆掉画面以后还有 ' + st.geometries + ' 个几何、' + st.textures + ' 张贴图没放掉（原来 ' + geo0 + ' / ' + tex0 + '）' };
     freed = geo0 + ' 个几何、' + (tex0 - st.textures) + ' 张贴图';
   }
-  return { ok: true, status: js.S.status, people: js.S.people.size, calls: stats && stats.calls, triangles: stats && stats.triangles, detail: notice.hidden ? 'done' : notice.textContent, freed, rebuilt, handTap: handTap.seen };
+  return { ok: true, art: '开 ' + artStats.calls + ' 次 draw、' + artStats.triangles + ' 面，关 ' + plainStats.calls + ' 次、' + plainStats.triangles + ' 面，切换 ' + offMs + ' ms', status: js.S.status, people: js.S.people.size, calls: stats && stats.calls, triangles: stats && stats.triangles, detail: notice.hidden ? 'done' : notice.textContent, freed, rebuilt, handTap: handTap.seen };
 })()`);
 if (!result?.ok) fail((result?.why || '页面里的检查没有跑完') + (errors.length ? '\n  ' + [...new Set(errors)].slice(0, 10).join('\n  ') : ''));
 if (errors.length) fail('有未处理的例外：\n  ' + [...new Set(errors)].slice(0, 10).join('\n  '));
 if (!(result.calls > 0)) fail('入寺了但没有画任何东西（draw calls = ' + result.calls + '）');
-console.log(`✔ 冒烟通过：${result.status}、${result.people} 个人、${result.calls} 次 draw、${result.triangles} 个三角面，细节 ${result.detail}，${result.rebuilt ? '重建一次 ' + result.rebuilt + '，' : ''}${result.freed ? '拆掉时放掉 ' + result.freed + '，' : ''}没有例外，手指和点一下一致（试到 ${Object.entries(result.handTap || {}).map(([k, v]) => k + ' ' + v).join('、')}）`);
+console.log(`✔ 冒烟通过：${result.status}、${result.people} 个人、${result.calls} 次 draw、${result.triangles} 个三角面，细节 ${result.detail}，新院落 ${result.art}，${result.rebuilt ? '重建一次 ' + result.rebuilt + '，' : ''}${result.freed ? '拆掉时放掉 ' + result.freed + '，' : ''}没有例外，手指和点一下一致（试到 ${Object.entries(result.handTap || {}).map(([k, v]) => k + ' ' + v).join('、')}）`);
 cleanup(); process.exit(0);
