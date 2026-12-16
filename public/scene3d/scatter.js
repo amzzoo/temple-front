@@ -1,11 +1,11 @@
 import * as THREE from '../vendor/three.module.min.js';
 import {bounds,seeded,inPolygon} from './effects-config.js';
-import {AXIS} from './paving.js';
+import {AXIS,lecturePaved} from './paving.js';
 // 固定随机种子，分块实例化。密度变化重建；距离变化仅切可见性。
-// clear：中轴两边留空的半宽。石板路（AXIS.road）上不撒；草连夯土带（AXIS.earth，#73 第 2 步）也不长
+// clear：中轴两边留空的半宽。石板路（AXIS.road）和讲堂门前的铺石上不撒；草连夯土带（AXIS.earth，#73 第 2 步）也不长
 export function scatterPoints(world,count,seed,clear=AXIS.road/2+.1){const random=seeded(seed),b=bounds(world.walk),out=[],blocks=Object.values(world.blocks).map(p=>bounds(p)),rooms=Object.values(world.regions||{});
  for(let i=0;i<count*12&&out.length<count;i++){const x=b.x0+random()*(b.x1-b.x0),z=b.z0+random()*(b.z1-b.z0);
-  if(Math.abs(x)<clear||!inPolygon(x,z,world.walk)||blocks.some(p=>x>p.x0-.3&&x<p.x1+.3&&z>p.z0-.3&&z<p.z1+.3)||rooms.some(r=>inPolygon(x,z,r.poly)))continue;
+  if(Math.abs(x)<clear||!inPolygon(x,z,world.walk)||blocks.some(p=>x>p.x0-.3&&x<p.x1+.3&&z>p.z0-.3&&z<p.z1+.3)||rooms.some(r=>inPolygon(x,z,r.poly))||lecturePaved(x,z,world))continue;
   out.push({x,z,scale:.6+random()*.8,angle:random()*Math.PI*2});
  }return out;}
 export function createScatter(scene,world,kind,options,heightAt=()=>0){

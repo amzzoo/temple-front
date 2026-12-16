@@ -5,6 +5,7 @@ import {foothills} from './ridges.js'
 import * as T from '../vendor/three.module.min.js'
 
 import {pollen} from './morning.js'
+import {onApron} from './paving.js'
 import {canopyMap,beams,hall,daylight} from './interior.js'
 const TAU = 2 * Math.PI
 export const TREE_HEIGHT = 1.32 // 树高「参天」：比原来画的高三成二（维护者看过预览）
@@ -363,7 +364,7 @@ function* court(scene,region,grove,effects,world){
     const z=.54+j*.66
     for(let i=-11;i<=11;i++){
       const x=i*1.01
-      if(Math.abs(x)>3.4 && z>4.32)continue
+      if(!onApron(Math.abs(x)+.5,z+.33))continue
       const trim=Math.abs(x)>2.7&&z>4.3
       put('tile',trim?ochre:pick(tiles),x,.012,z,1.003,1,.653)
     }

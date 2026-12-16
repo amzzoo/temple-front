@@ -97,3 +97,15 @@ test('新动作：入寺以前不下载；关掉不下载；载不到照原来�
     motion.dispose();
   } finally { globalThis.fetch = old; console.warn = warn; }
 });
+
+test('讲堂门前的铺石上不长草、不撒碎石落叶；铺的砖还是原来那些格', async () => {
+  const { onApron, lecturePaved } = await import('../public/scene3d/paving.js'), { scatterPoints } = await import('../public/scene3d/scatter.js'), WORLD = buildWorld({ courts: 4 });
+  const { x, z, nx } = WORLD.regions.lecture1.door;
+  assert.ok(lecturePaved(x + nx * 8, z, WORLD) && lecturePaved(x + nx * 2, z + 9, WORLD), '门前的路、立面前的一条都算铺石');
+  assert.ok(!lecturePaved(x + nx * 8, z + 6, WORLD) && !lecturePaved(x - nx * 2, z, WORLD), '路两旁的院子、讲堂里面不算');
+  for (const seed of [734, 735, 736]) assert.equal(scatterPoints(WORLD, 3000, seed).filter((p) => lecturePaved(p.x, p.z, WORLD)).length, 0, '种子 ' + seed);
+  for (let j = 0; j < 23; j++) for (let i = -11; i <= 11; i++) {
+    const u = Math.abs(i * 1.01), v = 0.54 + j * 0.66;
+    assert.equal(onApron(u + 0.5, v + 0.33), !(u > 3.4 && v > 4.32), `第 ${i} 列第 ${j} 排`);
+  }
+});
