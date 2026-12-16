@@ -68,6 +68,14 @@ export function pickSigns(list, shown = new Set()) {
 const SIGN = { w: 480, h: 168, tall: 0.5, min: 36, max: 64, gap: 0.1 }; // 图的大小；世界里多高（米）；画面上最矮、最高几像素（CSS）；离头顶多远
 const NONE = Object.freeze([]);
 
+// 两行字画在木牌上；字太长就压窄，不超出牌子
+export function paintSign(canvas, text) {
+  const c = canvas.getContext('2d'), lines = text.split('\n'); canvas.width = SIGN.w; canvas.height = SIGN.h;
+  c.fillStyle = '#3a2a1c'; c.fillRect(0, 0, SIGN.w, SIGN.h); c.strokeStyle = '#b8955a'; c.lineWidth = 6; c.strokeRect(5, 5, SIGN.w - 10, SIGN.h - 10);
+  c.fillStyle = '#f2dfae'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  lines.forEach((l, i) => { c.font = `bold ${i ? 56 : 62}px sans-serif`; c.fillText(l, SIGN.w / 2, SIGN.h * (i + 0.5 + (i ? -0.04 : 0.04)) / lines.length, SIGN.w - 36); });
+}
+
 export function createTempleMonks(scene, world, { heightAt = () => 0, groundAt = heightAt, word = () => '', vatOptions } = {}) {
   if (!monkCushions(world).length) return { update: () => {}, positions: () => NONE, busy: () => false, debug: () => null, dispose() {} }; // 竹林精舍没有
   const vat = createMonkVat(scene, { ...vatOptions, variant: MONK3 });
@@ -78,14 +86,7 @@ export function createTempleMonks(scene, world, { heightAt = () => 0, groundAt =
   const matrix = new THREE.Matrix4(), sphere = new THREE.Sphere(new THREE.Vector3(), 1.1), v = new THREE.Vector3();
   let text = '', figures = NONE, shown = new Set(), drawn = 0;
 
-  function letter(next) {
-    if (next === text) return; text = next;
-    const c = canvas.getContext('2d'), lines = next.split('\n');
-    c.fillStyle = '#3a2a1c'; c.fillRect(0, 0, SIGN.w, SIGN.h); c.strokeStyle = '#b8955a'; c.lineWidth = 6; c.strokeRect(5, 5, SIGN.w - 10, SIGN.h - 10);
-    c.fillStyle = '#f2dfae'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    lines.forEach((l, i) => { c.font = `bold ${i ? 56 : 62}px sans-serif`; c.fillText(l, SIGN.w / 2, SIGN.h * (i + 0.5 + (i ? -0.04 : 0.04)) / lines.length, SIGN.w - 36); });
-    texture.needsUpdate = true;
-  }
+  const letter = (next) => { if (next === text) return; text = next; paintSign(canvas, next); texture.needsUpdate = true; };
   // 脚下：殿外照地面、石板的顶面；殿里是石板，中间走道铺着地毯
   const floor = (x, z) => (z < door.z ? Math.max(heightAt(x, z), PAVING_TOP + (Math.abs(x) < 1.5 ? 0.01 : 0)) : groundAt(x, z));
 
