@@ -16,6 +16,6 @@ npm start
 
 ## 同步
 
-`public/` 由本仓库开发，审核后的 main 由私有侧导入；`shared/` 是私有仓库的只读副本，不在这里改。后端集成、安全测试与部署由私有侧完成。GitHub Pages 不启用，正式测试站仍是 jingshan.org。
+`public/` 由本仓库开发，审核后的 main 由私有侧导入；`shared/` 是私有仓库的只读副本，不在这里改。要跟着私有侧的分支更新时，只拿这里已经有的那几个档，不整个文件夹复制（私有侧的 `shared/` 还有只给服务器用的档）；推分支之前先跑 `npm run audit`，多出来的档会报错。后端集成、安全测试与部署由私有侧完成。GitHub Pages 不启用，正式测试站仍是 jingshan.org。
 
 详见 [来源](docs/SOURCE.md) 和 [公开审核](docs/AUDIT.md)。
