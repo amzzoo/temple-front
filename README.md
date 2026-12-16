@@ -2,6 +2,31 @@
 
 与私有 Temple 项目共用完整浏览器客户端和真实共享规则。前端在本仓库独立开发，不需要服务器凭据。
 
+## 菩提树试景分支交接
+
+以公开 main 的 fdecfa0 为基线。此分支供整合，请先在临时副本验证。直接启动原仓库会使用未扩建的只读地图。下面的命令只给临时副本应用地图补丁，需 Node.js 22、Git 和 tar。
+
+```sh
+(
+  set -e
+  trial=$(mktemp -d)
+  git archive HEAD | tar -x -C "$trial"
+  cd "$trial"
+  git apply docs/bodhi-layout.patch
+  node scripts/prebuild-scene-geometry.mjs
+  node --test test/_bodhi-preview.js test/scene-data.test.js test/scene3d.test.js test/cushions.test.js
+  PORT=4200 node scripts/serve.mjs
+)
+```
+
+[看大殿和菩提树](http://127.0.0.1:4200/?demo&enter&visit=hall&weather=clear&hour=8.5)。默认参天（132%），可切换挺拔、舒展。保留山脊、外围疏林、讲堂与大殿室内。扫地、上香使用新动作，其他动作沿用原版。搬砖样片尚未接入，本分支只带两个实际加载的动作资源。
+
+### 合并前
+
+1. 私有维护者先在私有仓库的分支核对并应用本分支的 `docs/bodhi-layout.patch`（只改 `shared/world.js`）。同步 shared 回前端后无需重复打补丁。新布局由 `spacious` 控制，默认关闭。前两间讲堂从 8 米加深至 13 米，座位从每间 20 增至 50。核对碰撞、寻路、旧坐标与座位迁移、重连及多人状态。
+2. 前端在同步后重建两套几何缓存，运行上面的测试和 npm test、npm run audit、npm run smoke。核实私有端可提供 public/court 的三个文件、资源校验与缓存版本。验证手机性能、第二套人物外观和动作降级。
+3. 当前新场景及动作仅由 demo 与 visit 启用。正式接入时让客户端和服务器按同一地图版本选择布局，将美术、动作和参天默认值从预览入口解耦，去掉演示导航。私有同步只导入 public/，不会复制本说明、补丁、测试或构建脚本。合并公开 main 会触发私有同步，确认以上事项后再合并。
+
 ## 本地运行
 
 Node.js 22 或更新版本：

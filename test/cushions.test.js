@@ -56,3 +56,18 @@ test('each cushion has a valid path and faces the front of its room',async()=>{
   }
  }}finally{setWorld({});}
 });
+test('Hall distant meshes keep the same indexed seats and recover on approach',()=>{
+ const world=buildWorld({spacious:true}),scene=new THREE.Scene(),set=createCushions(scene,world)
+ const h=set.meshes.find(m=>m.userData.room==='hall'),near=h.geometry
+ const before=h.instanceMatrix.array.slice(),ids=h.userData.cushions
+ set.distanceLOD({z:-20},true)
+ assert.equal(h.geometry.index.count/3,12)
+ assert.equal(h.count,144)
+ assert.deepEqual(h.instanceMatrix.array,before)
+ assert.equal(h.userData.cushions,ids)
+ set.distanceLOD({z:-45},true)
+ assert.equal(h.geometry,near)
+ set.distanceLOD({z:-20},false)
+ assert.equal(h.geometry,near)
+ set.dispose()
+})

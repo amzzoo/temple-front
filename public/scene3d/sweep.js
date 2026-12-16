@@ -14,6 +14,7 @@ import { walkable as walkableIn } from '../shared/room.js';
 const walkable = (x, z, w) => !w.walk || walkableIn(x, z, w); // 没有可走范围的（测试用的小地图）都算走得到
 
 const C = [0xb5852f, 0x9a6a2a, 0xc79a45, 0x7d5a2a];
+export const pileOffset=i=>OFF[i]??OFF[0];
 const OFF = [[0, 0], [0.7, 0.45], [-0.65, 0.5]]; // 第几堆放在哪里（离那处的中心）
 const PILE = 2.2;          // 一堆的缩放：远处也看得出来
 export const PATCH = 1.7;  // 黄土那块的半径（米）

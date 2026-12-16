@@ -1,3 +1,5 @@
+import {pileOffset} from './scene3d/sweep.js';
+import {visit} from './scene3d/visits.js';
 // 静山寺 · 入口：连线、界面、动作。
 // 诚实原则：① 生产环境里，画面上的每个人都对应一个真实连线；演示模式只能显式打开，并一直显示横幅。
 //           ② 连不上时不画别人、不显示人数。③ 所有"成功"提示都等服务器确认后才出现。
@@ -19,7 +21,7 @@ import { applyCrowd } from './shared/crowd.js';
 import { mountEffectsPanel } from './scene3d/effects-panel.js';
 import { createEnvironment, formatHour } from './scene3d/environment.js';
 import { parseCommand, keyMap, setKey, singlePress, actionForKey, aliases, COMMANDS } from './commands.js';
-import { posAt, approachPerson, regionAt, doorNear } from './shared/room.js';
+import { posAt, approachPerson, regionAt, doorNear, walkable, findPath } from './shared/room.js';
 
 // 入寺各阶段的时间（amzzoo/temple#588）：入寺 15 秒还没拿到快照，就在 Console 印一行 [jingshan entry slow]（只印、不送服务器）。
 // 印的时候才看 env，那时下面的 S、conn 早就有了
@@ -156,7 +158,9 @@ const sceneOpts = {
 // 院落数（#73，后台设定 courts）：先跟服务器拿画面要用的设定，照它换地图，再建 3D 画面。
 // 拿不到（例如没有服务器的演示页、3 秒没回音）就用默认的地图；之后快照的 cfg 不一样，会重新载入一次（见 handle 的 snapshot）
 const BOOT_CFG = await fetch('/cfg.json', { cache: 'no-store', signal: AbortSignal.timeout?.(3000) }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
-if (Number.isInteger(BOOT_CFG.courts) && BOOT_CFG.courts !== WORLD.courts) setWorld({ courts: BOOT_CFG.courts });
+const spacious = qp.has('demo') && qp.has('visit') && !qp.has('classic');
+if(spacious)setWorld({courts:BOOT_CFG.courts,spacious});
+else if (Number.isInteger(BOOT_CFG.courts) && BOOT_CFG.courts !== WORLD.courts) setWorld({ courts: BOOT_CFG.courts });
 entryTiming.mark('cfg');
 let renderTestCounts=[];
 if(RENDER_TEST){
@@ -305,11 +309,29 @@ function leafCount(n) {
   const L = S.leaves, s = L?.spots?.[n]; if (!s) return null;
   return s[0] >= L.cap ? L.cap : Math.min(L.cap, s[0] + Math.floor(Math.max(0, Date.now() + S.offset - s[1]) / L.regrow));
 }
+if(qp.has('demo')&&qp.has('visit'))document.addEventListener('temple-visit',({detail})=>{
+  if(S.status!=='demo'||!S.me)return;
+  if(detail==='sweep')sweepAt(3);
+
+  if(detail==='enter'){
+    const key=qp.get('visit'),r=WORLD.regions[key==='west'?'lecture1':key==='east'?'lecture2':'hall']
+    const {x,z,nx,nz}=r.door,d=key==='hall'?12:6
+    walker.to({x:x-d*nx,z:z-d*nz},null,()=>toast(t('blocked')))
+  }
+})
 function sweepAt(n) {
   if (!canAct()) return toast(t('offline_act'));
   if (!leafCount(n)) return toast(t('sweep_clean'));
-  walker.toObject('leaf' + n, () => { const s = leafCount(n); if (s !== null && canAct()) send({ t: 'do', a: 'sweep', n, s }); },
-    (r) => { if (r !== 'rate') toast(t(r === 'offline' ? 'offline_act' : 'blocked')); });
+  const done = () => { const s = leafCount(n); if (s !== null && canAct()) send({ t: 'do', a: 'sweep', n, s }); };
+  const failed=r=>{if(r!=='rate')toast(t(r==='offline'?'offline_act':'blocked'))}
+  if(spacious){
+    const o=WORLD.objects['leaf'+n],p=posAt(S.people.get(S.me),Date.now())
+    const [x,z]=pileOffset(leafCount(n)-1)
+    const pt={x:Math.round((o.x+x)*100)/100,z:Math.round((o.z+z+.61)*100)/100}
+    if(walkable(pt.x,pt.z)&&Math.hypot(pt.x-p.x,pt.z-p.z)<.05){walker.cancel();return done()}
+    if(walkable(pt.x,pt.z)&&findPath(p,pt))return walker.to(pt,done,failed)
+  }
+  walker.toObject('leaf'+n,done,failed)
 }
 // 绕塔（amzzoo/temple#360）：点佛塔西边的石板 → 选 1 / 3 / 7 圈 → 走到起点，照顺时针的路线一段一段走（每段照样等服务器确认）。
 // 点别处、做别的动作、断线就停（walk.js 照旧作废这次走路），不会留下过期的移动
@@ -724,7 +746,7 @@ function handle(m) {
       // 换地图（#414）：快照的 map 和画面现在的不一样（传送过去了、或重新整理时人在别张图）。先换 WORLD，再在同一条连线上重建画面；
       // 快照里的人（下面照常放进 S.people）就是新地图的人，旧地图的人不会留在画面上（诚实原则 1、2）
       const map = typeof m.map === 'string' ? m.map : 'nalanda';
-      if (map !== S.map) { setWorld({ map, courts: CFG.courts }); S.map = map; S.switchMs = rebuildScene(); }
+      if (map !== S.map) { setWorld({ map, courts: CFG.courts,spacious }); S.map = map; S.switchMs = rebuildScene(); }
       if (map === 'nalanda' && Number.isInteger(CFG.courts) && CFG.courts !== WORLD.courts) { // 院落数只有那烂陀寺有
         // 记下"这个值已经重载过"（public/reload-mark.js）：同一个值只自动重载一次，不会一直重载（#97）
         if (!reloadedFor(store, location, CFG.courts)) { markReload(store, location, CFG.courts); location.reload(); return; }
@@ -796,7 +818,7 @@ function ev(m) {
   switch (m.a) {
     case 'sweep': { // 落叶（#368）：大家看到同一处少了一堆；扫的人扫地；自己扫的才说
       if (S.leaves?.spots && Number.isInteger(m.n) && m.n < S.leaves.spots.length) S.leaves.spots[m.n] = m.spot;
-      const p = S.people.get(m.by); if (p) startAct(p, 'sweep', m.t0);
+      const p = S.people.get(m.by); if (p) { startAct(p, 'sweep', m.t0); if(p.anim){p.anim.spot=m.n;p.anim.pile=m.spot?.[0]??0;} }
       if (m.by === me) toast(t(m.spot?.[0] > 0 ? 'sweep_done' : 'sweep_all'));
       break;
     }
@@ -930,7 +952,7 @@ function send(m) {
 function connect() {
   if (DEMO) {
     if (!demo) import('./demo.js').then(({ startDemo }) => {
-      demo=startDemo(handle,{solo:RENDER_TEST});setStatus('demo');
+      demo=startDemo(handle,{solo:RENDER_TEST,arrival:visit(WORLD)?.pt});setStatus('demo');
       banner(demoBanner);
       send({t:'hello',v:PROTOCOL,token});
     });
