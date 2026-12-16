@@ -10,6 +10,7 @@ const THREE = await import('../public/vendor/three.module.min.js');
 const { buildWorld } = await import('../shared/world.js');
 const { buildBamboo } = await import('../shared/bamboo.js');
 const { createCourtyards } = await import('../public/scene3d/courtyard-art.js');
+const { hallLamps } = await import('../public/scene3d/interior.js');
 const { roomCamera } = await import('../public/scene3d/room-camera.js');
 const { createMotion } = await import('../public/scene3d/ritual-motion.js');
 const { walkable, regionAt } = await import('../shared/room.js');
@@ -17,7 +18,7 @@ const { cushionLayout } = await import('../shared/cushions.js');
 const { bounds, inPolygon } = await import('../public/scene3d/effects-config.js');
 
 const flat = () => ({ relief: {}, supportVersion: 0, heightAt: () => 0, groundAt: () => 0 });
-const LOOK = { on: true, distance: 33, ridges: true, pollen: 1 }, HALO = { on: true, strength: 0.8 }, SKY = { dir: { x: 0.3, y: 0.8, z: 0.5 }, day: 1, clear: true, glow: 0, halo: HALO, focal: 500, tms: 0 };
+const LOOK = { on: true, distance: 33, ridges: true, pollen: 1 }, HALO = { on: true, strength: 0.8 }, SKY = { dir: { x: 0.3, y: 0.8, z: 0.5 }, day: 1, clear: true, glow: 0, halo: HALO, lampLight: { on: true, strength: 1 }, focal: 500, tms: 0 };
 const NIGHT = { ...SKY, day: 0, glow: 1 };
 function make(world, effects = flat()) {
   const scene = new THREE.Scene(); scene.fog = new THREE.Fog(0xffffff, 1, 100);
@@ -111,17 +112,35 @@ test('讲堂门前的铺石上不长草、不撒碎石落叶；铺的砖还是�
   }
 });
 
-test('晚上灯光（#146）：大殿的 10 盏吊灯、后墙前的 10 盏灯、讲堂门口的灯夜里有光晕，灯自己变亮，殿里的灯光加强；白天没有光晕', () => {
+test('晚上灯光（#146）：大殿的吊灯、灯树、壁灯、后墙前的灯、讲堂门口的灯夜里有光晕，灯自己变亮，殿里的灯光加强；白天没有光晕', () => {
   const { art, root } = make(buildWorld({ courts: 4 })), at = { x: 0, z: -60 };
   const halos = () => { let n = 0; root.traverseVisible((o) => { n += o.userData.lampGlow || 0; }); return n; };
   const light = () => { let v = 0; root.traverseVisible((o) => { if (o.isPointLight) { assert.ok(Number.isFinite(o.intensity)); v += o.intensity; } }); return v; };
   let body; root.traverse((o) => { if (o.userData.shape === 'lantern') body = o; });
-  assert.equal(body.count, 10, '吊灯 10 盏');
+  assert.equal(body.count, 20, '佛像两边 10 盏、红毯两边 8 盏、殿门口 2 盏');
   art.update(at, SKY, LOOK); const day = body.material.color.r; assert.equal(halos(), 0);
   art.update(at, { ...NIGHT, glow: 0 }, LOOK); const before = light();
   art.update(at, NIGHT, LOOK);
-  assert.equal(halos(), 20 + 4, '大殿 20 盏、两间讲堂门口各 2 盏');
+  assert.equal(halos(), 20 + 10 + 18 + 12 + 4, '大殿原有 20 盏、吊灯 10 盏、灯树 18 盏、壁灯 12 盏，两间讲堂门口各 2 盏');
   assert.ok(body.material.color.r > day, '灯笼夜里比白天亮'); assert.ok(light() > before * 2, '殿里夜里的灯光');
   art.update(at, NIGHT, { ...LOOK, on: false }); assert.equal(halos(), 0, '关掉新院落，没有灯就没有光晕');
   art.update(at, { ...NIGHT, halo: { on: false } }, LOOK); assert.equal(halos(), 0, '关掉光晕');
+});
+
+test('大殿多放的灯（#146「都放上」）：左右对称、不挡路；地面、墙上的暖光只在夜里画，跟着灯火照明的开关', () => {
+  const world = buildWorld({ courts: 4 }), z = world.regions.hall.door.z, parts = [], fires = [], lanterns = [];
+  const put = (c, x, y, v, w, h, d = w) => parts.push({ x, v, low: y - h / 2, r: Math.max(w, d) / 2 });
+  const pools = hallLamps({ box: put, rod: put, ring: (c, x, y, v, w, h) => put(c, x, y, v, w, h), lantern: (...a) => { lanterns.push(a); put(...a); }, fire: (x, y, v) => fires.push({ x, y, v }) }, z);
+  assert.equal(lanterns.length, 10); assert.equal(fires.length, 18 + 12); assert.ok(pools.flat().every(Number.isFinite));
+  for (const p of parts) {
+    assert.ok([p.x, p.v, p.low, p.r].every(Number.isFinite));
+    if (p.low < 1.8) assert.ok(!walkable(p.x, p.v, world), `低的东西不能放在走得到的地方：${JSON.stringify(p)}`);
+  }
+  for (const list of [fires, lanterns.map((a) => ({ x: a[1], y: a[2], v: a[3] }))]) for (const a of list) assert.ok(list.some((b) => Math.abs(a.x + b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6 && Math.abs(a.v - b.v) < 1e-6), '左右对称');
+  const { art, root } = make(world), at = { x: 0, z: -60 }; let light; root.traverse((o) => { if (o.name === 'lamp-pools') light = o; });
+  assert.equal(light.count, pools.length);
+  art.update(at, SKY, LOOK); assert.ok(!light.visible, '白天');
+  art.update(at, NIGHT, LOOK); assert.ok(light.visible); const full = light.material.opacity;
+  art.update(at, { ...NIGHT, lampLight: { on: true, strength: 0.5 } }, LOOK); assert.ok(light.material.opacity < full);
+  art.update(at, { ...NIGHT, lampLight: { on: false, strength: 1 } }, LOOK); assert.ok(!light.visible, '关掉灯火照明');
 });
