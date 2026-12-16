@@ -85,7 +85,7 @@ export function createLectureStage(scene,world,{loadBuddha=loadPlazaBuddha,onBud
   const setText=(label,episode)=>{
     const value=[label,episode?.speaker,episode?.title].filter(Boolean).join('\n');if(value===lastText)return;lastText=value;
     context.fillStyle='#e8dfc8';context.fillRect(0,0,1024,512);context.fillStyle='#4d3b22';context.textAlign='center';
-    const lines=value.split('\n');for(let i=0;i<lines.length;i++){context.font=i===0?'38px serif':'46px serif';context.fillText(lines[i],512,130+i*105,930);}poster.needsUpdate=true;
+    const lines=value.split('\n');for(let i=0;i<lines.length;i++){context.font=i===0?'bold 96px serif':'46px serif';context.fillText(lines[i],512,i?240+i*100:230,930);}poster.needsUpdate=true;
   };
   return {
     places,
