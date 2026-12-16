@@ -4,7 +4,7 @@
 
 import { SEATS, GRACE_MS, TOLERANCE_MS, BOW_BACK_MS, ACTIONS, WORLD, WALK_SPEED, MOVE_PER_SEC, REACH_SLACK, NAME_ADJ, NAME_NOUN, GO_MS } from './rules.js';
 import { cushionAt, matAt } from './cushions.js';
-import { isMonkCushion } from './monks.js';
+import { isMonkCushion, monkIndex, monksAt } from './monks.js';
 import { Garden, GARDEN } from './garden.js';
 import { Leaves, SWEEP } from './sweep.js';
 import { Bricks, BRICKS } from './bricks.js';
@@ -547,10 +547,11 @@ export class Room {
     let to = null, back = false;
     if (r.target) {
       to = typeof arg.to === 'string' ? arg.to : '';
-      const q = this.people.get(to);
-      if (!q || !q.online || to === id || this.mapOf(q) !== M) return no('target'); // 别的地图上的人：看不到，也不能向他鞠躬（#414）
+      const q = this.people.get(to), monk = a === 'bow' && !q ? monksAt(M.world, t)[monkIndex(to)] : null; // 寺里的僧人（temple-front#146）：照行程表算他在哪里
+      if (monk) { if (!monk.free) return no('monk'); } // 打坐、经行的时候不回应，如实说；先说这个，不叫人走过去
+      else if (!q || !q.online || to === id || this.mapOf(q) !== M) return no('target'); // 别的地图上的人：看不到，也不能向他鞠躬（#414）
       if (r.reach) {
-        const a = posAt(p, t), b = posAt(q, t);
+        const a = posAt(p, t), b = monk || posAt(q, t);
         if (Math.hypot(a.x - b.x, a.z - b.z) > r.reach + REACH_SLACK) return no('far');
       }
       const pair = this.bows.get(id + '>' + to);
@@ -558,7 +559,7 @@ export class Room {
       const rev = this.bows.get(to + '>' + id);
       back = !!(rev && !rev.answered && t - rev.at < BOW_BACK_MS);
       if (back) rev.answered = true;
-      this.bows.set(id + '>' + to, { at: t, answered: back }); // 回礼本身不再要求回礼
+      this.bows.set(id + '>' + to, { at: t, answered: back || !!monk }); // 回礼本身不再要求回礼
     }
 
     if (r.kind === 'offering') {
