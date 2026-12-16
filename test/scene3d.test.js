@@ -118,6 +118,7 @@ test('寺院（#30）：每个障碍都有样子、物件都对得到动作；�
   const T = await import('../public/scene3d/temple.js');
   const { ACTIONS } = await import('../shared/rules.js');
   for (const k of Object.keys(WORLD.blocks)) {
+    if (k.startsWith('shadeTree')) continue; // 林荫树画在 courtyard-art.js（test/courtyards.test.js 查它一定看得见）
     assert.ok(T.MODELS[k], `${k} 没有样子（会画成方块）`);
     const g = T.MODELS[k]();
     assert.ok(g.attributes.color, `${k} 有顶点颜色`);

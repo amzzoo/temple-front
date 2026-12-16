@@ -1,3 +1,5 @@
+// 新院落（temple-front#143）：两间讲堂的立面、大殿的山墙和室内、山门、林荫树和花草、远山、花粉。
+// 占地照 shared/world.js（林荫树 shadeTree… 是障碍）；这里只管画面。第一帧画出来以后一帧建一件，全部建好才一起换上。
 import {bodhi} from './bodhi.js'
 import {foothills} from './ridges.js'
 import * as T from '../vendor/three.module.min.js'
@@ -5,6 +7,8 @@ import * as T from '../vendor/three.module.min.js'
 import {pollen} from './morning.js'
 import {canopyMap,beams,hall,daylight} from './interior.js'
 const TAU = 2 * Math.PI
+export const TREE_HEIGHT = 1.32 // 树高「参天」：比原来画的高三成二（维护者看过预览）
+const EDGE_SOUTH = 69           // 四座院落时寺的南边界；院落更多、更少，寺外的树和远山跟着往南、往北移
 const {sin,cos} = Math
 function randomSequence(seed) {
   return () => (seed = seed * 16807 % 2147483647) / 2147483647
@@ -67,10 +71,11 @@ function litSides(geometry){
   geometry.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
   return geometry
 }
-function court(scene,region,grove,effects,world,resize){
-  const {x,z,nx}=region.door
+// region：讲堂（院落少的时候可能没有）；grove：东边的林下精舍，连山门一起画；另一边连大殿、林荫树、寺外的树一起画。
+function* court(scene,region,grove,effects,world){
+  const {x,z,nx}=region?.door??{x:0,z:0,nx:1}
   const env=new T.Group();scene.add(env)
-  const depth=Math.max(...region.poly.map(([a])=>(x-a)*nx)),extra=depth-8
+  const depth=region?Math.max(...region.poly.map(([a])=>(x-a)*nx)):8,extra=depth-8
   env.position.set(x,0,z)
   env.rotation.y=nx*Math.PI/2
   const upper=new T.Group()
@@ -101,10 +106,12 @@ function court(scene,region,grove,effects,world,resize){
     cone:new T.CylinderGeometry(.035,.5,1,10),leaf:blade()
   }
   let baseY=0,batch={},adjustable=false
-  const ob=new T.Object3D()
+  const ob=new T.Object3D(),stretch=new T.Matrix4()
   function put(shape,c,x,y,z,w,h,d,rx=0,ry=0,rz=0){
     ob.position.set(x,y+baseY,z);ob.rotation.set(rx,ry,rz,'YXZ');ob.scale.set(w,h,d);ob.updateMatrix()
-    ;(batch[shape]??=[]).push([ob.matrix.clone(),new T.Color(c).multiplyScalar(.9+rand()*.17),adjustable&&shape!=='shadow'?baseY:null])
+    const m=ob.matrix.clone()
+    if(adjustable&&shape!=='shadow')m.premultiply(stretch.makeScale(1,TREE_HEIGHT,1).setPosition(0,baseY*(1-TREE_HEIGHT),0)) // 从脚下往上拉高
+    ;(batch[shape]??=[]).push([m,new T.Color(c).multiplyScalar(.9+rand()*.17)])
   }
   const box=(...a)=>put('box',...a),clay=(...a)=>put('clay',...a)
   const rod=(...a)=>put('post',...a),rock=(...a)=>put('rock',...a)
@@ -283,18 +290,6 @@ function court(scene,region,grove,effects,world,resize){
       if(k==='tile'){floor(parent,list);continue}
       const mesh=new T.InstancedMesh(geo[k],mat[k]||solid,list.length)
       list.forEach(([matrix,c],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,c)})
-      const rows=[]
-      list.forEach(([m,,ground],i)=>{if(ground!==null)rows.push([i,m,ground])})
-      if(rows.length)resize.push(factor=>{
-        const t=new T.Matrix4()
-        for(const [i,source,ground] of rows){
-          t.makeScale(1,factor,1)
-          t.elements[13]=ground*(1-factor)
-          mesh.setMatrixAt(i,t.multiply(source))
-        }
-        mesh.instanceMatrix.needsUpdate=true
-        mesh.computeBoundingSphere()
-      })
       mesh.receiveShadow=k!=='shadow'
       mesh.castShadow=!['shadow','tile','leaf','bud','ring','cone','rock'].includes(k)
       mesh.userData.canCast=mesh.castShadow
@@ -304,6 +299,7 @@ function court(scene,region,grove,effects,world,resize){
     batch={}
   }
 
+  if(region){
   // Local +Z faces the open courtyard. Preserve the full 5 m opening.
   const plaster=0xe1ad72, cedar=0x74391f
   function windowBay(u){
@@ -393,6 +389,7 @@ function court(scene,region,grove,effects,world,resize){
   for(let s of [-1,1])plant(s*2.14,-extra-7.496,.82)
   beams(box,depth,grove)
   emit(env)
+  yield
 
   // Raised cornice and carved entrance. Only these parts cut away indoors.
   box(shade,0,3.171,.39,26,.28,.35)
@@ -429,6 +426,8 @@ function court(scene,region,grove,effects,world,resize){
     for(let t of [-1,1])stupa(8.96*t,-3.58,.6)
   }
   emit(upper)
+  yield
+  }
   const accent=new T.Group()
   scene.add(accent)
   baseY=0
@@ -476,16 +475,19 @@ function court(scene,region,grove,effects,world,resize){
     }
   }
   emit(accent)
+  yield
   // Isolated clusters outside the walk boundary. Keep broad gaps for the mountains.
+  const edge=new T.Group();edge.name='edge'
+  scene.add(edge)
   if(!grove){
-    const edge=new T.Group()
-    scene.add(edge)
+    const south=Math.max(...world.walk.map(p=>p[1]))-EDGE_SOUTH
     for(const [x,z,s] of [[-71,-42,2.7],[-76,-46,1.91],[-70,-3,2.39],[-79,38,2.95],
       [-81,43,1.87],[-78,63,2.61],[72,55,2.54],[77,51,1.76],[72,10,2.88],[70,-26,2.12],
       [77,-32,2.77],[69,-66,2.43],[-39,-81,2.45],[-46,-85,2.88],[33,-82,2.61],
-      [-44,78,2.53],[-50,80,1.7],[42,76,2.8]])tree(x,z,s)
+      [-44,78,2.53],[-50,80,1.7],[42,76,2.8]])tree(x===-70&&z>world.objects.bell.z+4?x-4:x,z>30?z+south:z,s) // 院落少时石栏往北移，西边多出来的那条地（绕塔，#360）会碰到 -70 的那棵，往外挪 4 米
     emit(edge)
     for(const o of edge.children)o.castShadow=false
+    yield
   }
   const gardens=[]
   if(!grove)for(let segment=0;segment<3;segment++){
@@ -526,7 +528,7 @@ function court(scene,region,grove,effects,world,resize){
     // Soft grass along the walk, leaving openings for the two courts.
     for(let t of [-1,1])for(let j=0;j<62;j++){
       const z=-39+segment*18+j*.29,x=t*(4.1+rand()*1.46)
-      if(Math.abs(z+35)<2.4||Math.abs(z+4)<2.4||z<-37)continue
+      if(Math.abs(z+35)<2.4||Math.abs(z+4)<2.4||z<-37||z>world.objects.bell.z+2)continue // 院落少的时候钟楼以南是说法场
       baseY=effects.heightAt(x,z)
       grass(x,.005,z,.17+rand()*.34,7)
       if(j%4===0)bud(pick([0xec9738,0xffca3d]),x,.26,z,.124,.107,.129)
@@ -536,27 +538,32 @@ function court(scene,region,grove,effects,world,resize){
     for(const k of ['leaf','bud'])if(batch[k])batch[k]=batch[k].filter((v,i)=>i%3===0)
     emit(chunk)
     gardens.push(chunk)
+    yield
   }
-  const sunwash=new T.PointLight(0xffd395,0,17,1.1)
-  sunwash.position.set(0,3.35,-depth*.40)
-  env.add(sunwash)
-  const inner=new T.PointLight(0xffd192,0,29,1.06)
-  inner.position.set(0,6.3,world.regions.hall.door.z-20)
-  if(!grove)accent.add(inner)
-  const windows=daylight(env,depth),shrine=grove?null:daylight(accent,28,true)
-  return (p,sky)=>{
-    const day=sky.day
+  // 灯直接挂在最外层、一直算在内（远了只把亮度调成 0）：挂在会藏起来的组里，走近时灯的盏数一变，所有材质都要重新编译、画面卡一下
+  const sunwash=region?new T.PointLight(0xffd395,0,17,1.1):null
+  if(sunwash){sunwash.position.set(x-nx*depth*.40,3.35,z);scene.add(sunwash)}
+  const inner=grove?null:new T.PointLight(0xffd192,0,29,1.06)
+  if(inner){inner.position.set(0,6.3,world.regions.hall.door.z-20);scene.add(inner)}
+  const windows=region?daylight(env,depth):null,shrine=grove?null:daylight(accent,28,true)
+  // look：{on 新院落开着, distance 小东西（花草、落叶、接地的影子）画到几米}。关掉只剩林荫树：它们是障碍，一定要看得见
+  return (p,sky,look)=>{
+    const day=sky.day,near=look.distance
     for(let j=0;j<gardens.length;j++){
       const d=Math.hypot(p.x,p.z+34-18*j)
       for(const item of gardens[j].children){
         const k=item.userData.shape
-        item.visible=d<26||!['leaf','bud','shadow','rock'].includes(k)
+        item.visible=k==='crown'||k==='bark'||look.on&&(d<near*.8||!['leaf','bud','shadow','rock'].includes(k))
         item.castShadow=d<33&&(k==='crown'||k==='bark')
       }
     }
-    windows(sky);shrine?.(sky)
-    sunwash.intensity=.82+day*4.9
-    inner.intensity=2+day*19
+    edge.visible=look.on
+    accent.visible=look.on&&(grove?p.z>world.spawn.z-92:p.z<world.regions.hall.door.z+92)
+    env.visible=look.on&&!!region&&(p.x-x)**2+(p.z-z)**2<105**2
+    if(sunwash)sunwash.intensity=env.visible?.82+day*4.9:0
+    if(inner)inner.intensity=accent.visible?2+day*19:0
+    if(!look.on)return
+    windows?.(sky);shrine?.(sky)
     const range=Math.hypot(p.x-x,p.z-z)
     for(const group of [env,upper,accent]){
       const d=group===accent?Math.hypot(p.x,p.z-(grove?world.spawn.z:world.regions.hall.door.z-9)):range
@@ -564,26 +571,49 @@ function court(scene,region,grove,effects,world,resize){
         const k=o.userData.shape
         if(!k)continue
         o.castShadow=o.userData.canCast&&d<(group===accent&&!grove?41:k==='crown'||k==='bark'?38:33)
-        if(k==='leaf'||k==='bud'||k==='shadow'||k==='cone'||k==='ring')o.visible=d<33
+        if(k==='leaf'||k==='bud'||k==='shadow'||k==='cone'||k==='ring')o.visible=d<near
       }
     }
-    if(version!==effects.supportVersion)fitFloor()
-    accent.visible=grove?p.z>world.spawn.z-92:p.z<world.regions.hall.door.z+92
-    env.visible=(p.x-x)**2+(p.z-z)**2<105**2
-
+    if(region&&version!==effects.supportVersion)fitFloor()
   }
 }
 
-export function pairedCourts(scene,world,effects){
-  const root=new T.Group()
-  scene.add(root)
-  const dust=pollen(root),mountains=foothills(root,scene.fog.color)
-  const resize=[]
-  const update=['lecture1','lecture2'].map((key,i)=>court(root,world.regions[key],i===1,effects,world,resize))
-  function layout(p,on,day){
-    root.visible=on
-    if(on){mountains(day.day);dust(p,day);for(const f of update)f(p,day)}
+// 只有那烂陀寺有（竹林精舍没有大殿、香炉）：别的地图回 null。
+export function createCourtyards(scene,world,effects){
+  if(!world.regions.hall||!world.objects.burner||!world.objects.bell)return null
+  let root,steps,parts,mountains,dust,relief
+  function* build(){
+    mountains=foothills(root,scene.fog.color,Math.max(...world.walk.map(p=>p[1]))-EDGE_SOUTH)
+    dust=pollen(root)
+    yield
+    for(const [key,grove] of [['lecture1',false],['lecture2',true]])parts.push(yield* court(root,world.regions[key],grove,effects,world))
   }
-  layout.height=factor=>resize.forEach(set=>set(factor))
-  return layout
+  function clear(){
+    root.traverse(o=>{
+      o.geometry?.dispose();o.material?.map?.dispose();o.material?.dispose()
+      if(o.isInstancedMesh||o.isLight)o.dispose()
+    })
+    scene.remove(root)
+  }
+  function start(){
+    relief=effects.relief;parts=[];root=new T.Group();root.visible=false;scene.add(root);steps=build()
+  }
+  start()
+  return {
+    get ready(){return !steps},
+    // 每一帧叫一次：还没建完就建下一件；地势改了，树和花草的高度跟着变，重建一次
+    step(){
+      if(relief!==effects.relief){clear();start()}
+      if(steps?.next().done)steps=null
+      root.visible=!steps
+    },
+    // look：{on, distance, ridges 远山, pollen 花粉多少（0 = 关）}；sky：{dir 太阳方向, day 白天的程度, clear 晴天}
+    update(p,sky,look){
+      if(steps)return
+      mountains(sky.day,look.ridges);dust(p,sky,look.pollen)
+      for(const part of parts)part(p,sky,look)
+    },
+    debug:()=>({ready:!steps,parts:parts.length}),
+    dispose:clear,
+  }
 }

@@ -20,12 +20,14 @@ export function pollen(parent){
   const mat=new T.PointsMaterial({map:new T.CanvasTexture(canvas),size:.094,depthWrite:false,transparent:true,color:0xffdd8a,blending:T.AdditiveBlending})
   const cloud=new T.Points(g,mat)
   cloud.frustumCulled=false;parent.add(cloud)
-  return (p,sky)=>{
-    cloud.visible=sky.clear&&sky.day>.35&&Math.abs(p.x)<32&&p.z>-49&&p.z<32
+  return (p,sky,density=1)=>{
+    cloud.visible=density>0&&sky.clear&&sky.day>.35&&Math.abs(p.x)<32&&p.z>-49&&p.z<32
     if(!cloud.visible)return
+    const count=Math.round(n*Math.min(1,density))
+    g.setDrawRange(0,count)
     const t=performance.now()*.00042
     mat.opacity=.66*sky.day
-    for(let j=0;j<n;j++)v.setXYZ(j,base[3*j]+.5*Math.cos(j+t),base[3*j+1]+.31*Math.sin(j*1.7+t),base[3*j+2]+Math.sin(t*.61+j))
+    for(let j=0;j<count;j++)v.setXYZ(j,base[3*j]+.5*Math.cos(j+t),base[3*j+1]+.31*Math.sin(j*1.7+t),base[3*j+2]+Math.sin(t*.61+j))
     v.needsUpdate=true
   }
 }

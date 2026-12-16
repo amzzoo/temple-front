@@ -213,7 +213,7 @@ export function createPeople(scene, S, appearance={on:false,detail:1}, vatOption
       }):[];
       testVisible=actors;
     }else actors=update(now,pnow,useLod?view:null);
-    const animated=view?.motion?.frame(view.restyled,S,self.group,actors,pnow)
+    const animated=view?.motion?.frame(view.ritualMotion&&monkOn,S,self.group,actors,pnow,id=>!choose(id)); // 扫地、上香的新动作（temple-front#143）：画了的人从这里拿掉
     if(vat2&&monkOn&&!want2&&two()&&(monkVariantOf(S.me)===1&&self?.p||actors.some(a=>monkVariantOf(a.id)===1)))need2();
     for(const actor of actors){actor.variant=choose(actor.id);if(actor.variant)actor.clip=variantClip(actor.clip,MONK_FRAMES.vat.clips);}
     if(useLod){

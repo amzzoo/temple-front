@@ -44,23 +44,30 @@ export const EFFECTS = [
   ['lampGlow','fx_lampGlow','strength',0,1.5,0.05,0.8], // 远处灯火柔光（amzzoo/temple#74）：夜里每盏石柱油灯一团光晕，一次 draw；近处有真的灯光，淡掉
   ['branches','fx_branches'], // 分叉树干（amzzoo/temple#74）：菩提树干上段分出伸进树冠的主枝、小枝，一次 draw
   ['birds','fx_birds','count',0,16,1,8], // 鸟（amzzoo/temple#382）：停在菩提树、佛塔顶上，偶尔飞过；靠近才听得见鸟叫。只是画面，不算人数
+  ['courtyard','fx_courtyard','distance',[20,33,50],null,null,33], // 新院落（temple-front#143）：讲堂立面、大殿山墙和室内、山门、花草；distance：花草、落叶这些小东西画到几米。关掉回到原来的画法，只留林荫树（它们是障碍）
+  ['pollen','fx_pollen','density',0.1,1,0.1,1], // 晴天白天飘的花粉（#143）：一次 draw
+  ['ritualMotion','fx_ritualMotion'], // 扫地、上香的新动作（#143）：入寺以后下载约 1.2 MB；关掉不下载，照原来的动作
 ];
 export const defaults = (mobile=false) => Object.fromEntries(EFFECTS.map(([id,,param,,,,value]) => {
-  const on = id!=='sunShadows' && !(mobile && ['grass','leaves','normals','staticShadows'].includes(id));
+  const on = !(mobile && ['grass','leaves','normals','sunShadows','staticShadows'].includes(id));
   const initial=mobile&&id==='monkSmooth'?1:mobile&&id==='contact'?.20:mobile&&id==='monkAtlas'?0.5:value;
   return [id, param ? {on, [param]:initial} : {on}];
 }));
 // 存在访客浏览器里的设定（effects.js）带着版本 rev。默认值改过的项目，旧版存下来的照新默认：
 // rev 2（#74，2026-12-05）：夜间光影（lampShadows）默认改开。旧版存的"关"多半只是当时的默认，换成新默认；
 // 但存的设定正好是「省电」档的，照旧关着（那是访客自己选的），新的「远处灯火照明」也跟着省电档关。
-export const EFFECTS_REV=2;
+// rev 3（temple-front#143，2026-12-16）：新院落上线，电脑的实时太阳阴影（sunShadows）默认改开，旧版存的"关"照新默认；省电档的人，新加的几项也跟着关。
+export const EFFECTS_REV=3;
+const NEW_IN={2:['lampLight'],3:['courtyard','pollen','ritualMotion']};
 export function migrateEffects(saved,mobile=false){
   if(!saved||typeof saved!=='object'||saved.rev>=EFFECTS_REV)return saved;
   const out={...saved};
-  // rev 1 还没有「远处灯火照明」（lampLight）这一项：比对省电档时当它和省电档一样（关），不然旧的省电档永远对不上（front#141 Codex）
-  const legacy=saved.lampLight?saved:{...saved,lampLight:{on:false}};
-  if(matchPreset(normalizeEffects(legacy,mobile),mobile)==='saver'){if(!saved.lampLight)out.lampLight={on:false};}
-  else delete out.lampShadows;
+  // 旧版还没有的项目：比对省电档时当它和省电档一样（关），不然旧的省电档永远对不上（front#141 Codex）
+  const rev=saved.rev??1,off={};
+  for(const [since,ids] of Object.entries(NEW_IN))if(rev<since)for(const id of ids)if(!saved[id])off[id]={on:false};
+  if(matchPreset(normalizeEffects({...saved,...off},mobile),mobile)==='saver')return {...out,...off};
+  if(rev<2)delete out.lampShadows;
+  if(!saved.sunShadows?.on)delete out.sunShadows;
   return out;
 }
 export function normalizeEffects(raw,mobile=false){
@@ -77,7 +84,7 @@ export function normalizeEffects(raw,mobile=false){
 // 不是自动画质（不量 FPS、不替访客改）。只动马上生效、吃设备的几项；要重建的（smooth、bevel、monkSmooth）、地势、地面图案不动。
 // "均衡"就是这台设备的默认值（手机照样关草、落叶、法线）。各档的内容是起点，维护者看过再调。
 export const PRESETS=['saver','balanced','fine'];
-const PRESET_SWITCHED=['bricks','grass','gravel','leaves','contact','normals','photo','allMaps','pbr','sunShadows','staticShadows','indoorShade','groundMix','lampShadows','lampLight','clouds','lotus','birds','weathering','lampGlow','branches'];
+const PRESET_SWITCHED=['bricks','grass','gravel','leaves','contact','normals','photo','allMaps','pbr','sunShadows','staticShadows','indoorShade','groundMix','lampShadows','lampLight','clouds','lotus','birds','weathering','lampGlow','branches','courtyard','pollen','ritualMotion'];
 export const PRESET_KEYS=[...PRESET_SWITCHED,'anisotropy','dpr','monkLod','monkAtlas'];
 export function presetPatch(name,mobile=false){
   if(!PRESETS.includes(name))return null;

@@ -2,8 +2,9 @@ import * as T from '../vendor/three.module.min.js'
 
 // One continuous mesh for four mountain ridges, with an open valley at the gate.
 // Keep this behind the outermost walkable corner, including the western stupa.
-export function foothills(parent,sky){
-  const pos=[],rgb=[],ids=[]
+// south：寺的南边界比四座院落时多几米；北边的山不动，南边的山跟着移，走不进山里。
+export function foothills(parent,sky,south=0){
+  const pos=[],rgb=[],ids=[],mid=south/2,deep=119+mid+Math.max(0,south)*.2 // 山圈的中心和南北半径
   let seed=1238
   const rand=()=> (seed=seed*16807%2147483647)/2147483647
   const {sin,cos,PI}=Math
@@ -18,7 +19,7 @@ export function foothills(parent,sky){
     const count=164-band*14,levels=[]
     for(let i=0;i<count;i++){
       const a=2*PI*i/count,r=band*25+rand()*4
-      const x=sin(a)*(114+r),z=cos(a)*(119+r)
+      const x=sin(a)*(114+r),z=cos(a)*(deep+r),at=(x,y,k,tone)=>point(x,y,z*k+mid,tone)
       const t=a+band*1.37
       const profile=.51+.225*sin(t*7)+.125*cos(t*17)+.08*sin(t*31)+.12*rand()
       const pass=vPass(cos(a),sin(a),band)
@@ -27,10 +28,10 @@ export function foothills(parent,sky){
       const color=new T.Color(colors[band]).multiplyScalar(.91+.17*rand())
       const foot=color.clone().lerp(new T.Color(0xeac492),.18)
       levels.push([
-        point(x*.88,-4,z*.9,foot),
-        point(x*(.926+.02*rand()),top*.35,z*.94,color.clone().multiplyScalar(.78)),
-        point(x*.976,top*.81,z*.975,color),
-        point(x,top*step,z,color.clone().multiplyScalar(1.1))
+        at(x*.88,-4,.9,foot),
+        at(x*(.926+.02*rand()),top*.35,.94,color.clone().multiplyScalar(.78)),
+        at(x*.976,top*.81,.975,color),
+        at(x,top*step,1,color.clone().multiplyScalar(1.1))
       ])
     }
     for(let i=0;i<count;i++){
@@ -57,5 +58,5 @@ export function foothills(parent,sky){
   }
   const m=new T.Mesh(g,mat)
   m.name='ridge';parent.add(m)
-  return day=>mat.color.copy(sky).lerp(new T.Color(0xfff5dd),day*.69).multiplyScalar(.53+.54*day)
+  return (day,on=true)=>{m.visible=on;if(on)mat.color.copy(sky).lerp(new T.Color(0xfff5dd),day*.69).multiplyScalar(.53+.54*day)}
 }

@@ -1,0 +1,99 @@
+// 新院落（temple-front#143）：讲堂 13 米、林荫树、分步建、开关、室内镜头、扫地和上香的动作资料
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import './_browser-paths.js';
+const gradient = { addColorStop() {} };
+const ctx = new Proxy({}, { get: (o, k) => (k in o ? o[k] : /Gradient$/.test(String(k)) ? () => gradient : () => {}), set: (o, k, v) => { o[k] = v; return true; } });
+globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) };
+const THREE = await import('../public/vendor/three.module.min.js');
+const { buildWorld } = await import('../shared/world.js');
+const { buildBamboo } = await import('../shared/bamboo.js');
+const { createCourtyards } = await import('../public/scene3d/courtyard-art.js');
+const { roomCamera } = await import('../public/scene3d/room-camera.js');
+const { createMotion } = await import('../public/scene3d/ritual-motion.js');
+const { walkable, regionAt } = await import('../shared/room.js');
+const { cushionLayout } = await import('../shared/cushions.js');
+const { bounds, inPolygon } = await import('../public/scene3d/effects-config.js');
+
+const flat = () => ({ relief: {}, supportVersion: 0, heightAt: () => 0, groundAt: () => 0 });
+const LOOK = { on: true, distance: 33, ridges: true, pollen: 1 }, SKY = { dir: { x: 0.3, y: 0.8, z: 0.5 }, day: 1, clear: true };
+function make(world, effects = flat()) {
+  const scene = new THREE.Scene(); scene.fog = new THREE.Fog(0xffffff, 1, 100);
+  const art = createCourtyards(scene, world, effects);
+  let frames = 0;
+  if (art) for (; !art.ready && frames < 60; frames++) art.step();
+  return { scene, art, frames, effects, root: art && scene.children.at(-1) };
+}
+const visibleMeshes = (root) => { const out = []; root.traverseVisible((o) => { if (o.isMesh || o.isPoints) out.push(o); }); return out; };
+
+test('前两间讲堂深 13 米、各 50 个坐得到的座位', () => {
+  const world = buildWorld();
+  for (let i = 1; i <= 4; i++) { const b = bounds(world.regions['lecture' + i].poly); assert.equal(Math.round((b.x1 - b.x0) * 100) / 100, i <= 2 ? 13 : 8); }
+  for (const room of cushionLayout(world).filter((r) => r.id === 'lecture1' || r.id === 'lecture2')) {
+    assert.equal(room.points.length, 50);
+    for (const p of room.points) { assert.ok(walkable(p.x, p.z, world)); assert.equal(regionAt(p.x, p.z, world), room.id); }
+  }
+});
+test('后台可以设的每一种院落数都建得起来：没有坏掉的坐标，寺外的树和南边的山不落进走得到的地方', () => {
+  for (let courts = 0; courts <= 8; courts++) {
+    const world = buildWorld({ courts }), { art, frames, root } = make(world);
+    assert.ok(art.ready, courts + ' 座院落');
+    assert.ok(frames > 4, '要分几帧建，不要一次卡住');
+    const m = new THREE.Matrix4(), at = new THREE.Vector3();
+    root.updateMatrixWorld(true);
+    root.traverse((o) => {
+      if (o.isInstancedMesh) for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); assert.ok(m.elements.every(Number.isFinite)); }
+      if (o.name === 'ridge') { const v = o.geometry.attributes.position; for (let i = 0; i < v.count; i++) assert.ok(!inPolygon(v.getX(i), v.getZ(i), world.walk), courts + ' 座：山落进寺里'); }
+    });
+    for (const edge of root.children.filter((g) => g.name === 'edge')) for (const o of edge.children) if (o.userData.shape === 'bark') for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); at.setFromMatrixPosition(m); assert.ok(!inPolygon(at.x, at.z, world.walk), courts + ' 座：寺外的树落进寺里 ' + at.x + ',' + at.z); }
+    art.update({ x: 0, z: world.spawn.z }, SKY, LOOK);
+  }
+});
+test('关掉新院落：只留林荫树（障碍一定看得见），灯的盏数不变（不用重新编译材质）', () => {
+  const { art, root } = make(buildWorld());
+  const lights = () => { let n = 0; root.traverseVisible((o) => { n += o.isLight ? 1 : 0; }); return n; };
+  art.update({ x: 0, z: -20 }, SKY, LOOK);
+  const all = visibleMeshes(root).length, n = lights();
+  assert.ok(n > 0);
+  art.update({ x: 0, z: 65 }, SKY, LOOK); assert.equal(lights(), n, '走远');
+  art.update({ x: 0, z: -20 }, SKY, { ...LOOK, on: false, ridges: false, pollen: 0 });
+  assert.equal(lights(), n, '关掉');
+  const left = visibleMeshes(root);
+  assert.ok(left.length > 0 && left.length < all);
+  for (const o of left) assert.ok(['crown', 'bark'].includes(o.userData.shape), o.userData.shape);
+});
+test('地势改了就重建，旧的整组拿掉；竹林精舍没有新院落', () => {
+  const { art, scene, effects } = make(buildWorld());
+  const before = scene.children.length; effects.relief = {};
+  art.step(); assert.equal(art.ready, false);
+  while (!art.ready) art.step();
+  assert.equal(scene.children.length, before);
+  assert.equal(make(buildBamboo()).art, null);
+});
+test('室内镜头：收在梁下、门开着就不收、不穿墙', () => {
+  const p = { x: -50, y: 1.2, z: -35 }, r = buildWorld().regions;
+  const eye = { x: -51, y: 11, z: -35 }; roomCamera(eye, p, r); assert.ok(eye.y < 3.4);
+  const door = { x: -42, y: 2, z: -35 }; roomCamera(door, p, r); assert.equal(door.x, -42);
+  const wall = { x: -42, y: 2, z: -26 }; roomCamera(wall, p, r); assert.ok(wall.x < -44);
+});
+test('扫地、上香的资料：每一格都有整个人和工具的位置', () => {
+  const load = (file) => fs.readFileSync(new URL('../public/court/' + file, import.meta.url));
+  const meta = JSON.parse(load('actions.json'));
+  for (const k of ['sweep', 'incense']) { assert.equal(load(k + '.bin').length, meta[k].n * 1189 * 6); assert.equal(meta[k].props.length, meta[k].n); }
+});
+test('新动作：入寺以前不下载；关掉不下载；载不到照原来的动作，只问一次', async () => {
+  const asked = [], old = globalThis.fetch, warn = console.warn;
+  globalThis.fetch = async (u) => { asked.push(String(u)); return { ok: false }; }; console.warn = () => {};
+  try {
+    const motion = createMotion(new THREE.Scene(), buildWorld(), () => 0), me = new THREE.Group(), S = { me: 'a', people: new Map() };
+    motion.frame(true, S, me, [], 0); assert.equal(asked.length, 0, '还没入寺');
+    S.people.set('a', { dx: 0, dz: 0 });
+    motion.frame(false, S, me, [], 0); assert.equal(asked.length, 0, '关掉');
+    assert.equal(motion.frame(true, S, me, [], 0), false);
+    const n = asked.length; assert.ok(n > 0);
+    await new Promise((r) => setTimeout(r, 5));
+    motion.frame(true, S, me, [], 1); assert.equal(asked.length, n);
+    motion.dispose();
+  } finally { globalThis.fetch = old; console.warn = warn; }
+});
