@@ -1,10 +1,12 @@
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import * as THREE from '../public/vendor/three.module.min.js';
 import { createEnvironment, sceneHour, DAWN, DUSK, environmentAt, formatHour, WEATHER_TYPES, mistAt, MIST_OFF, DISTANT_MIST } from '../public/scene3d/environment.js';
 import { normalizeEffects } from '../public/scene3d/effects-config.js';
 import { skyAt, mix } from '../public/scene3d/sky.js';
 import { createRain } from '../public/scene3d/weather.js';
+import { buildWorld } from '../shared/world.js';
 
 test('环境预览冻结展示时间，恢复实时后读取当前时钟，不改真实时钟', () => {
   let clock = new Date(2026, 10, 26, 9, 30);
@@ -72,6 +74,14 @@ test('雨使用一个可复用网格；非雨天不更新缓冲；低功耗减�
   rain.mesh.material.addEventListener('dispose', () => disposed++);
   rain.dispose(); small.dispose();
   assert.equal(disposed, 2); assert.equal(scene.children.length, 0);
+});
+
+test('晴天从山门看得清大殿：新院落只拉近雾的起点，远端照淡雾档位，雾不过半（amzzoo/temple#638）', () => {
+  const src = readFileSync(new URL('../public/scene3d/index.js', import.meta.url), 'utf8');
+  assert.equal(src.match(/fog\.far\s*[-+*]?=(?!=)/g), null, '雾的远端只由 mistAt 决定');
+  const near = Number(src.match(/fog\.near\+=\((\d+)-/)[1]), far = mistAt(environmentAt(12, 'clear'), 'clear', normalizeEffects(null).mist)[1];
+  const w = buildWorld(), d = w.spawn.z - w.regions.hall.door.z + 9; // 镜头在人后面约 9 米
+  assert.ok((d - near) / (far - near) < 0.5, `雾 ${(d - near) / (far - near)}`);
 });
 
 test('远处淡雾的档位（#74）：默认和原来一样；晴天、阴天乘上倍数；关掉几乎没有雾；雨、雾天气照旧', () => {
