@@ -144,10 +144,7 @@ export function createScene3D(cv, opts) {
       const f=Math.min(1,k.weatherDay*1.23)
       scene.background.lerp(new THREE.Color(0xffefce),.97*f)
       scene.fog.color.lerp(new THREE.Color(0xffefce),.95*f)
-      if(mist?.on){
-        scene.fog.near+=(9-scene.fog.near)*f
-        scene.fog.far+=(158*mist.range-scene.fog.far)*f
-      }
+      if(mist?.on)scene.fog.near+=(9-scene.fog.near)*f // 远端照淡雾档位（mistAt），不另外拉近：拉到 158 m 时从山门看大殿七成是雾（amzzoo/temple#638）
       hemi.color.lerp(new THREE.Color(0xfff4dd),.85*f)
       hemi.groundColor.lerp(new THREE.Color(0xffddbd),.85*f)
       hemi.intensity+=(1.68-hemi.intensity)*f
