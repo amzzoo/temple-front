@@ -34,9 +34,10 @@ test('普通观礼：超过 3 个周期没有新的一份就算太旧（如实�
 });
 
 test('普通观礼：共享快照换成和 WebSocket 观礼一样的快照消息；格式不对就不用', () => {
-  const j = { v: 21, t: 1000, seq: 3, every: 5000, count: 7, seats: 10, free: 3, wait: 0, rc: { hall: 2 }, crowd: null, offerings: { lamp: [] }, cfg: { seats: 10 }, live: 0, people: [{ id: 'a', l: 1 }] };
+  const j = { v: 21, t: 1000, seq: 3, every: 5000, count: 7, seats: 10, free: 3, wait: 0, rc: { hall: 2 }, crowd: null, offerings: { lamp: [] }, cfg: { seats: 10 }, day: { n: 1, med: 2, since: 3 }, live: 0, people: [{ id: 'a', l: 1 }] };
   const m = toSnapshot(j, 1800);
-  assert.deepEqual(m, { t: 'snapshot', watch: true, http: true, you: null, now: 1800, count: 7, free: 3, people: j.people, rc: j.rc, crowd: null, offerings: j.offerings, cfg: j.cfg });
+  assert.deepEqual(m, { t: 'snapshot', watch: true, http: true, you: null, now: 1800, count: 7, free: 3, people: j.people, rc: j.rc, crowd: null, offerings: j.offerings, cfg: j.cfg, day: j.day });
+  assert.ok(!('day' in toSnapshot({ ...j, day: undefined }, 1800)), '旧的服务器没有 day：不多一个空栏位（私有仓库的测试也这样比）');
   assert.equal(toSnapshot(j, 500).now, 1000, 'Date 比生成时间早（只到秒）：用生成时间');
   assert.equal(toSnapshot(j).now, 1000);
   assert.equal(toSnapshot({ ...j, people: null }), null);
