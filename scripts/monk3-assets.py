@@ -34,7 +34,7 @@ _t=m.idx.reshape(-1,3)
 _,isl=connected_components(coo_matrix((np.ones(len(_t)*3),(np.r_[_t[:,0],_t[:,1],_t[:,2]],np.r_[_t[:,1],_t[:,2],_t[:,0]])),shape=(len(m.pos),)*2),directed=False)
 
 # ---------- 贴图 ----------
-from scipy.ndimage import gaussian_filter, binary_dilation
+from scipy.ndimage import gaussian_filter, binary_dilation, binary_erosion, distance_transform_edt, map_coordinates
 H=1024
 def posmap(ids):
     M=np.full((H,H,3),np.nan); t=m.idx.reshape(-1,3); 
@@ -92,6 +92,20 @@ b=(ax-.050)/.029; bi=1-smooth(.80,1.05,np.abs(b)); by=.8835+.0055*(1-np.clip(b-.
 T=paint(T,.80*front*bi*band(y-by,.0030*(1-.35*np.clip(b,0,1)),.0022),(58,42,34))
 # 法令纹
 n=(y-.800)/.018; T=paint(T,.26*front*(1-smooth(.75,1.1,np.abs(n)))*band(ax-(.034-.006*n),.0007,.0020),(120,68,46))
+# 脸的左右两半在贴图上是分开的两块：头皮、眉眼只画在块里，块外还是原来的肤色，左边离袈裟只有 4 像素；缩小时都会渗进来，额头正中就有一条线。
+# 两块各绕自己的中心缩 6%（贴图、UV 一起），和旁边隔开，再把边上的颜色往外补 24 像素（补到别的块为止）
+others=~np.isnan(posmap([i for i in range(isl.max()+1) if i not in (8,13)])[...,0])
+def bleed(T,face,keep):
+    d,(iy,ix)=distance_transform_edt(~face,return_indices=True); g=(d>0)&(d<=24)&~keep; T=T.copy(); T[g]=T[iy[g],ix[g]]; return T
+def shrink(T,k,s=.94):
+    v=isl==k; uv=m.uv[v]*H; c=(uv.min(0)+uv.max(0))/2; m.uv[v]=(c+(uv-c)*s)/H; new=~np.isnan(posmap([k])[...,0])
+    yy,xx=np.mgrid[0:H,0:H]+.5; at=[c[1]+(yy-c[1])/s-.5,c[0]+(xx-c[0])/s-.5]
+    return np.stack([map_coordinates(T[...,i],at,order=1,mode='nearest') for i in range(3)],-1),new
+face=~np.isnan(pm[...,0]); m.uv=np.array(m.uv)
+C=bleed(T,binary_erosion(face,iterations=3),np.zeros_like(face)) # 只给缩小时取样：最外 3 像素沾了袈裟的红色，用里面的颜色盖掉
+for k in (8,13): C_,new=shrink(C,k); T=np.where(new[...,None],C_,T); face=new if k==8 else face|new
+gap=distance_transform_edt(~others)[face].min(); assert gap>=4,gap # 和旁边的块至少隔 4 像素
+T=bleed(T,face,others)
 # 新下裙的布：借裤子空出来的那一块 (4..340, 104..440)；u 绕一圈，v 从腰到下摆
 U0,U1,V0,V1=4,340,104,440; h,w=V1-V0,U1-U0; vv,uu=np.mgrid[0:h,0:w]; vv=vv/h; uu=uu/w; rng=np.random.default_rng(7)
 fold=sum(a*np.cos(2*np.pi*(k*uu+p+.03*np.sin(5*vv))) for k,a,p in [(7,.35,.1),(11,.3,.37),(17,.22,.7),(23,.13,.2)]); fold*=.25+.75*smooth(.02,.5,vv)
