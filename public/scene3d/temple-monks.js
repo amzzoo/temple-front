@@ -16,7 +16,7 @@ const STEP_OFF = Object.freeze({ start: 0, frames: 2 });
 export const LOOP = 2.152;      // 行走一圈动画（4 步）走多远（米）
 export const CUSHION_LIFT = 0.05; // 打坐的那几帧已经抬高这么多（坐垫的厚度）；站在坐垫上时由这里补
 const STAND = 1.735, SEATED = 0.95; // 头顶多高（从动画资料量的，含抬高）
-const BREATH_MS = 4800, UP = 0.6, WAIT = 0.2; // 一口气多久；起身：前六成站起来、后四成转身；坐下：先站定两成
+const BREATH_MS = 4800, SETTLE_MS = 2000, UP = 0.6, WAIT = 0.2; // 一口气多久；停下来多久站定；起身：前六成站起来、后四成转身；坐下：先站定两成
 
 const clamp = (v) => Math.min(1, Math.max(0, v));
 const smooth = (a, b, v) => { const k = clamp((v - a) / (b - a)); return k * k * (3 - 2 * k); };
@@ -33,14 +33,14 @@ export function strideOf(world, i) {
   return out[i] || LOOP;
 }
 
-// t（服务器时间）这一刻每一位怎么画：{ x, z, yaw, lift 比地面高多少, height 头顶, clip: [起始帧, 帧数, 第几帧], st }
+// t（服务器时间）这一刻每一位怎么画：{ x, z, yaw, lift 比地面高多少, height 头顶, clip: [起始帧, 帧数, 第几帧], st, still 坐定或站定了，灯的影子不用每帧重画 }
 export function monkFigures(world, t) {
   const seats = monkCushions(world);
   return monksAt(world, t).map((m, i) => {
     const seat = seats[i], k = clamp((t - m.since) / MONKS.standMs);
     const at = (c, f, lift = 0, height = STAND, yaw = m.yaw) => ({ x: m.x, z: m.z, yaw, lift, height, clip: [c.start, c.frames, f], st: m.st });
     const rising = (up, yaw) => at(RISE, up * (RISE.frames - 1), CUSHION_LIFT * smooth(0.5, 1, up), SEATED + (STAND - SEATED) * smooth(0.05, 0.95, up), yaw);
-    if (m.st === 'sit') return at(SIT, (((t - m.since) / BREATH_MS) % 1) * SIT.frames, 0, SEATED);
+    if (m.st === 'sit') return { ...at(SIT, (((t - m.since) / BREATH_MS) % 1) * SIT.frames, 0, SEATED), still: t - m.since > 300 };
     if (m.st === 'rise') { // 行程表的 yaw 从一开始就匀速转；这里先站起来再转身，起点、终点不变（front#146 7770352567）
       if (k < UP) return rising(k / UP, seat.yaw);
       const turn = clamp((k - UP) / (1 - UP));
@@ -50,7 +50,16 @@ export function monkFigures(world, t) {
     if (m.st === 'settle' && k < WAIT) return at(STEP_OFF, 1 - k / WAIT - 1e-6, CUSHION_LIFT); // 两脚站定
     if (m.st === 'settle') return rising(1 - clamp((k - WAIT) / (1 - WAIT)), m.yaw); // 坐下 = 起身倒着播
     const lift = CUSHION_LIFT * (1 - smooth(0.3, 0.65, Math.hypot(m.x - seat.x, m.z - seat.z))); // 从坐垫上走下来
-    return m.st === 'walk' ? at(WALK, ((m.d / strideOf(world, i)) % 1) * WALK.frames, lift) : at(IDLE, 0, lift); // 以后新加的状态：先当作站着
+    const foot = ((m.d / strideOf(world, i)) % 1) * WALK.frames; // 这一刻迈到哪里
+    if (m.st === 'walk') return at(WALK, foot, lift);
+    if (m.st !== 'stand') return at(IDLE, 0, lift); // 以后新加的状态：先当作站着
+    // 停在林荫道上。停的那一刻不一定两脚并拢：一边转身一边原地踏到并拢再站定；走之前迈开、踏回原来的步子，接得上前后
+    const on = t - m.since, back = on > MONKS.pauseMs / 2, half = WALK.frames / 2;
+    const set = back ? (MONKS.pauseMs - on) / MONKS.turnMs : on / SETTLE_MS; // 0 = 在走，1 = 站定
+    if (set >= 1) return { ...at(IDLE, 0, lift), still: set > 1.15 };
+    if (set > 0.75) return at(STEP_OFF, clamp((1 - set) * 4), lift);
+    let close = half * (back ? Math.floor(foot / half) : Math.ceil(foot / half)); if (!back && close - foot < 5) close += half; // 至少踏一步
+    return at(WALK, (foot + (close - foot) * set / 0.75) % WALK.frames, lift);
   });
 }
 
@@ -131,7 +140,7 @@ export function createTempleMonks(scene, world, { heightAt = () => 0, groundAt =
       shown = near.length ? hang(view, near) : new Set();
     },
     positions: () => figures, // 接触阴影用
-    busy: (x, z, r) => figures.some((f) => f.st !== 'sit' && (f.x - x) ** 2 + (f.z - z) ** 2 < (r + 1) ** 2), // 灯的影子要每帧重画
+    busy: (x, z, r) => figures.some((f) => !f.still && (f.x - x) ** 2 + (f.z - z) ** 2 < (r + 1) ** 2), // 灯的影子要每帧重画
     debug: () => ({ state: vat.state, drawn, signs: [...shown], at: figures.map((f) => ({ x: +f.x.toFixed(2), z: +f.z.toFixed(2), st: f.st })) }),
     dispose() { vat.dispose(); for (const s of signs) scene.remove(s); material.dispose(); texture.dispose(); },
   };

@@ -49,7 +49,7 @@ test('一整轮都接得上：坐、起身、转身、走、站定、坐下，�
     });
     last = now;
   }
-  assert.deepEqual([...seen].sort(), ['rise', 'settle', 'sit', 'walk']);
+  assert.deepEqual([...seen].sort(), ['rise', 'settle', 'sit', 'stand', 'walk']);
   assert.ok(worst < 0.14, `${step} 毫秒里最多动 ${worst.toFixed(3)} 米：${where}`); // 迈出去的那只脚自己就快（约 0.12）；站姿直接换成走路会到 0.16
   for (let i = 0; i < 8; i++) assert.ok(Math.abs(strideOf(world, i) / LOOP - 1) < 0.02, '步幅只微调');
 });
@@ -62,6 +62,17 @@ test('起身先站直、再转身；打坐时在坐垫上、面向佛像', () =>
     const end = monkFigures(world, T0 + up + MONKS.standMs - 1)[i]; assert.ok(Math.cos(end.yaw) > 0.99, '站直以后面向殿门'); assert.ok(end.height > 1.7);
     const sit = monkFigures(world, T0 + CY - 1000)[i]; assert.equal(sit.st, 'sit'); assert.deepEqual([sit.x, sit.z, sit.yaw], [seats[i].x, seats[i].z, seats[i].yaw]);
   }
+});
+
+test('停在林荫道上：两分钟站着不动，转身时脚在踏步；站定以后灯的影子不用每帧重画', () => {
+  let a = null, b = null; for (let u = 0; u < CY; u += 20) { const st = monkFigures(world, T0 + u)[0].st; if (st === 'stand') { a ??= u; b = u; } }
+  assert.ok(Math.abs(b - a - MONKS.pauseMs) <= 40);
+  for (const [from, to] of [[a, a + 1400], [b - MONKS.turnMs * 0.7, b]]) for (let i = 0; i < 8; i++) {
+    let moved = 0, last = null; for (let u = from; u <= to; u += 20) { const f = monkFigures(world, T0 + u)[i]; assert.equal(f.clip[0], 1, '转身时是踏步'); if (last !== null) { const d = Math.abs(f.clip[2] - last); moved += Math.min(d, 32 - d); } last = f.clip[2]; }
+    assert.ok(moved < 22 && (from !== a || moved > 4), `第 ${i} 位踏了 ${moved.toFixed(1)} 帧`);
+  }
+  for (let u = a + 2400; u < b - 1500; u += 5000) for (const f of monkFigures(world, T0 + u)) { assert.deepEqual(f.clip, [0, 1, 0]); assert.equal(f.still, true); }
+  assert.ok(monkFigures(world, T0 + a + 200).every((f) => !f.still));
 });
 
 test('牌子的取舍：没有牌子的那一位，紧挨着一定有一块整块看得到的；隔着墙、露出一半的不算', () => {
