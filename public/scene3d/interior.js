@@ -63,7 +63,7 @@ export function beams(box,depth,grove){
    }
  }
 }
-export function hall(box,lantern,ring,lamp,z){
+export function hall(box,rod,lantern,ring,lamp,z){
  for(let i=0;i<6;i++)box([wood,edge,wood,0x99401d,gold,wood][i],0,[.085,.194,.313,.57,.877,.972][i],z-21.791,7.88,[.152,.052,.174,.52,.066,.082][i],.084)
  for(let i=-8;i<=8;i++)box(gold,i*.43,.585,z-21.73,.182,.182,.05,0,0,.785)
  // Woven runner only in the clear aisle between the two banks of cushions.
@@ -76,7 +76,7 @@ export function hall(box,lantern,ring,lamp,z){
    }
  }
  for(const end of [-1.25,-20.75])box(edge,0,.037,z+end,2.63,.004,.054)
- greatRoof(box,lantern.rod,ring,z)
+ greatRoof(box,rod,ring,z)
  for(let j=-4;j<=4;j++){
    const x=j*4.55
    box(0x783123,x,2.6,z-27.83,4.52,5.15,.25)
@@ -109,6 +109,74 @@ export function hall(box,lantern,ring,lamp,z){
    }
  }
 
+}
+
+// 大殿多放的灯（temple-front#146，维护者 2026-12-16「都放上」）：红毯两边各 4 盏吊灯、佛像两侧的灯树、
+// 殿门屋檐下两盏大灯笼、左右两面墙的壁灯。只是画面，不挡路：吊灯、壁灯都比人高，灯树立在佛座上（佛座本来就走不进去）。
+// 回每盏灯照亮的一圈 [x, y, z, 宽, 贴在哪：0 = 地面，±1 = 东 / 西墙]，给 lampPools 画。
+export function hallLamps({box,rod,ring,lantern,fire},z){
+ const pools=[]
+ function hang(x,y,v,s,top){
+   lantern(0xf2ad49,x,y,v,.5*s,.62*s,.5*s)
+   for(const t of [-1,1]){
+     ring(wood,x,y+t*.34*s,v,.57*s,.09*s)
+     ring(gold,x,y+t*.405*s,v,.31*s,.05*s)
+   }
+   rod(0xa8321f,x,y-.6*s,v,.08*s,.35*s,.08*s)
+   const from=y+.42*s
+   box(wood,x,(from+top)/2,v,.05,top-from,.05)
+ }
+ for(const t of [-1,1]){
+   // 挂在屋顶的 4 根横梁下（greatRoof：每 6 米一根，梁底 8.2 米）
+   for(let k=0;k<4;k++){
+     hang(t*2.9,4.2,z-2-6*k,1,8.24)
+     pools.push([t*2.9,.046,z-2-6*k,7,0])
+   }
+   hang(t*4.9,3.5,z+1.35,1.5,4.97)
+   pools.push([t*4.9,.06,z+1.35,6.4,0])
+   // 灯树：佛座（高 1 米）的前角，两层各 4 盏、顶上 1 盏
+   const x=t*3.4,v=z-22.5
+   ring(wood,x,1.07,v,.64,.14);ring(gold,x,1.17,v,.47,.07)
+   rod(wood,x,2.08,v,.1,1.86,.1)
+   for(const [y,r,n] of [[1.85,.46,4],[2.42,.33,4],[3,0,1]]){
+     ring(gold,x,y-.05,v,.19,.08)
+     for(let i=0;i<n;i++){
+       const a=(i+.5)*Math.PI/2,u=x+r*Math.sin(a),w=v+r*Math.cos(a)
+       if(r)box(edge,(x+u)/2,y,(v+w)/2,.045,.045,r,0,a)
+       ring(gold,u,y+.04,w,.19,.06)
+       fire(u,y+.14,w,1)
+     }
+   }
+   pools.push([x,.046,z-20.4,5.6,0])
+   // 壁灯：钉在墙边的柱子上（柱子内侧在 20.43 米），每 4 米一盏
+   for(let k=0;k<6;k++){
+     const w=z-3-4*k
+     box(wood,t*20.4,2.5,w,.08,1.02,.36)
+     box(gold,t*20.34,2.72,w,.06,.2,.2,.785)
+     box(edge,t*20.2,2.27,w,.34,.06,.06)
+     ring(wood,t*20.06,2.27,w,.16,.07);ring(gold,t*20.06,2.33,w,.28,.07)
+     fire(t*20.06,2.46,w,1.5)
+     pools.push([t*18.8,.046,w,4.6,0],[t*20.37,2.75,w,3.5,t])
+   }
+ }
+ return pools
+}
+// 灯照在地面、墙上的暖光：一个 InstancedMesh，夜里才画；跟着「灯火照明」的开关和强度（effects-config.js 的 lampLight）。
+export function lampPools(parent,map,pools){
+ const material=new T.MeshBasicMaterial({color:0xffa055,map,transparent:true,depthWrite:false,fog:false,blending:T.AdditiveBlending})
+ const mesh=new T.InstancedMesh(new T.PlaneGeometry(1,1),material,pools.length)
+ const o=new T.Object3D()
+ pools.forEach(([x,y,z,w,wall],i)=>{
+   o.position.set(x,y,z);o.rotation.set(wall?0:-Math.PI/2,-wall*Math.PI/2,0);o.scale.set(w,w,1);o.updateMatrix()
+   mesh.setMatrixAt(i,o.matrix)
+ })
+ mesh.name='lamp-pools';mesh.renderOrder=1;mesh.visible=false
+ parent.add(mesh)
+ return ({glow,lampLight})=>{
+   const v=lampLight?.on?glow*Math.min(1.5,lampLight.strength):0
+   mesh.visible=v>.02
+   material.opacity=.34*v
+ }
 }
 
 // Low-cost projection of the clerestory pattern onto the floor. Position and
