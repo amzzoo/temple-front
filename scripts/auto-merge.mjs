@@ -6,8 +6,10 @@ const shaOK = s => typeof s === 'string' && /^[a-f0-9]{40}$/.test(s);
 export function trustedPR(p) {
   return p.state === 'open' && !p.draft && p.base?.ref === 'main' &&
     p.base?.repo?.full_name === REPO && p.head?.repo?.full_name === REPO &&
-    p.user?.id === OWNER_ID && p.user?.login === 'amzzoo' && shaOK(p.head?.sha);
+    p.user?.id === OWNER_ID && p.user?.login === 'amzzoo' && shaOK(p.head?.sha) && !level2(p);
 }
+// 标题或标签写了「二级」的，要窗口1 Fable 审过才合（CONTRIBUTING「批准（两级）」），永远不自动合
+export const level2 = p => /二级/.test(p.title ?? '') || (p.labels ?? []).some(l => l?.name === '二级');
 export function reviewOK(comments, head) {
   const bot = comments.filter(c => c.user?.id === CODEX_ID &&
     c.user?.login === 'chatgpt-codex-connector[bot]' && c.user?.type === 'Bot' &&
@@ -100,7 +102,7 @@ async function main() {
     if(!Number.isSafeInteger(n)||n<1)throw Error('Invalid PR number');
     const p=await api('pulls/'+n);
     const skip=reason=>console.log('#'+n+': '+reason);
-    if(!trustedPR(p)){skip('manual: author/repo/draft');continue;}
+    if(!trustedPR(p)){skip('manual: author/repo/draft/二级');continue;}
     const h=p.head.sha;
     if(p.base.sha!==base || p.mergeable!==true || !['clean','blocked'].includes(p.mergeable_state)){skip('manual/pending: base or mergeability');continue;}
     const cmp=await api('compare/'+base+'...'+h);
