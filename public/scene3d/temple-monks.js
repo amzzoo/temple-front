@@ -64,7 +64,7 @@ export function monkFigures(world, t) {
 }
 
 // 牌子：画面上（像素，正中是 0,0，往上是正）的长方形 { i, x, y, w, h, depth, cover }。近的先放；和已经放好的叠在一起就不放——
-// 那一块就在他旁边。只有整块看得到、和镜头在同一处的牌子（cover）才能这样代替别人的：隔着殿墙的那块可能根本看不到。
+// 那一块就在他旁边。只有整块看得到的牌子（cover：和镜头在同一处，或从敞开的殿门看得到）才能这样代替别人的：隔着殿墙的那块可能根本看不到。
 export function pickSigns(list, shown = new Set()) {
   const rank = (a) => a.depth * (shown.has(a.i) ? 0.92 : 1), out = [];
   for (const a of [...list].sort((p, q) => rank(p) - rank(q))) {
@@ -72,6 +72,12 @@ export function pickSigns(list, shown = new Set()) {
     if (!out.some((b) => b.cover && a.cover && Math.abs(a.x - b.x) < (a.w + b.w) / 2 * pad && Math.abs(a.y - b.y) < (a.h + b.h) / 2 * pad)) out.push(a);
   }
   return new Set(out.map((a) => a.i));
+}
+
+// 从镜头看 p 点（左右各留 half 米），视线是不是整段从大殿的门洞穿过；门洞的大小和 room-camera.js 用的一样
+export function throughDoor(camera, p, half, door) {
+  const k = (door.z - camera.z) / (p.z - camera.z);
+  return k > 0 && k < 1 && Math.abs(camera.x + (p.x - camera.x) * k - door.x) + half * k < door.w / 2 - 0.36 && camera.y + (p.y - camera.y) * k < 4.15;
 }
 
 const SIGN = { w: 480, h: 168, tall: 0.5, min: 36, max: 64, gap: 0.1 }; // 图的大小；世界里多高（米）；画面上最矮、最高几像素（CSS）；离头顶多远
@@ -102,6 +108,10 @@ export function createTempleMonks(scene, world, { heightAt = () => 0, groundAt =
   function hang(view, near) {
     const { camera, focal, dpr = 1 } = view, halfH = focal * Math.tan(camera.fov * Math.PI / 360), halfW = halfH * camera.aspect;
     const room = regionAt(camera.position.x, camera.position.z, world), list = [];
+    const seen = (f, top, half) => { // 这块牌子和镜头之间没有隔着墙
+      const at = regionAt(f.x, f.z, world); if (at === room) return true;
+      return (at ?? 'hall') === 'hall' && (room ?? 'hall') === 'hall' && throughDoor(camera.position, { x: f.x, y: top, z: f.z }, half, door);
+    };
     for (const { f, y, i } of near) {
       v.set(f.x, y + f.height + SIGN.gap, f.z).applyMatrix4(camera.matrixWorldInverse);
       const depth = -v.z - 0.35; if (depth < 0.3) continue; // 放在人前面一点：移到身上时不会被身体挡住
@@ -110,7 +120,7 @@ export function createTempleMonks(scene, world, { heightAt = () => 0, groundAt =
       if (Math.abs(x0) > halfW + body || feet > halfH || y0 < -halfH) continue; // 人不在画面上
       // 头在画面外、身子在画面里：牌子挪进来
       const sx = Math.max(w / 2 - halfW, Math.min(halfW - w / 2, x0)), sy = Math.max(-halfH, Math.min(halfH * 0.8 - h, y0));
-      list.push({ i, x: sx, y: sy, w, h, depth, cover: room === regionAt(f.x, f.z, world) && sx === x0 && sy === y0 });
+      list.push({ i, x: sx, y: sy, w, h, depth, cover: sx === x0 && sy === y0 && seen(f, y + f.height + SIGN.gap + h / px, w / px / 2) });
     }
     const next = pickSigns(list, shown);
     for (const a of list) {

@@ -13,7 +13,7 @@ import { I18N } from '../public/i18n.js';
 const texts = [];
 const ctx = new Proxy({}, { get: (_, k) => (k === 'fillText' ? (s) => texts.push(s) : () => {}), set: () => true });
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) };
-const { createTempleMonks, monkFigures, strideOf, pickSigns, MONK3, LOOP } = await import('../public/scene3d/temple-monks.js');
+const { createTempleMonks, monkFigures, strideOf, pickSigns, throughDoor, MONK3, LOOP } = await import('../public/scene3d/temple-monks.js');
 const { presetPatch, defaults } = await import('../public/scene3d/effects-config.js');
 
 const file = (n) => new URL('../public/models/monk3-' + n, import.meta.url), V = MONK3.vat, world = buildWorld();
@@ -116,7 +116,7 @@ test('从寺里各处、各个时刻看：画面上看得到的每一位，自�
   const scene = new THREE.Scene(), S = { status: 'live', me: 'a', people: new Map([['a', {}]]) }, m = createTempleMonks(scene, world, { word: (k) => I18N.en[k], vatOptions: bytes([]) });
   m.update(S, true, T0, view(0, 3, 0, 0, 1, -9)); await new Promise((r) => setTimeout(r, 50));
   const p = new THREE.Vector3(); let most = 0, checked = 0;
-  for (let u = 0; u < CY; u += 7000) for (const [x, y, z, tx, tz] of [[0, 3, -50, 0, -66], [8, 2, -10, 5, -20], [0, 12, 40, 0, 0], [5.5, 1.6, 2, 5, -6], [20, 3, -20, 0, -20]]) {
+  for (let u = 0; u < CY; u += 7000) for (const [x, y, z, tx, tz] of [[0, 3, -50, 0, -66], [8, 2, -10, 5, -20], [0, 12, 40, 0, 0], [5.5, 1.6, 2, 5, -6], [20, 3, -20, 0, -20], [4.5, 2, -40, 0, -60]]) {
     const w = view(x, y, z, tx, 1, tz); m.update(S, true, T0 + u, w);
     const hung = scene.children.filter((o) => o.name === 'temple-monk-sign' && o.visible).map((o) => { const at = o.position.clone().project(w.camera); assert.ok(Math.abs(at.x) < 1 && at.y > -1.001 && at.y < 1, '牌子在画面里'); return { x: at.x * 720, y: at.y * 450 }; });
     most = Math.max(most, hung.length);
@@ -128,6 +128,22 @@ test('从寺里各处、各个时刻看：画面上看得到的每一位，自�
     }
   }
   assert.ok(checked > 400 && most >= 4, checked + ' ' + most); m.dispose();
+});
+
+test('从殿门外看殿里走来的一队：牌子不叠成一排；隔着殿墙看的照旧每位都挂', async () => {
+  const door = world.regions.hall.door, cam = { x: 3, y: 2, z: -40 };
+  assert.ok(throughDoor(cam, { x: 0, y: 2.4, z: -60 }, 0.7, door));
+  assert.ok(!throughDoor(cam, { x: -18, y: 2.4, z: -50 }, 0.7, door), '门边的墙挡住');
+  assert.ok(!throughDoor({ ...cam, y: 9 }, { x: 0, y: 2.4, z: -60 }, 0.7, door), '门楣挡住');
+  assert.ok(!throughDoor({ x: 25, y: 2, z: -60 }, { x: 0, y: 2.4, z: -66 }, 0.7, door), '从侧墙外面看');
+  const scene = new THREE.Scene(), S = { status: 'live', me: 'a', people: new Map([['a', {}]]) }, m = createTempleMonks(scene, world, { word: (k) => I18N.zh[k], vatOptions: bytes([]) });
+  m.update(S, true, T0, view(0, 3, 0, 0, 1, -9)); await new Promise((r) => setTimeout(r, 50));
+  const hung = (u, w) => { m.update(S, true, T0 + u, w); return scene.children.filter((o) => o.name === 'temple-monk-sign' && o.visible).length; };
+  const front = hung(32_000, view(4.6, 2, -39.8, 0, 1, -53));
+  assert.ok(m.positions().every((f) => f.z < door.z), '这一刻一队都在殿里');
+  assert.ok(front >= 1 && front <= 4, '挂了 ' + front);
+  assert.equal(hung(32_000, view(24, 2, -50, 0, 1, -53)), 8, '隔着侧墙');
+  m.dispose();
 });
 
 test('牌子、开关每种语言都有；牌子都是两行', () => {
