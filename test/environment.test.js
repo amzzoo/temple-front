@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../public/vendor/three.module.min.js';
-import { createEnvironment, sceneHour, DAWN, DUSK, NIGHT_MAX, environmentAt, formatHour, WEATHER_TYPES, mistAt, MIST_OFF, DISTANT_MIST } from '../public/scene3d/environment.js';
+import { createEnvironment, sceneHour, DAWN, DUSK, environmentAt, formatHour, WEATHER_TYPES, mistAt, MIST_OFF, DISTANT_MIST } from '../public/scene3d/environment.js';
 import { normalizeEffects } from '../public/scene3d/effects-config.js';
 import { skyAt, mix } from '../public/scene3d/sky.js';
 import { createRain } from '../public/scene3d/weather.js';
@@ -116,7 +116,7 @@ test('夜间环境补光不改变原有天气昼夜色调与雨量曲线', () =>
 test('夜晚很快过完（#146）：白天照当地时间；当地的长夜 = 5 分钟的夜 + 一个白天 + 5 分钟的夜，两头接得上', () => {
   const MIN = 1 / 60, isNight = (h) => h < DAWN || h > DUSK;
   for (let h = DAWN; h <= DUSK; h += 0.25) assert.equal(sceneHour(h, 5), h);
-  for (const minutes of [1, 5, 30, NIGHT_MAX]) {
+  for (const minutes of [1, 5, 30, 200]) {
     let night = 0, prev = sceneHour(0, minutes); const step = 1 / 3600;
     const fastest = Math.max(11 / (minutes / 60), 13 / (11 - minutes / 30)) * step * 1.01; // 夜里最快，白天最多这么快
     for (let i = 1; i <= 86400; i++) {
@@ -131,9 +131,10 @@ test('夜晚很快过完（#146）：白天照当地时间；当地的长夜 = 5
   assert.ok(!isNight(sceneHour(20, 5)) && !isNight(sceneHour(0, 5)), '晚上八点、半夜来的人看到白天');
 });
 
-test('夜晚几分钟（#146）：0 或坏掉的值照当地时间；太大当 NIGHT_MAX；手动预览时辰不受影响；后台改了马上换', () => {
+test('夜晚几分钟（#146）：0 或坏掉的值照当地时间；长到放不下两个夜（330 分钟起）就不缩短；手动预览时辰不受影响；后台改了马上换', () => {
   for (const bad of [0, -3, NaN, undefined, null, '5分钟']) assert.equal(sceneHour(22, bad), 22);
-  assert.equal(sceneHour(22, 9999), sceneHour(22, NIGHT_MAX));
+  for (const long of [330, 660, 9999, Infinity]) assert.equal(sceneHour(22, long), 22);
+  assert.notEqual(sceneHour(22, 300), 22);
   let minutes = 5; const env = createEnvironment({ now: () => new Date(2026, 11, 16, 23, 0), nightMinutes: () => minutes });
   assert.notEqual(env.hour(), 23); minutes = 0; assert.equal(env.hour(), 23);
   minutes = 5; env.setHour(22); assert.equal(env.hour(), 22, '预览夜间看得到夜间');
