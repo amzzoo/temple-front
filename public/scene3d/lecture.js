@@ -61,7 +61,7 @@ export function createLectureStage(scene,world,{loadBuddha=loadPlazaBuddha,onBud
     const face=new THREE.Mesh(signGeometry,material);face.position.set(0,1.9,0.05);root.add(face);
     const board=new THREE.Mesh(boardGeometry,frameMaterial);board.position.set(0,1.9,0);root.add(board);
     for(const x of [-1.15,1.15]){const post=new THREE.Mesh(postGeometry,frameMaterial);post.position.set(x,1.25,-0.06);root.add(post);}
-    return {id:p.id,n:+(/\d+$/.exec(p.id)?.[0]||0),canvas:c,texture,material,key:''};
+    return {root,d,home:root.position.clone(),id:p.id,n:+(/\d+$/.exec(p.id)?.[0]||0),canvas:c,texture,material,key:''};
   });
   const drawSign=(g,sign,words)=>{
     const lines=sign?[sign.name||`${words.hall||''} ${g.n||''}`.trim(),...(sign.offsite?[sign.speaker,words.offsite]:sign.ready?[sign.speaker,sign.lang]:[words.preparing])].filter(Boolean):[`${words.hall||''} ${g.n||''}`.trim()];
@@ -80,6 +80,16 @@ export function createLectureStage(scene,world,{loadBuddha=loadPlazaBuddha,onBud
   };
   return {
     places,
+    hangPlaques(on){
+      for(const {root,d,home,id} of signs){
+        if(id!=='lecture1'&&id!=='lecture2')continue
+        root.visible=true
+        root.position.copy(home)
+        root.scale.setScalar(on ? .71 : 1)
+        if(on)root.position.set(d.x+d.nx*1.94,2.185,d.z)
+        for(const post of root.children.slice(2))post.visible=!on
+      }
+    },
     setBuddhaLight(day){buddhaDay=day;statue?.setLight?.(day);hallLight();},
     setFrame(f){lastFrame=f;
       const halls=new Map((f.halls||[]).map(h=>[h.id,h]));

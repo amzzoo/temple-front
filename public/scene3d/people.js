@@ -213,6 +213,7 @@ export function createPeople(scene, S, appearance={on:false,detail:1}, vatOption
       }):[];
       testVisible=actors;
     }else actors=update(now,pnow,useLod?view:null);
+    const animated=view?.motion?.frame(view.restyled,S,self.group,actors,pnow)
     if(vat2&&monkOn&&!want2&&two()&&(monkVariantOf(S.me)===1&&self?.p||actors.some(a=>monkVariantOf(a.id)===1)))need2();
     for(const actor of actors){actor.variant=choose(actor.id);if(actor.variant)actor.clip=variantClip(actor.clip,MONK_FRAMES.vat.clips);}
     if(useLod){
@@ -234,8 +235,8 @@ export function createPeople(scene, S, appearance={on:false,detail:1}, vatOption
     if (self) {
       const p = self.p, on = vat.ready && !!p && self.group.visible;
       if(renderTest){testSelf=!!p&&self.group.visible;testSelfVat=on;}
-      self.body.visible = !on;
-      if (on) {
+      self.body.visible = !on&&!animated;
+      if (on&&!animated) {
         const c = posAt(p, now);
         const variant=choose(S.me),clip=vatClip(p,pnow,Math.hypot(p.dx-c.x,p.dz-c.z)>.02,phaseOf(String(S.me)));
         (variant?vat2:vat).add(vatMatrix(self.body,self.group,p.anim),variant?variantClip(clip,MONK_FRAMES.vat.clips):clip,1,1,monkStatusStyle(p.away,false,0,pnow).tint);

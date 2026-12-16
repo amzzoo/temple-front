@@ -596,9 +596,21 @@ export function createCushions(scene,world,{anisotropy=1}={}){
     matMesh.instanceMatrix.needsUpdate=true;matMesh.computeBoundingSphere();matMesh.receiveShadow=true;matMesh.castShadow=false;
     scene.add(matMesh);
   }
+  // Same instance ids, footprint, top height and UVs for distant cushions.
+  let farMat=null
   return {layout,meshes,mats:matMesh,styles:kits,
+    distanceLOD(eye,on){
+      for(const mesh of meshes){
+        if(mesh.userData.style!=='C')continue
+        const kit=kits.get('C')
+        const distant=on&&eye.z>world.regions.hall.door.z+8
+        if(distant&&!farMat)farMat=new THREE.BoxGeometry(.88,.065,.88).translate(0,PAVING_TOP+.065*.5-.002,0)
+        mesh.geometry=distant?farMat:kit.geo
+      }
+    },
     setAnisotropy(n){for(const {map} of kits.values())if(map.anisotropy!==Math.max(1,n)){map.anisotropy=Math.max(1,n);map.needsUpdate=true;}},
     dispose(){
+      farMat?.dispose();
       for(const mesh of meshes){scene.remove(mesh);mesh.dispose();}
       if(matMesh){scene.remove(matMesh);matMesh.dispose();}
       for(const {geo,map,material} of kits.values()){geo.dispose();map.dispose();material.dispose();} // 每款的共用资源只放一次
@@ -612,7 +624,12 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
   let variation=options?.variation.on?options.variation.strength:0,viewer,indoor=options?.indoorShade?.on??true;
   // 在殿里剖开屋顶：镜头看不到屋顶；室内遮光（amzzoo/temple#74）开着的时候，屋顶照样挡太阳（换上 SHADOW_ONLY），殿里是暗的
   const cutaway=(mesh,poly)=>{
-    const inside=Boolean(viewer)&&inPolygon(viewer.x,viewer.z,poly);
+    if(viewer?.keepRoof&&mesh.userData.replacedRoof){
+      const was=mesh.visible
+      mesh.visible=false
+      return was
+    }
+    const inside=!viewer?.keepRoof&&Boolean(viewer)&&inPolygon(viewer.x,viewer.z,poly);
     const shadowOnly=inside&&indoor,was=mesh.visible;
     mesh.visible=!inside||indoor;
     if(shadowOnly&&mesh.material!==SHADOW_ONLY){mesh.userData.material=mesh.material;mesh.material=SHADOW_ONLY;}
@@ -725,6 +742,7 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
     for(const {mesh,roof,strength} of staged){
       if(strength!==variation)varyGeometry(mesh.geometry,variation);
       if(roof){
+        mesh.userData.replacedRoof=roof==='hall'||roof==='lecture2'
         const poly=WORLD.regions[roof].poly;
         cutaway(mesh,poly);
         roofs.push({mesh,poly});
@@ -752,6 +770,7 @@ export function buildTemple(scene,options=null,surfaces=null,progressive=false) 
     jobs:progressive?jobs.filter(job=>job.id!=='entrance'):[],
     update(nextViewer,eye=nextViewer){
       viewer=nextViewer;lastEye=eye;
+      cushions?.distanceLOD(eye,viewer?.keepRoof);
       let changed=leafNear(eye);
       for(const {mesh,poly} of roofs)changed=cutaway(mesh,poly)||changed;
       return changed; // 屋顶藏起来或露出来：投影跟着变

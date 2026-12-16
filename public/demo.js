@@ -14,7 +14,7 @@ function randomSpot() {
   for (;;) { const x = ZONE.x0 + Math.random() * (ZONE.x1 - ZONE.x0), z = ZONE.z0 + Math.random() * (ZONE.z1 - ZONE.z0); if (walkable(x, z)) return { x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100 }; }
 }
 
-export function startDemo(onMessage,{solo=false}={}) {
+export function startDemo(onMessage,{solo=false,arrival=null}={}) {
   const room = new Room();
   let stopped=false;
   const emit = (m) => setTimeout(() => {if(!stopped)onMessage(m);}, 40);
@@ -98,6 +98,12 @@ export function startDemo(onMessage,{solo=false}={}) {
         const r = room.join(m.token);
         if (r.error) return emit({ t: 'bye', reason: r.error });
         me = r.person.id;
+        const here=arrival;
+        if(here&&walkable(here.x,here.z)){
+          place(me,here);
+          // join() captured the default spawn before this demo-only placement.
+          for(const e of r.events)if(e.a==='join')e.p=room.pub(r.person);
+        }
         emit(room.snapshot(me)); send(r.events);
       } else if (m.t === 'move' && me) {
         const r = room.move(me, m.x, m.z, m.interruptWorship === true); // 礼拜中带旗标才中断（#246），和服务器一样

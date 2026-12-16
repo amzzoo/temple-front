@@ -17,7 +17,7 @@ if (!chromePath) { console.error('找不到 Chrome：用 --chrome 或环境变�
 const kids = [], dirs = [];
 const cleanup = () => { for (const k of kids) try { k.kill(); } catch {} for (const d of dirs) try { rmSync(d, { recursive: true, force: true }); } catch {} };
 const fail = (msg) => { console.error('✖ 冒烟失败：' + msg); cleanup(); process.exit(1); };
-setTimeout(() => fail('超过 120 秒'), 120_000).unref();
+setTimeout(() => fail('超过 240 秒'), 240_000).unref();
 
 let base = arg('--url');
 if (!base) {
@@ -119,7 +119,8 @@ const result = await ev(`(async () => {
     return { bad, seen };
   })();
   if (handTap.bad.length) return { ok: false, why: '手指和点一下对不上 ' + handTap.bad.length + ' 处：' + handTap.bad.slice(0, 6).join('；') };
-  if (Object.keys(handTap.seen).length < 3) return { ok: false, why: '试的地方几乎都点不到东西（' + JSON.stringify(handTap.seen) + '）：检查没有试到' };
+  // 有没有人、山门看得到要看演示的随机站位（temple-front#144：只剩落叶 14、钟 2 就红过一次），落叶和钟每次都在：至少两种、共 5 次才算试到
+  if (Object.keys(handTap.seen).length < 2 || Object.values(handTap.seen).reduce((a, b) => a + b, 0) < 5) return { ok: false, why: '试的地方几乎都点不到东西（' + JSON.stringify(handTap.seen) + '）：检查没有试到' };
   // 同一条连线上重建一次画面（#414 换地图的做法：拆掉旧的、在同一个 renderer 上建新的）：还在入寺状态、照样画得出来
   let rebuilt = null;
   if (js.rebuild) {
@@ -137,10 +138,38 @@ const result = await ev(`(async () => {
     if (st.geometries !== 0 || st.textures > 1) return { ok: false, why: '拆掉画面以后还有 ' + st.geometries + ' 个几何、' + st.textures + ' 张贴图没放掉（原来 ' + geo0 + ' / ' + tex0 + '）' };
     freed = geo0 + ' 个几何、' + (tex0 - st.textures) + ' 张贴图';
   }
+  const extra = performance.getEntriesByType('resource').map((r) => r.name).filter((n) => /scene3d\\/(preview|visits|courtyard-art|interior|gable|bodhi|ridges|morning|ritual-motion|room-camera)\\.js|\\/court\\//.test(n));
+  if (extra.length) return { ok: false, why: '没有 visit 也下载了试景的档：' + extra.join('、') };
   return { ok: true, status: js.S.status, people: js.S.people.size, calls: stats && stats.calls, triangles: stats && stats.triangles, detail: notice.hidden ? 'done' : notice.textContent, freed, rebuilt, handTap: handTap.seen };
 })()`);
 if (!result?.ok) fail((result?.why || '页面里的检查没有跑完') + (errors.length ? '\n  ' + [...new Set(errors)].slice(0, 10).join('\n  ') : ''));
 if (errors.length) fail('有未处理的例外：\n  ' + [...new Set(errors)].slice(0, 10).join('\n  '));
 if (!(result.calls > 0)) fail('入寺了但没有画任何东西（draw calls = ' + result.calls + '）');
 console.log(`✔ 冒烟通过：${result.status}、${result.people} 个人、${result.calls} 次 draw、${result.triangles} 个三角面，细节 ${result.detail}，${result.rebuilt ? '重建一次 ' + result.rebuilt + '，' : ''}${result.freed ? '拆掉时放掉 ' + result.freed + '，' : ''}没有例外，手指和点一下一致（试到 ${Object.entries(result.handTap || {}).map(([k, v]) => k + ' ' + v).join('、')}）`);
+// 试景预览（temple-front#143）：?demo&visit=hall 也要建得起来、两个新动作载得到、换得回原景、拆得干净
+await send('Page.navigate', { url: base + '/?demo&debug&lang=en&visit=hall&weather=clear&hour=8.5' });
+await sleep(1000);
+const tour = await ev(`(async () => {
+  const s = (ms) => new Promise((r) => setTimeout(r, ms));
+  for (let i = 0; i < 240 && !(document.getElementById('enter') && !document.getElementById('enter').disabled); i++) await s(250);
+  const enter = document.getElementById('enter');
+  if (!enter || enter.disabled) return { ok: false, why: '「入寺」按钮一直没有亮' };
+  enter.click();
+  const js = window.__js, lab = () => js.scene.debug.lab?.();
+  for (let i = 0; i < 120 && !(js.scene.FX?.entered && js.S.status === 'demo' && lab()?.[0] === 2); i++) await s(250);
+  if (!js.scene.FX?.entered) return { ok: false, why: '3D 画面没有进去' };
+  if (lab()?.[0] !== 2) return { ok: false, why: '新动作没有载到（' + JSON.stringify(lab()) + '）' };
+  await s(3000);
+  const calls = js.scene.debug.stats().calls, triangles = js.scene.debug.stats().triangles;
+  const b = [...document.querySelectorAll('nav button')].find((x) => x.textContent === '看原景');
+  if (!b) return { ok: false, why: '没有「看原景」按钮' };
+  b.click(); await s(1500); b.click(); await s(1500);
+  js.scene.dispose(); await s(1500);
+  const st = js.scene.debug.stats();
+  if (st.geometries !== 0 || st.textures > 1) return { ok: false, why: '拆掉以后还有 ' + st.geometries + ' 个几何、' + st.textures + ' 张贴图' };
+  return { ok: true, calls, triangles };
+})()`);
+if (!tour?.ok) fail('试景预览：' + (tour?.why || '页面里的检查没有跑完') + (errors.length ? '\n  ' + [...new Set(errors)].slice(0, 10).join('\n  ') : ''));
+if (errors.length) fail('试景预览有例外：\n  ' + [...new Set(errors)].slice(0, 10).join('\n  '));
+console.log(`✔ 试景预览通过：${tour.calls} 次 draw、${tour.triangles} 个三角面，拆得干净`);
 cleanup(); process.exit(0);
