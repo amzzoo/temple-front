@@ -38,8 +38,10 @@ void main(){
   gl_FragColor=vec4(uColor*a*uOpacity*vFade,1.);
 }`;
 
-export function createLampGlow(scene, world) {
-  const flames = lampFlames(world);
+export function createLampGlow(scene, world) { return createGlowPoints(scene, lampFlames(world)); }
+
+// flames：[{x, y, z}]，照 parent 的座标
+export function createGlowPoints(scene, flames) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(flames.flatMap((f) => [f.x, f.y, f.z]), 3));
   geometry.setAttribute('seed', new THREE.Float32BufferAttribute(flames.map((_, i) => (i * 0.618034) % 1), 1));

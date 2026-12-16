@@ -28,7 +28,7 @@ export function pickLamps(sources, viewer, glow, litCount, incense, limit) {
   const lamps = [];
   for (const s of sources) {
     let intensity = 0;
-    if (s.ch === 0) intensity = glow > 0.02 ? 4.5 * glow : 0;                                              // 石柱油灯：天黑才亮
+    if (s.ch === 0) intensity = glow > 0.02 ? 6.5 * glow : 0;                                              // 石柱油灯：天黑才亮
     else if (s.ch === 1) intensity = litCount > 0 ? Math.min(4, 1 + litCount * 0.35) * (0.3 + 0.7 * glow) : 0; // 灯台：有人供灯就亮（白天弱一点）
     else intensity = incense > 0 ? Math.min(2.2, 0.8 + incense * 0.12) * (0.25 + 0.75 * glow) : 0;          // 香炉：有人上香，香头的红光
     if (intensity > 0) lamps.push({ ...s, y: s.ch === 1 ? 1.05 : s.y, intensity, d: Math.hypot(s.x - viewer.x, s.z - viewer.z) });
