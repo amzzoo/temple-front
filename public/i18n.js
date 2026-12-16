@@ -952,6 +952,36 @@ const monkWords={
   hi:['यह आसन भिक्षुओं के लिए है — कोई दूसरा चुनें','मठ के भिक्षु (चंक्रमण, ध्यान; आगंतुक नहीं)'],
 };
 for(const [lang,w] of Object.entries(monkWords))[I18N[lang].monk_cushion,I18N[lang].fx_templeMonks]=w;
+// 选中一位僧人时的名牌：名字、旁边的灰色小字
+const monkNameWords={
+  zh:["寺里的僧人","不是访客"],
+  'zh-Hant':["寺裡的僧人","不是訪客"],
+  en:["Temple monk","not a visitor"],
+  ja:["お寺の僧侶","参拝者ではありません"],
+  ko:["절의 스님","방문객이 아닙니다"],
+  vi:["Tăng sĩ của chùa","không phải khách"],
+  th:["พระสงฆ์ประจำวัด","ไม่ใช่ผู้มาเยือน"],
+  my:["ကျောင်းနေ ရဟန်း","ဧည့်သည် မဟုတ်ပါ"],
+  km:["ព្រះសង្ឃក្នុងវត្ត","មិនមែនភ្ញៀវទេ"],
+  si:["විහාරයේ භික්ෂුව","අමුත්තෙක් නොවේ"],
+  hi:["मठ के भिक्षु","आगंतुक नहीं"],
+};
+for(const [lang,w] of Object.entries(monkNameWords))[I18N[lang].monk_name,I18N[lang].monk_tag]=w;
+// 向寺里的僧人鞠躬：他现在不回礼（打坐、经行、走路、做事都说得通）；他点头的那一刻（不写合掌、鞠躬、已回礼：他只点头，temple-front#146 的 7772326123）
+const monkBowWords={
+  zh:["僧人这时不方便回礼","僧人向你点头"],
+  'zh-Hant':["僧人這時不方便回禮","僧人向你點頭"],
+  en:["The monk can't return a bow just now","The monk nods to you"],
+  ja:["僧侶はいま礼を返せません","僧侶があなたにうなずきました"],
+  ko:["스님이 지금은 답례하실 수 없어요","스님이 당신에게 고개를 끄덕입니다"],
+  vi:["Lúc này nhà sư không tiện đáp lễ","Nhà sư gật đầu với bạn"],
+  th:["ตอนนี้พระท่านไม่สะดวกตอบรับ","พระท่านพยักหน้าให้คุณ"],
+  my:["ရဟန်းသည် ယခု ပြန်လည်နှုတ်ဆက်ရန် အဆင်မပြေသေးပါ","ရဟန်းက သင့်အား ခေါင်းညိတ်ပြသည်"],
+  km:["ព្រះសង្ឃមិនអាចតបបានទេនៅពេលនេះ","ព្រះសង្ឃងក់ក្បាលមករកអ្នក"],
+  si:["භික්ෂුවට මේ මොහොතේ ප්‍රතිචාර දැක්විය නොහැක","භික්ෂුව ඔබ දෙසට හිස සලයි"],
+  hi:["भिक्षु अभी उत्तर नहीं दे सकते","भिक्षु ने आपकी ओर सिर हिलाया"],
+};
+for(const [lang,w] of Object.entries(monkBowWords))[I18N[lang].monk_busy,I18N[lang].monk_nod]=w;
 
 const renderTestKeys=["banner", "title", "count", "entrance", "plaza", "exit", "loading", "model_off", "assets_failed", "unavailable", "population", "wait_population", "scene", "actors"];
 const renderTestWords={
