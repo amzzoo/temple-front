@@ -30,6 +30,7 @@ test('only existing ordinary client files, no deletes, adds, symlinks or other p
 test('only trusted same-repository PR and latest matching CI',()=>{
   const p={state:'open',draft:false,base:{ref:'main',repo:{full_name:REPO}},head:{sha:h,ref:'test/foo',repo:{full_name:REPO}},user:{id:125923619,login:'amzzoo'}};
   assert.ok(trustedPR(p));assert.equal(trustedPR({...p,draft:true}),false);
+  assert.equal(trustedPR({...p,title:'二级：寺里的僧人'}),false);assert.equal(trustedPR({...p,labels:[{name:'二级'}]}),false);assert.ok(trustedPR({...p,title:'一级：雾',labels:[{name:'待复核'}]}));
   assert.equal(trustedPR({...p,head:{...p.head,repo:{full_name:'fork/temple-front'}}}),false);
   const r={id:1,head_sha:h,head_branch:'test/foo',head_repository:{full_name:REPO},path:'.github/workflows/ci.yml',event:'pull_request',name:'Frontend CI',status:'completed',conclusion:'success'};
   assert.ok(ciOK([r],p));assert.equal(ciOK([{...r,head_sha:old}],p),false);
