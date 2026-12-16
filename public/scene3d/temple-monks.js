@@ -126,8 +126,9 @@ export function monkFigures(world, t, bows) {
   });
 }
 
-// 经卷：贝叶经，长条的，赭黄布包着、两道绳子。中心在原点，长边沿 x
-const bundleGeometry = () => merge([part(new THREE.BoxGeometry(0.36, 0.06, 0.1), 0xb9822f), part(new THREE.BoxGeometry(0.33, 0.012, 0.086), 0x7a4a1e, { y: 0.034 }), ...[-0.09, 0.09].map((x) => part(new THREE.BoxGeometry(0.014, 0.082, 0.107), 0x7d2419, { x }))]);
+// 经卷：贝叶经，长条的，两叠（本色布、橙黄布各包一叠）放在木板上，两道绳子捆着。中心在下面那一叠，长边沿 x。比腰窄、叠得厚，才不会看成腰带
+const bundleGeometry = () => merge([[0.33, 0.012, 0.106, 0x6b3f1d, -0.026], [0.31, 0.052, 0.1, 0xe9dbb6, 0.006], [0.29, 0.052, 0.094, 0xe0912a, 0.058]].map(([x, y, z, color, at]) => part(new THREE.BoxGeometry(x, y, z), color, { y: at }))
+  .concat([-0.08, 0.08].map((x) => part(new THREE.BoxGeometry(0.013, 0.12, 0.108), 0x7d2419, { x, y: 0.03 }))));
 const BROOM_SIZE = 1.36; // 扫帚 1.39 米
 const LAID = Object.freeze({ x: -0.85, y: 0.085, z: -0.6 }); // 扫帚放在地上时帚尖在坐垫的哪里（他的右边、后面一点；帚柄往前）
 
@@ -145,12 +146,12 @@ export function createTempleMonks(scene, world, { heightAt = () => 0, groundAt =
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(mesh); return mesh;
   };
   const tools = { sweep: tool('temple-monk-broom', broomGeometry().scale(BROOM_SIZE, BROOM_SIZE, BROOM_SIZE)), carry: tool('temple-monk-bundle', bundleGeometry()) };
-  const pos = new THREE.Vector3(), dir = new THREE.Vector3(), side = new THREE.Vector3(), front = new THREE.Vector3(), laid = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
-  const turned = (v, yaw) => v.applyAxisAngle(UP, yaw);
+  const pos = new THREE.Vector3(), dir = new THREE.Vector3(), side = new THREE.Vector3(), front = new THREE.Vector3(), laid = new THREE.Vector3(), AXIS_Y = new THREE.Vector3(0, 1, 0);
+  const turned = (v, yaw) => v.applyAxisAngle(AXIS_Y, yaw);
   function placeTool(f, i) {
     const kind = jobOf(world, i), mesh = tools[kind]; if (!mesh) return;
     vat.anchor(f.clip, kind === 'sweep' ? BROOM : BUNDLE, pos, dir); turned(pos, f.yaw); turned(dir, f.yaw); pos.x += f.x; pos.y += f.y; pos.z += f.z; turned(front.set(0, 0, 1), f.yaw);
-    if (kind === 'carry') side.copy(dir), front.crossVectors(side, UP).normalize(), dir.crossVectors(front, side);
+    if (kind === 'carry') side.copy(dir), front.crossVectors(side, AXIS_Y).normalize(), dir.crossVectors(front, side);
     else {
       if (f.grip < 1) { // 放在坐垫右边，起身时拿起来
         const seat = seats[i], ground = floor(seat.x, seat.z); turned(laid.copy(LAID), seat.yaw); laid.x += seat.x; laid.y += ground; laid.z += seat.z;
