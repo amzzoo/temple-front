@@ -7,17 +7,22 @@ const up=new T.Vector3(0,1,0)
 const url=name=>new URL('../court/'+name,import.meta.url)
 const bytes=async u=>{const r=await fetch(u);if(!r.ok)throw Error(u);return r.arrayBuffer()}
 
-function tools(){
-  const broom=[],sticks=[]
-  function rod(a,c,x,y,r,b,h,rz=0){a.push(part(new T.CylinderGeometry(r,b,h,9),c,{x,y,rz}))}
+function rod(a,c,x,y,r,b,h,rz=0){a.push(part(new T.CylinderGeometry(r,b,h,9),c,{x,y,rz}))}
+// 扫帚：帚尖在原点，帚柄往 +y，长 1.02；寺里的僧人扫地也用这一把（temple-monks.js）
+export function broomGeometry(){
+  const broom=[]
   rod(broom,0xb27137,0,.57,.011,.013,.9)
   for(let i=-7;i<=7;i++)rod(broom,[0xd9a24d,0x9e551c,0xf7c464][(i+9)%3],i*.009,.083,.0055,.012,.17,i*.084)
   for(const y of [.119,.15,.35,.67,.925])rod(broom,0x733324,0,y,y<.2?.033:.013,y<.2?.041:.013,.016)
+  return merge(broom)
+}
+function stickGeometry(){
+  const sticks=[]
   for(let i=-1;i<=1;i++){
     rod(sticks,0x9b4224,.012*i,.078,.003,.003,.275)
     rod(sticks,0xff8121,.012*i,.219,.004,.003,.012)
   }
-  return [merge(broom),merge(sticks)]
+  return merge(sticks)
 }
 
 // 扫地、上香的细动作（temple-front#143）：只照服务器确认过的动作（p.anim）和它的时钟画，不送任何消息。
@@ -25,7 +30,7 @@ function tools(){
 export function createMotion(scene,world,ground){
   const slots=[],clips={},direction=new T.Vector3(),tmp=new T.Object3D()
   let assets,dead=false,count=0,asked=false
-  const [broomGeo,stickGeo]=tools(),mat=flatMaterial()
+  const broomGeo=broomGeometry(),stickGeo=stickGeometry(),mat=flatMaterial()
   const leafGeo=new T.OctahedronGeometry(1),leafMat=new T.MeshLambertMaterial()
   const load=async()=>{
     const [index,uv,desc,texture]=await Promise.all([

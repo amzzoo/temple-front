@@ -74,15 +74,17 @@ function vatFrame(layout){const oneShot=layout.filter(c=>c.oneShot).map(c=>`vatS
  int vatA = int(floor(aAnim.z)) % vatN;
  int vatB = ${oneShot} ? min(vatA + 1, vatN - 1) : (vatA + 1) % vatN;
  float vatF = fract(aAnim.z);`;}
-// 转头、点头（format.look = { from, to, z }：脖子从多高到多高、脖子的前后位置，米）：aLook 是往左右转多少、低下多少（弧度），脖子以上跟着动
+// 转头、点头（format.look = { neck: 脖子存在第几个「顶点」, soft: 上下几米内慢慢跟着动 }）：aLook 是往左右转多少、低下多少（弧度），脖子以上跟着动。
+// 脖子的位置、往上的方向每一帧不一样（扫地时身体前倾），存在顶点后面空着的格子里
 const lookHead = (look) => (look ? `
- vec2 lookA = aLook == vec2(0.) ? vec2(0.) : aLook * smoothstep(${look.from.toFixed(3)}, ${look.to.toFixed(3)}, mix(vatAt(vatS + vatA, vatId).y, vatAt(vatS + vatB, vatId).y, vatF) * vatScale);
+ vec3 neckAt = mix(vatAt(vatS + vatA, ${look.neck * 2}), vatAt(vatS + vatB, ${look.neck * 2}), vatF) * vatScale, neckUp = mix(vatAt(vatS + vatA, ${look.neck * 2 + 1}), vatAt(vatS + vatB, ${look.neck * 2 + 1}), vatF);
+ vec2 lookA = aLook == vec2(0.) ? vec2(0.) : aLook * smoothstep(-${look.soft.toFixed(3)}, ${look.soft.toFixed(3)}, dot(mix(vatAt(vatS + vatA, vatId), vatAt(vatS + vatB, vatId), vatF) * vatScale - neckAt, neckUp));
  mat2 lookM = mat2(cos(lookA.x), -sin(lookA.x), sin(lookA.x), cos(lookA.x)), nodM = mat2(cos(lookA.y), sin(lookA.y), -sin(lookA.y), cos(lookA.y));` : '');
 export function patchVertex(src, format=VAT, layout=clips) {
   return src
     .replace('void main() {', `${vatHead(format)}\nvoid main() {\n vMonkFade = aFade.xy; vMonkTint = aFade.z;\n ${vatFrame(layout)}${lookHead(format.look)}`)
     .replace('#include <beginnormal_vertex>', `vec3 objectNormal = normalize(mix(vatAt(vatS + vatA, vatId + 1), vatAt(vatS + vatB, vatId + 1), vatF));${format.look?'\n objectNormal.yz = nodM * objectNormal.yz; objectNormal.xz = lookM * objectNormal.xz;':''}\n#ifdef USE_TANGENT\n vec3 objectTangent = vec3(tangent.xyz);\n#endif`)
-    .replace('#include <begin_vertex>', `vec3 transformed = mix(vatAt(vatS + vatA, vatId), vatAt(vatS + vatB, vatId), vatF) * vatScale;${format.look?`\n vec2 neck = vec2(${((format.look.from+format.look.to)/2).toFixed(3)}, ${format.look.z.toFixed(3)}); transformed.yz = nodM * (transformed.yz - neck) + neck;\n transformed.xz = lookM * (transformed.xz - vec2(0., ${format.look.z.toFixed(3)})) + vec2(0., ${format.look.z.toFixed(3)});`:''}\n#ifdef USE_ALPHAHASH\n vPosition = vec3(position);\n#endif`);
+    .replace('#include <begin_vertex>', `vec3 transformed = mix(vatAt(vatS + vatA, vatId), vatAt(vatS + vatB, vatId), vatF) * vatScale;${format.look?'\n transformed.yz = nodM * (transformed.yz - neckAt.yz) + neckAt.yz;\n transformed.xz = lookM * (transformed.xz - neckAt.xz) + neckAt.xz;':''}\n#ifdef USE_ALPHAHASH\n vPosition = vec3(position);\n#endif`);
 }
 // 半透明：照画面上的像素抖动镂空（不用排序，人多也一样快）
 export function patchFragment(src, softLight=false) {
@@ -144,6 +146,13 @@ export function createMonkVat(scene, { fetchBytes = (u) => fetch(u).then((r) => 
     get count() { return n; },
     // on：前台设定（monkModel）。第一次打开才下载
     configure(on) { enabled = on; if (on) load(); if (mesh) mesh.visible = this.ready; },
+    // 手上的东西（扫帚、经卷）存在第 v 个「顶点」：这一刻的位置（米，人自己的坐标）和方向；和着色器一样在两帧之间内插
+    anchor([start, frames, at], v, pos, dir) {
+      const data = vatTex.image.data, row = (format.rowsPerFrame ?? 3) * format.width * 4, half = THREE.DataUtils.fromHalfFloat, one = layout.find((c) => c.start === start)?.oneShot;
+      const a = Math.floor(at) % frames, b = one ? Math.min(a + 1, frames - 1) : (a + 1) % frames, q = at - Math.floor(at);
+      const m = (k) => half(data[(start + a) * row + v * 8 + k]) * (1 - q) + half(data[(start + b) * row + v * 8 + k]) * q;
+      pos.set(m(0), m(1), m(2)).multiplyScalar(format.scale); dir.set(m(4), m(5), m(6)).normalize();
+    },
     begin(brightness=1,light) { n = 0; uniforms.monkBrightness.value=brightness; uniforms.monkTintColor.value.fromArray(light?.tint??[1,1,1]); uniforms.monkLightDirection.value.fromArray(light?.direction??[0,1,0]); uniforms.monkLightStrength.value=light?.strength??0; },
     // matrix：替身的 matrixWorld；clip：vatClip 的结果；f：不透明度 0..1
     add(matrix, clip, f, coverage=1, tint=1, turn=0, nod=0) { // turn、nod：头转多少、低下多少（弧度）
