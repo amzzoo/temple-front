@@ -1098,6 +1098,9 @@ export function dayRows(lang, st, now) {
   }
   return rows;
 }
+// 小表在窄屏上只在词和词之间折行（配 index.html 的 word-break:keep-all；线上 360px 曾把「秒钟」折成「秒」「钟」）：
+// 数字和后面的单位粘在一起（「18 秒钟」「1,238 位访客」；后面是数字就不粘，日期和时刻之间照样能折）；国家那行反过来，数字和前面的国名粘在一起（「新加坡 4,100」）
+export const glueNumbers = (s, cc = false) => cc ? s.replace(/ (?=\d)/g, '\u00a0') : s.replace(/(\d) (?=\D)/g, '$1\u00a0');
 function ccText(loc, cc) {
   if (!Array.isArray(cc)) return '';
   let names = null;
