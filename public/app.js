@@ -265,6 +265,7 @@ function dayOpen(on) { $('.brand').classList.toggle('dayOn', on); }
 $('#online').addEventListener('click', () => dayOpen(!$('.brand').classList.contains('dayOn')));
 document.addEventListener('pointerdown', (e) => { if (!$('.brand').contains(e.target)) dayOpen(false); }, true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') dayOpen(false); });
+$('.brand').addEventListener('focusout', (e) => { if (e.relatedTarget && !$('.brand').contains(e.relatedTarget)) dayOpen(false); }); // 键盘 Tab 走开就收起
 function setStatus(s) { S.status = s; updOnline(); updDay(); if (s !== 'live' && s !== 'demo') { $('#scene').style.cursor = 'default'; hidePop(); Med.pending = 0; Med.cushion = null; endWorshipSound(); } lecture.update(); } // 断线：等确认的坐下作废（重连后照常再选）；余下的磬声不敲（重连后照快照的进度再排）
 
 // ---------- 冷却显示（以服务器为准，本地只是提示） ----------

@@ -64,5 +64,9 @@ test('temple-front#158：断线时不写；平常不显示，移到人数上才�
   assert.match(html, /#day\{display:none;position:absolute/);
   assert.match(html, /@media \(hover:hover\)\{\.brand:has\(#online:hover\) #day:not\(\[hidden\]\)/);
   assert.doesNotMatch(app + html, /#shichen|env_active/);
+  // 线上看到（front#158）：点过人数，按钮留着焦点，再按任何键 Chrome 就把它当成 :focus-visible，Esc 收不起来；只照 dayOn 开关
+  assert.doesNotMatch(html, /focus-visible\)? *#day|:focus-visible\) #day/);
+  assert.match(html, /\.brand\.dayOn #day:not\(\[hidden\]\)\{display:grid\}/);
+  assert.match(app, /e\.key === 'Escape'\) dayOpen\(false\)/);
   assert.equal(I18N.en.online, '{n} now');
 });
