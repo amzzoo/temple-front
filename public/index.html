@@ -44,12 +44,12 @@ canvas#scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-a
 .brand .name{font-size:20px;letter-spacing:.32em}
 .right{display:flex;align-items:center;gap:8px;flex:none}
 #online{font-size:12.5px;color:var(--ink2);letter-spacing:.08em;text-shadow:0 1px 6px rgba(0,0,0,.5);cursor:default}
-/* 来访统计（temple-front#158）：平常不显示，鼠标移到「此刻 N 人」上（触屏、键盘点一下）才在它下面浮出来，不推开别的东西 */
+/* 来访统计（temple-front#158）：平常不显示，鼠标移到「此刻 N 人」上（触屏点一下、键盘 Enter）才在它下面浮出来，不推开别的东西 */
 #top{z-index:3}.brand{position:relative}
 #day{display:none;position:absolute;left:0;top:100%;margin-top:6px;grid-template-columns:repeat(3,auto);gap:3px 14px;width:max-content;max-width:calc(100vw - 32px);padding:10px 12px;border-radius:12px;background:rgba(16,20,25,.88);border:1px solid var(--line);font-size:12px;line-height:1.5;color:var(--ink2);letter-spacing:.04em;text-shadow:none}
 #day::before{content:'';position:absolute;left:0;right:0;bottom:100%;height:8px} /* 鼠标从人数移下来，中间不断开 */
-#day .k{color:var(--ink)}#day .cc{grid-column:2/-1}#day .note{grid-column:1/-1;contain:inline-size;margin-top:4px;font-size:11px;opacity:.75} /* 说明不撑宽，照表格的宽折行 */
-.brand.dayOn #day:not([hidden]),.brand:has(#online:focus-visible) #day:not([hidden]){display:grid}
+#day .k{color:var(--ink)}#day .k,#day .v,#day .cc{word-break:keep-all} /* 只在词和词之间折行，数字和单位由 glueNumbers 粘住 */#day .cc{grid-column:2/-1}#day .note{grid-column:1/-1;contain:inline-size;margin-top:4px;font-size:11px;opacity:.75} /* 说明不撑宽，照表格的宽折行 */
+.brand.dayOn #day:not([hidden]){display:grid} /* 键盘照样用 Enter、空格点开；不靠 :focus-visible，不然点过人数再按任何键（Esc、走路）它又冒出来 */
 @media (hover:hover){.brand:has(#online:hover) #day:not([hidden]),#day:not([hidden]):hover{display:grid}#online{cursor:help}}
 .ic{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--panel);display:grid;place-items:center;font-size:13px;color:var(--ink2);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .ic:hover{color:var(--ink)}

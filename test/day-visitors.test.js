@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { LANGS, I18N, dayRows, stayText } from '../public/i18n.js';
+import { LANGS, I18N, dayRows, stayText, glueNumbers } from '../public/i18n.js';
 
 const DAY = 86_400_000, now = Date.UTC(2026, 11, 17, 14, 0);
 const line = (r) => (r.cc ? [r.span, r.cc] : [r.span, r.n, r.stay]).filter(Boolean).join(' · ');
@@ -64,5 +64,22 @@ test('temple-front#158：断线时不写；平常不显示，移到人数上才�
   assert.match(html, /#day\{display:none;position:absolute/);
   assert.match(html, /@media \(hover:hover\)\{\.brand:has\(#online:hover\) #day:not\(\[hidden\]\)/);
   assert.doesNotMatch(app + html, /#shichen|env_active/);
+  // 线上看到（front#158）：点过人数，按钮留着焦点，再按任何键 Chrome 就把它当成 :focus-visible，Esc 收不起来；只照 dayOn 开关
+  assert.doesNotMatch(html, /focus-visible\)? *#day|:focus-visible\) #day/);
+  assert.match(html, /\.brand\.dayOn #day:not\(\[hidden\]\)\{display:grid\}/);
+  assert.match(app, /e\.key === 'Escape'\) dayOpen\(false\)/);
   assert.equal(I18N.en.online, '{n} now');
+});
+
+test('temple-front#158：窄屏只在词和词之间折行，数字和单位粘住（线上 360px 曾折成「秒」「钟」）', () => {
+  const nb = (s) => s.replace(/\u00a0/g, '~');
+  assert.equal(nb(glueNumbers('停留 1 分钟 18 秒钟')), '停留 1~分钟 18~秒钟');
+  assert.equal(nb(glueNumbers('1,238 位访客')), '1,238~位访客');
+  assert.equal(nb(glueNumbers('从 12/16 22:15 起')), '从 12/16 22:15~起', '日期和时刻之间照样能折');
+  assert.equal(nb(glueNumbers('stay 1 minute 18 seconds')), 'stay 1~minute 18~seconds');
+  assert.equal(nb(glueNumbers('中国 12 · 新加坡 5 · United States 3', true)), '中国~12 · 新加坡~5 · United States~3', '国家：数字和前面的国名粘住');
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8'), html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  assert.match(app, /cell\(glueNumbers\(r\.stay\), 'v'\)/);
+  assert.match(app, /cell\(glueNumbers\(r\.cc, true\), 'cc'\)/);
+  assert.match(html, /#day \.k,#day \.v,#day \.cc\{word-break:keep-all\}/);
 });

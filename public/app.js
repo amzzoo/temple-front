@@ -2,7 +2,7 @@
 // 诚实原则：① 生产环境里，画面上的每位访客都对应一个真实连线（寺里的成年僧人是 NPC，不是访客）；演示模式只能显式打开，并一直显示横幅。
 //           ② 连不上时不画别人、不显示人数。③ 所有"成功"提示都等服务器确认后才出现。
 import { PROTOCOL, ACTIONS, SEATS, WORLD, setWorld, WORSHIP_BOW_MS, WORSHIP_BOWS } from './shared/rules.js';
-import { I18N, LANGS, CJK, detectLang, translator, personName, dayRows } from './i18n.js';
+import { I18N, LANGS, CJK, detectLang, translator, personName, dayRows, glueNumbers } from './i18n.js';
 import { Sound } from './audio.js';
 import { createLecturePlayer } from './lecture.js';
 import { createScene3D, createInert, webglOK } from './scene3d/index.js';
@@ -257,14 +257,15 @@ function updOnline() {
 // 平常不显示（维护者 2026-12-17）：鼠标移到「此刻 N 人」上由 CSS 显示；触屏、键盘点它开关，点别处、按 Esc 收起
 function updDay() {
   const el = $('#day'), rows = !RENDER_TEST && (S.status === 'live' || S.status === 'watch') ? dayRows(LANG, S.visits, S.dayAt) : [];
-  const cell = (text, cls = '') => Object.assign(document.createElement('span'), { textContent: text, className: cls });
-  el.replaceChildren(...rows.flatMap((r) => r.cc ? [cell(r.span, 'k'), cell(r.cc, 'cc')] : [cell(r.span, 'k'), cell(r.n), cell(r.stay)]), ...(rows.length ? [cell(t('day_note'), 'note')] : []));
+  const cell = (text, cls) => Object.assign(document.createElement('span'), { textContent: text, className: cls });
+  el.replaceChildren(...rows.flatMap((r) => r.cc ? [cell(glueNumbers(r.span), 'k'), cell(glueNumbers(r.cc, true), 'cc')] : [cell(glueNumbers(r.span), 'k'), cell(glueNumbers(r.n), 'v'), cell(glueNumbers(r.stay), 'v')]), ...(rows.length ? [cell(t('day_note'), 'note')] : []));
   el.hidden = !rows.length; if (!rows.length) dayOpen(false);
 }
 function dayOpen(on) { $('.brand').classList.toggle('dayOn', on); }
 $('#online').addEventListener('click', () => dayOpen(!$('.brand').classList.contains('dayOn')));
 document.addEventListener('pointerdown', (e) => { if (!$('.brand').contains(e.target)) dayOpen(false); }, true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') dayOpen(false); });
+$('.brand').addEventListener('focusout', (e) => { if (e.relatedTarget && !$('.brand').contains(e.relatedTarget)) dayOpen(false); }); // 键盘 Tab 走开就收起
 function setStatus(s) { S.status = s; updOnline(); updDay(); if (s !== 'live' && s !== 'demo') { $('#scene').style.cursor = 'default'; hidePop(); Med.pending = 0; Med.cushion = null; endWorshipSound(); } lecture.update(); } // 断线：等确认的坐下作废（重连后照常再选）；余下的磬声不敲（重连后照快照的进度再排）
 
 // ---------- 冷却显示（以服务器为准，本地只是提示） ----------
