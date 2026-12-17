@@ -2,7 +2,7 @@
 // 诚实原则：① 生产环境里，画面上的每位访客都对应一个真实连线（寺里的成年僧人是 NPC，不是访客）；演示模式只能显式打开，并一直显示横幅。
 //           ② 连不上时不画别人、不显示人数。③ 所有"成功"提示都等服务器确认后才出现。
 import { PROTOCOL, ACTIONS, SEATS, WORLD, setWorld, WORSHIP_BOW_MS, WORSHIP_BOWS } from './shared/rules.js';
-import { I18N, LANGS, CJK, detectLang, translator, personName, dayText } from './i18n.js';
+import { I18N, LANGS, CJK, detectLang, translator, personName, dayRows } from './i18n.js';
 import { Sound } from './audio.js';
 import { createLecturePlayer } from './lecture.js';
 import { createScene3D, createInert, webglOK } from './scene3d/index.js';
@@ -250,15 +250,21 @@ function banner(key, btn, vars, btn2) {
 function updOnline() {
   let n = 0; for (const p of S.people.values()) if (!p.leaving && !p.away) n++;
   if (typeof S.count === 'number') n = S.count;
-  $('#online').textContent = RENDER_TEST?'':S.status === 'demo' ? t('demo_count') : S.status === 'live' || S.status === 'watch' ? t('online', { n }) : ''; // 观礼（#116）：人数照样是全寺真的人数（不含观礼的人）
+  const o = $('#online'); o.textContent = RENDER_TEST?'':S.status === 'demo' ? t('demo_count') : S.status === 'live' || S.status === 'watch' ? t('online', { n }) : ''; o.hidden = !o.textContent; // 观礼（#116）：人数照样是全寺真的人数（不含观礼的人）
   document.body.classList.toggle('off', !canAct() && S.status !== 'idle');
 }
-// 近 24 小时的来访（temple-front#158）：看得到大家的时候才写；演示模式、旧的服务器没有 day，就没有这一行。只在状态、语言变了时重写
+// 来访统计（temple-front#158）：看得到大家的时候才有；演示模式、旧的服务器没有，就没有。只在状态、语言变了时重写。
+// 平常不显示（维护者 2026-12-17）：鼠标移到「此刻 N 人」上由 CSS 显示；触屏、键盘点它开关，点别处、按 Esc 收起
 function updDay() {
-  const el = $('#day'), s = !RENDER_TEST && (S.status === 'live' || S.status === 'watch') ? dayText(LANG, S.day, S.dayAt) : [];
-  el.replaceChildren(...s.map((x) => Object.assign(document.createElement('span'), { textContent: x }))); el.title = t('day_note'); el.hidden = !s.length;
+  const el = $('#day'), rows = !RENDER_TEST && (S.status === 'live' || S.status === 'watch') ? dayRows(LANG, S.visits, S.dayAt) : [];
+  const cell = (text, cls = '') => Object.assign(document.createElement('span'), { textContent: text, className: cls });
+  el.replaceChildren(...rows.flatMap((r) => r.cc ? [cell(r.span, 'k'), cell(r.cc, 'cc')] : [cell(r.span, 'k'), cell(r.n), cell(r.stay)]), ...(rows.length ? [cell(t('day_note'), 'note')] : []));
+  el.hidden = !rows.length; if (!rows.length) dayOpen(false);
 }
-$('#day').addEventListener('click', () => toast(t('day_note'), 8000));
+function dayOpen(on) { $('.brand').classList.toggle('dayOn', on); }
+$('#online').addEventListener('click', () => dayOpen(!$('.brand').classList.contains('dayOn')));
+document.addEventListener('pointerdown', (e) => { if (!$('.brand').contains(e.target)) dayOpen(false); }, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') dayOpen(false); });
 function setStatus(s) { S.status = s; updOnline(); updDay(); if (s !== 'live' && s !== 'demo') { $('#scene').style.cursor = 'default'; hidePop(); Med.pending = 0; Med.cushion = null; endWorshipSound(); } lecture.update(); } // 断线：等确认的坐下作废（重连后照常再选）；余下的磬声不敲（重连后照快照的进度再排）
 
 // ---------- 冷却显示（以服务器为准，本地只是提示） ----------
@@ -611,8 +617,7 @@ function showTimePanel(open) {
   $('#btnTime').setAttribute('aria-expanded', String(open));
 }
 function updEnvironment() {
-  const h = hourNow(), clock = formatHour(h), weather = t('weather_' + environment.weather);
-  $('#shichen').textContent = environment.previewing ? t('env_active', { t: clock, w: weather }) : shichen(h);
+  const h = hourNow(), clock = formatHour(h); // 左上角不写时辰、预览（维护者 2026-12-17，temple-front#158）：预览只在「环境预览」面板里看得到
   const label = environment.manualTime
     ? t('t_prev', { t: clock, sc: shichen(h) }) : t('t_now_label', { sc: shichen(h) });
   if ($('#tLabel').textContent !== label) $('#tLabel').textContent = label;
@@ -775,7 +780,7 @@ function handle(m) {
       S.garden = m.garden || null; // 菜园（#366）：服务器没有（旧版、演示模式）就不画菜
       S.bricks = m.bricks || null; // 搬砖（#367）：工地的真实砖数
       S.count = typeof m.count === 'number' ? m.count : undefined;
-      S.day = m.day; S.dayAt = m.now; // 近 24 小时的来访：快照那一刻的，之后不更新
+      S.visits = { day: m.day, week: m.week, month: m.month }; S.dayAt = m.now; // 来访统计：快照那一刻的，之后不更新
       if (!m.http) { HW.entering = false; HW.lease = null; S.http = false; } // 连上了（入寺或实时观礼）：租约交给这条连线了
       if (m.watch) { S.free = m.free | 0; if (!m.http) setTurn(m); setStatus('watch'); watchBanner(); } // 普通观礼的候补位置看租约（renewLease）
       else { watchOn(W, 'snapshot', m); setStatus(DEMO ? 'demo' : 'live'); banner(DEMO ? demoBanner : null); if (!DEMO) { versionWatch.check(); showNewVersion(); } } // 重连成功也查一次有没有只改前端的新版本（#330）
